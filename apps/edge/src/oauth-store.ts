@@ -5,6 +5,7 @@
  * refresh 後も期限まで有効なので少し古い読みでも可 (単回ローテーションが効くのは refresh token = cron のみ)。
  * DPoP-Nonce は接続をまたいで再利用するためここに保持する。
  */
+import { timed } from './request-timing';
 
 /** KV に保存する OAuth セッション。1 サーバーアカウント = 1 レコード。 */
 export interface ServerOAuthTokens {
@@ -36,7 +37,7 @@ export const PDS_NONCE_KEY = 'oauth-pds-nonce';
 
 /** トークンを読む (無ければ null = 未 bootstrap)。 */
 export async function readServerTokens(kv: KVNamespace): Promise<ServerOAuthTokens | null> {
-  const raw = await kv.get(SERVER_OAUTH_KEY);
+  const raw = await timed('kv.serverTokens', () => kv.get(SERVER_OAUTH_KEY));
   if (!raw) return null;
   try {
     return JSON.parse(raw) as ServerOAuthTokens;

@@ -6,8 +6,11 @@ import { initSecp256k1 } from './secp256k1-wasm';
 import { runCronRefresh } from './oauth-cron';
 import { ensureAuthoredWorld } from './world-authoring';
 import { configureAtprotoEndpoints } from './atproto-endpoints';
+import { withRequestTiming } from './request-timing';
 
 initSecp256k1(wasmModule);
+
+const TIMED_PATHS = new Set(['/api/world/move', '/api/battle/turn']);
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -21,6 +24,8 @@ export default {
     // 読み込み中フラグがラッチされたままで **その isolate は二度と地図を読まない**
     // (workerd で実測)。結果、web は地図あり・edge は地図なしで地形の認識がずれる。
     ctx.waitUntil(ensureAuthoredWorld(env, Math.floor(Date.now() / 1000)));
+    // 移動と戦闘のターンは区間ごとの時間を Server-Timing で返す (D-MOVE-PERF-001)。
+    if (TIMED_PATHS.has(new URL(req.url).pathname)) return withRequestTiming(() => handleRequest(req, env));
     return handleRequest(req, env);
   },
 

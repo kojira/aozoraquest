@@ -5,6 +5,7 @@ import {
 import { getRecord } from './pds';
 import { resolveDidDocument } from './service-auth';
 import { pdsEndpointFromDoc } from './oauth-metadata';
+import { timed } from './request-timing';
 
 /**
  * **手編集したワールドを edge も読む** (#421)。
@@ -111,6 +112,10 @@ function primaryAdminDid(env: WorldAuthoringEnv): string | null {
  * 結果は「編集前の世界」として一貫している。
  */
 export function ensureAuthoredWorld(env: WorldAuthoringEnv, now: number): Promise<void> {
+  return timed('world-load', () => ensureAuthoredWorldUntimed(env, now));
+}
+
+function ensureAuthoredWorldUntimed(env: WorldAuthoringEnv, now: number): Promise<void> {
   const nsid = adminNsidRoot(env);
   if (inflight) return inflight;
   if (loadedAt && now - loadedAt < CACHE_TTL_SEC) return Promise.resolve();

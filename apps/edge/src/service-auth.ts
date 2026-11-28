@@ -17,6 +17,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { base58, base64urlnopad } from '@scure/base';
 import { verifySecp256k1 } from './secp256k1-wasm';
 import { plcDirectoryUrl } from './atproto-endpoints';
+import { timed } from './request-timing';
 
 export type Curve = 'secp256k1' | 'p256';
 export interface SigningKey {
@@ -91,7 +92,7 @@ export async function resolveDidDocument(did: string, fetchFn: typeof fetch = fe
   } else {
     throw new ServiceAuthError(`未対応の DID method: ${did}`);
   }
-  const res = await fetchFn(url);
+  const res = await timed('did-resolve', () => fetchFn(url));
   if (!res.ok) throw new ServiceAuthError(`DID 解決失敗 ${res.status}: ${did}`);
   const doc = (await res.json()) as DidDocument;
   if (useCache) didDocCache.set(did, { doc, expiresAt: Date.now() + DID_DOC_TTL_MS });
@@ -145,7 +146,11 @@ export interface VerifyOptions {
  * service auth JWT を検証して発行者 DID (= 呼び出し元) を返す。§4.2 チェックリストを全て適用:
  * alg / typ / aud / lxm / exp / iat / iss=解決鍵で確定 / 署名。失敗は ServiceAuthError (fail-closed)。
  */
-export async function verifyServiceAuth(token: string, opts: VerifyOptions): Promise<{ iss: string }> {
+export function verifyServiceAuth(token: string, opts: VerifyOptions): Promise<{ iss: string }> {
+  return timed('auth', () => verifyServiceAuthUntimed(token, opts));
+}
+
+async function verifyServiceAuthUntimed(token: string, opts: VerifyOptions): Promise<{ iss: string }> {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const skew = opts.clockToleranceSec ?? 60;
   const { header, payload, signingInput, signature } = parseJwt(token);
