@@ -45,7 +45,7 @@ import { assertNotOverWorn } from './party-gear';
 import { resolveDidDocument } from './service-auth';
 import { pdsEndpointFromDoc } from './oauth-metadata';
 import { getRecord, PdsError } from './pds';
-import { readGuardForTurn } from './encounter-guard-write'; import { warmDiagnosis } from './diagnosis-cache';
+import { readGuardForTurn } from './encounter-guard-write'; import { warmDiagnosis } from './diagnosis-cache'; import { guardTurnSeed } from './battle-guard-seed';
 import { GUARD_TTL_SEC, parseTileKey, sealEncounter, stripState, tileKey, type EncounterInfo, type Guard, type SealedMeta } from './battle-encounter';
 // 遭遇の組み立ては battle-encounter.ts に移した。既存の import 元を壊さないよう再輸出する。
 export { GUARD_TTL_SEC, sealEncounter, type EncounterInfo };
@@ -666,7 +666,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
 
   // ── 未決着: turn+1・新 pendingTurnSeed を CAS で確定してから応答 (並行二重解決/引き直しを弾く) ──
   // expiresAt も更新し、長い戦闘が move の flush 対象にならないようにする (ターンごとに寿命を延ばす)。
-  const nextPending = (await entropyU32({ useKuda: false })).value;
+  const nextPending = guardTurnSeed(env, guard.battleId, guard.seedNonce, turn + 1); // 記録には書かない (D-SEED-SECRET-001)
   const nowIso = new Date(now * 1000).toISOString();
   const advanced: Guard = { ...guard, turn: turn + 1, state: next, pendingTurnSeed: nextPending, expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), updatedAt: nowIso };
   try {

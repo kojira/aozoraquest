@@ -15,6 +15,7 @@ import { serverPutRecord, serverDeleteRecord, ServerWriteError } from './server-
 import { rkeyForDid, type GameStateEnv } from './game-state';
 import { adminNsidRoot } from './world-authoring';
 import { decodeRecordNumbers, encodeRecordNumbers } from './record-numbers';
+import { withGuardSeeds, withoutGuardSeeds, type UnseededGuard } from './battle-guard-seed';
 
 /** バトルガードの collection (D-ENV-002)。gameState と同じく Worker env で dev と本番を分ける
  *  (dev エッジ = `app.aozoraquest.dev.battleGuard`、本番 = `app.aozoraquest.battleGuard`)。 */
@@ -34,8 +35,11 @@ export interface BattleGuard<Sealed = unknown, State = unknown> {
   sealed: Sealed;
   /** 現在の戦闘 state (HP/MP 等)。毎ターン更新。**client 向け DTO では seed を除去して返す**。 */
   state: State;
-  /** 次ターンに使う**サーバー事前採番のエントロピー** (32bit)。リトライ冪等 + 先読み不可を担保。 */
+  /** 次ターンに使う種 (32bit)。**記録には書かない** — 読むたびに秘密 + battleId + seedNonce + turn から作る
+   *  (battle-guard-seed.ts。記録は誰でも読めるため。D-SEED-SECRET-001)。リトライ冪等 + 先読み不可を担保。 */
   pendingTurnSeed: number;
+  /** 種を作るための乱数 (遭遇で 1 回引く)。これだけでは種は分からない (秘密が要る)。 */
+  seedNonce: string;
   /** この戦闘で報酬対象か (encounter 時 power>=1 で確定+予約)。 */
   rewarded: boolean;
   /** 離脱ロス lazy 確定用の期限 (ISO)。 */
@@ -49,14 +53,15 @@ export interface BattleGuard<Sealed = unknown, State = unknown> {
  * (armorDye 0.5) などの小数があり、数値のまま書くと PDS が拒んで遭遇が黙って消えていた。
  * 読みは、印の無い記録と、一時的に state を JSON 文字列で書いていた記録 (#1000) も受ける。
  */
-type GuardRecord<S, St> = Omit<BattleGuard<S, St>, 'state'> & { state: string | St };
+type GuardRecord<S, St> = Omit<UnseededGuard<S, St>, 'state' | 'seedNonce'> & { state: string | St; seedNonce?: string };
 
-function guardToRecord<S, St>(guard: BattleGuard<S, St>): BattleGuard<S, St> {
-  return encodeRecordNumbers(guard);
+/** 種は外して書く (D-SEED-SECRET-001)。 */
+function guardToRecord<S, St>(guard: BattleGuard<S, St>): UnseededGuard<S, St> {
+  return encodeRecordNumbers(withoutGuardSeeds(guard));
 }
 
-/** 記録の値をガードに戻す (テストがストアの中身を読むときにも使う)。 */
-export function guardFromRecord<S = unknown, St = unknown>(rec: GuardRecord<S, St>): BattleGuard<S, St> {
+/** 記録の値をガードに戻す (種は作らない。テストがストアの中身を読むときにも使う)。 */
+export function guardFromRecord<S = unknown, St = unknown>(rec: GuardRecord<S, St>): Omit<GuardRecord<S, St>, 'state'> & { state: St } {
   const g = decodeRecordNumbers(rec);
   return { ...g, state: typeof g.state === 'string' ? (JSON.parse(g.state) as St) : g.state };
 }
@@ -76,7 +81,7 @@ export async function readGuard<S = unknown, St = unknown>(
 ): Promise<{ guard: BattleGuard<S, St>; cid: string } | null> {
   const repo = await guardRepo(env);
   const rec = await getRecord<GuardRecord<S, St>>(repo.pdsUrl, repo.did, battleGuardCollection(env), rkeyForDid(targetDid));
-  return rec ? { guard: guardFromRecord(rec.value), cid: rec.cid } : null;
+  return rec ? { guard: withGuardSeeds(env, guardFromRecord(rec.value)), cid: rec.cid } : null;
 }
 
 /** ガードを作成 (encounter)。既存があれば InvalidSwap (二重戦闘を作らせない)。 */
