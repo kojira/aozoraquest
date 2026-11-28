@@ -7,6 +7,8 @@
  * - 戦闘が無い (決着ずみ・置き換え) なら戦闘を閉じ、`/api/me/state` の HP・位置・在庫・パワー・依頼を写す。
  *   報酬は**サーバーが決着のときに確定済み**。ここでは何も足さない (二重に付けない)。
  *   決着の行は取り戻せないので「たたかいは おわっていた」とだけ出す。
+ *   ターン 0 のまま記録が無いのは、遭遇の記録が書けなかった (応答の後に書く。D-MOVE-PERF-002) ので
+ *   「戦いを始められなかった」を出す。
  */
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
@@ -15,6 +17,7 @@ import { questStateOf, type QuestState } from '@/lib/game-quest';
 import { refreshJobXp } from '@/lib/use-job-xp';
 import { asBattleState, type Vitals } from '@/lib/world-view';
 import type { WorldBattle } from '@/lib/use-world-battle';
+import { ENCOUNTER_FAILED_NOTICE } from '@/lib/use-world-move';
 
 export const BATTLE_ALREADY_OVER = 'たたかいは おわっていた';
 
@@ -46,7 +49,7 @@ export function useBattleResync({ agent, battleRef, setBattle, setWs, setNotice,
     }
     battleRef.current = null;
     setBattle(null);
-    setNotice(BATTLE_ALREADY_OVER);
+    setNotice(b.state.turn === 0 ? ENCOUNTER_FAILED_NOTICE : BATTLE_ALREADY_OVER);
     const { state, token } = await serverState(agent);
     if (token) tokenRef.current = token;
     setWs((s) => {
