@@ -7,7 +7,7 @@
  * - 棚の品は (seller, id) で 1 つに決まる。id は出品者の端末が決めた rkey
  */
 import { getRecord } from './pds';
-import { readServerTokens } from './oauth-store';
+import { readServerRepo } from './oauth-store';
 import { ServerWriteError } from './server-pds';
 import { casRecordLoop } from './cas-record';
 import { decodeRecordNumbers } from './record-numbers';
@@ -86,7 +86,7 @@ function normalizeStock(v: Partial<TownStock>, town: { x: number; y: number }): 
 /** 街の棚を読む (無ければ null)。repo は書き込みと同じトークン由来 (readState と同じ作法)。 */
 export async function readTownStock(env: GameStateEnv, town: { x: number; y: number }): Promise<{ stock: TownStock; cid: string } | null> {
   if (!env.OAUTH_TOKENS) throw new ServerWriteError('KV 未 binding', 'no-kv');
-  const tokens = await readServerTokens(env.OAUTH_TOKENS);
+  const tokens = await readServerRepo(env.OAUTH_TOKENS);
   if (!tokens) throw new ServerWriteError('サーバートークン未 bootstrap (管理画面で OAuth 連携が必要)', 'not-bootstrapped');
   const rec = await getRecord<Partial<TownStock>>(tokens.pdsUrl, tokens.did, townStockCollection(env), townStockRkey(town));
   return rec ? { stock: normalizeStock(decodeRecordNumbers(rec.value), town), cid: rec.cid } : null; // 小数は文字列で書いてある (#998)
