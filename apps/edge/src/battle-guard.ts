@@ -10,7 +10,7 @@
  * エントロピーを注入するので先読みも不可 (§3-3)。
  */
 import { getRecord } from './pds';
-import { readServerTokens } from './oauth-store';
+import { readServerRepo } from './oauth-store';
 import { serverPutRecord, serverDeleteRecord, ServerWriteError } from './server-pds';
 import { rkeyForDid, type GameStateEnv } from './game-state';
 import { adminNsidRoot } from './world-authoring';
@@ -64,7 +64,7 @@ export function guardFromRecord<S = unknown, St = unknown>(rec: GuardRecord<S, S
 /** 読み書き先 repo をトークン由来にするため、書込先 pds を token から得る。無ければ fail-closed。 */
 async function guardRepo(env: GameStateEnv): Promise<{ pdsUrl: string; did: string }> {
   if (!env.OAUTH_TOKENS) throw new ServerWriteError('KV 未 binding', 'no-kv');
-  const t = await readServerTokens(env.OAUTH_TOKENS);
+  const t = await readServerRepo(env.OAUTH_TOKENS);
   if (!t) throw new ServerWriteError('サーバートークン未 bootstrap', 'not-bootstrapped');
   return { pdsUrl: t.pdsUrl, did: t.did };
 }

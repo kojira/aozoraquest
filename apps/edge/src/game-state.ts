@@ -13,7 +13,7 @@ import { dropShieldIfHandsExceeded, EQUIPMENT_BY_ID, GEAR_SLOTS, isGeneratedRecr
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { getRecord } from './pds';
-import { readServerTokens } from './oauth-store';
+import { readServerRepo } from './oauth-store';
 import { ServerWriteError, type ServerPdsEnv } from './server-pds';
 import { casRecordLoop } from './cas-record';
 import { decodeRecordNumbers } from './record-numbers';
@@ -266,7 +266,7 @@ export function emptyState(did: string, now: string): GameState {
  */
 export async function readState(env: GameStateEnv, targetDid: string): Promise<{ state: GameState; cid: string } | null> {
   if (!env.OAUTH_TOKENS) throw new ServerWriteError('KV 未 binding', 'no-kv');
-  const tokens = await readServerTokens(env.OAUTH_TOKENS);
+  const tokens = await readServerRepo(env.OAUTH_TOKENS);
   if (!tokens) throw new ServerWriteError('サーバートークン未 bootstrap (管理画面で OAuth 連携が必要)', 'not-bootstrapped');
   const rec = await getRecord<GameState>(tokens.pdsUrl, tokens.did, gameStateCollection(env), rkeyForDid(targetDid));
   return rec ? { state: normalizeState(decodeRecordNumbers(rec.value)), cid: rec.cid } : null; // 小数は文字列で書いてある (#998)

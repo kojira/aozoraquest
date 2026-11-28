@@ -46,6 +46,28 @@ export async function readServerTokens(kv: KVNamespace): Promise<ServerOAuthToke
   }
 }
 
+/** 読みの repo を覚えておく時間。repo (サーバーアカウントの PDS と DID) は bootstrap し直したときだけ変わる。 */
+const SERVER_REPO_TTL_MS = 60_000;
+let serverRepo: { kv: KVNamespace; value: { pdsUrl: string; did: string }; at: number } | null = null;
+
+/**
+ * 読み (public getRecord) に使うサーバーの repo。**KV を毎回読まない** (D-MOVE-PERF-001)。
+ * dev の実測で、この KV の読みが遭遇の 1 歩に 200〜260ms 乗ることがあった。
+ * 書き込みは今までどおり readServerTokens でトークンごと読む (access token が要る)。
+ */
+export async function readServerRepo(kv: KVNamespace): Promise<{ pdsUrl: string; did: string } | null> {
+  if (serverRepo && serverRepo.kv === kv && Date.now() - serverRepo.at < SERVER_REPO_TTL_MS) return serverRepo.value;
+  const t = await readServerTokens(kv);
+  if (!t) return null;
+  serverRepo = { kv, value: { pdsUrl: t.pdsUrl, did: t.did }, at: Date.now() };
+  return serverRepo.value;
+}
+
+/** テスト用: 覚えた repo を捨てる。 */
+export function resetServerRepoCache(): void {
+  serverRepo = null;
+}
+
 /** トークンを保存 (cron の refresh 後・初回 bootstrap 時)。 */
 export async function writeServerTokens(kv: KVNamespace, tokens: ServerOAuthTokens): Promise<void> {
   await kv.put(SERVER_OAUTH_KEY, JSON.stringify(tokens));
