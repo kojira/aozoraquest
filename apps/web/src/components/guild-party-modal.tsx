@@ -6,6 +6,7 @@ import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
 import { PARTY_LINES } from '@/lib/party-lines';
 import { AllyNameButton, StatusModal } from './status-modal';
 import { JobGuideButton, JobGuideModal } from './job-guide';
+import { FaceIcon } from './avatar';
 
 export { PARTY_LINES };
 
@@ -130,6 +131,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
                 const locked = price > 0;
                 return (
                   <div key={c.id} data-candidate style={{ display: 'flex', alignItems: 'center', gap: '0.5em', padding: '0.35em 0.4em', margin: '0 0 4px', fontSize: '0.85em' }}>
+                    <FaceIcon archetype={c.archetype} size={28} />
                     <span style={{ flex: '1 1 auto', minWidth: 0 }}>
                       <AllyNameButton name={c.name} onOpen={() => setViewing(c)} /> <span style={muted}>{jobDisplayName(c.archetype)} Lv{c.level}</span> <JobGuideButton label="？" name={c.name} onOpen={() => setGuideOf(c)} /> <span aria-label={`★${c.star}`} style={{ color: '#f5c542' }}>{starText(c.star)}</span>
                       {locked && <span style={muted}>（Lv {c.minLevel} から）</span>}

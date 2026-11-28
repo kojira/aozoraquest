@@ -85,7 +85,7 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, onClo
     return () => window.removeEventListener('keydown', onKey, over);
   }, [onClose, over, guide]);
   const ally = allies.find((a) => a.id === who);
-  const options = [...(hero ? [{ who: 'hero', name: hero.name || 'ぼうけんしゃ' }] : []), ...allies.map((a) => ({ who: a.id, name: a.name }))];
+  const options = [...(hero ? [{ who: 'hero', name: hero.name || 'ぼうけんしゃ', archetype: hero.archetype, avatarUrl: hero.avatarUrl }] : []), ...allies.map((a) => ({ who: a.id, name: a.name, archetype: a.archetype }))];
   const whose = hero && allies.length ? { options, current: ally?.id ?? 'hero', onChange: setWho } : undefined;
   return (
     <div role="dialog" aria-modal="true" aria-label={ally ? `${ally.name}の つよさ` : 'つよさ'} onClick={onClose}

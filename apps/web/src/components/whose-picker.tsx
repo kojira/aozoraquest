@@ -1,6 +1,10 @@
-/** 「だれの？」の中身 (主人公＋仲間。D-PARTY-004)。who は主人公なら 'hero'、仲間は id。 */
+import type { Archetype } from '@aozoraquest/core';
+import { FaceIcon } from './avatar';
+
+/** 「だれの？」の中身 (主人公＋仲間。D-PARTY-004)。who は主人公なら 'hero'、仲間は id。
+ *  archetype があれば名前の前に顔 (写真 avatarUrl が無ければジョブの顔。#1071)。 */
 export interface Whose {
-  options: ReadonlyArray<{ who: string; name: string }>;
+  options: ReadonlyArray<{ who: string; name: string; archetype?: Archetype | null | undefined; avatarUrl?: string | null | undefined }>;
   current: string;
   onChange: (who: string) => void;
 }
@@ -13,7 +17,8 @@ export function WhosePicker({ whose }: { whose: Whose | undefined }) {
       <span style={{ color: 'var(--color-muted)' }}>だれの？</span>
       {whose.options.map((o) => (
         <button key={o.who} type="button" role="radio" aria-checked={o.who === whose.current} onClick={() => whose.onChange(o.who)}
-          className={o.who === whose.current ? undefined : 'secondary'} style={{ fontSize: '1em', padding: '0.3em 0.7em', touchAction: 'manipulation' }}>
+          className={o.who === whose.current ? undefined : 'secondary'} style={{ fontSize: '1em', padding: '0.3em 0.7em', touchAction: 'manipulation', display: 'inline-flex', alignItems: 'center', gap: '0.35em' }}>
+          {o.archetype && <FaceIcon archetype={o.archetype} src={o.avatarUrl} size={18} />}
           {o.who === whose.current ? `▸ ${o.name}` : o.name}
         </button>
       ))}

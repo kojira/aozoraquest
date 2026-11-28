@@ -69,6 +69,16 @@ describe('つよさの「だれの？」(#1003)', () => {
     expect(box.textContent).toContain(`Lv 10まであと${next.next - next.current}`);
   });
 
+  it('仲間の つよさ には、その仲間の職の顔が出る (空の丸にしない。#1071)。だれの？ にも顔', () => {
+    render(<StatusModal hero={HERO} allies={partyStatusTargets(party, 7)} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'ミオ' }));
+    const box = detail('ミオ');
+    const picker = screen.getByRole('radiogroup', { name: 'だれの？' });
+    expect([...box.querySelectorAll('[data-job-face="miko"]')].filter((el) => !picker.contains(el))).toHaveLength(1);
+    expect(picker.querySelector('[data-job-face="warrior"]')).not.toBeNull(); // 写真の無い主人公もジョブの顔
+    expect(picker.querySelector('[data-job-face="miko"]')).not.toBeNull();
+  });
+
   it('仲間がいなければ「だれの？」は出ない (今と同じ)', () => {
     render(<StatusModal hero={HERO} allies={[]} onClose={() => {}} />);
     expect(screen.queryByRole('radiogroup', { name: 'だれの？' })).toBeNull();
