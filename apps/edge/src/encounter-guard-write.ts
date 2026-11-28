@@ -12,11 +12,14 @@
  * - 最初のターン (turn 0) は記録が見えるまで待つ。同じ isolate なら書き込みを直接待ち、
  *   別の isolate なら少し間をおいて読み直す。それでも無ければ今までどおり 409 (画面は読み直す)。
  * リクエストの外 (テストの直呼び) では今までどおりその場で書き終えてから返す。
+ * サーバーのトークンが切れている・切れそうなときもその場で書く (D-MOVE-PERF-002)。応答の後の失敗は
+ * 画面に届かず、遊べない戦闘が出るため。失敗は遭遇の失敗になり、移動の返事は encounterFailed のまま。
  */
 import type { BattleState } from '@aozoraquest/core';
 import { readGuard, createGuard, advanceGuard } from './battle-guard';
 import type { GameStateEnv } from './game-state';
 import { defer } from './request-defer';
+import { serverTokenExpiresAt } from './oauth-store';
 import type { Guard, SealedMeta } from './battle-encounter';
 
 /** この isolate で書いている途中の記録 (DID ごと)。 */
@@ -25,6 +28,14 @@ const pending = new Map<string, { battleId: string; done: Promise<void> }>();
 /** 別の isolate の書き込みを待つときの、読み直しの間隔と回数 (合計 2 秒)。 */
 const RETRY_MS = 200;
 const RETRIES = 10;
+
+/** トークンの残りがこれより短ければ、応答の後に回さない (秒)。 */
+const DEFER_TOKEN_MARGIN_SEC = 60;
+
+async function tokenLastsForDeferredWrite(env: GameStateEnv, now: number): Promise<boolean> {
+  const expiresAt = env.OAUTH_TOKENS ? await serverTokenExpiresAt(env.OAUTH_TOKENS) : null;
+  return expiresAt !== null && now < expiresAt - DEFER_TOKEN_MARGIN_SEC;
+}
 
 async function write(env: GameStateEnv, now: number, guard: Guard): Promise<void> {
   // 読んだ後に別の遭遇がガードを作った/置き換えたら InvalidSwap (二重戦闘を作らせない)。
@@ -35,6 +46,7 @@ async function write(env: GameStateEnv, now: number, guard: Guard): Promise<void
 
 /** 遭遇の記録を書く。リクエストの中なら応答の後に書き、すぐ返る。 */
 export async function writeEncounterGuard(env: GameStateEnv, now: number, guard: Guard): Promise<void> {
+  if (!(await tokenLastsForDeferredWrite(env, now))) return write(env, now, guard);
   const work = write(env, now, guard);
   const done = work.catch((e) => { console.error('encounter guard write failed (最初のターンは 409 になる)', e); });
   pending.set(guard.did, { battleId: guard.battleId, done });

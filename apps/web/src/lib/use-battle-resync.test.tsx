@@ -20,6 +20,7 @@ import { WorldServerError } from '@/lib/world-server';
 import { useWorldBattle, type WorldBattle } from './use-world-battle';
 import { useWorldInventory } from './use-world-inventory';
 import { BATTLE_ALREADY_OVER } from './use-battle-resync';
+import { ENCOUNTER_FAILED_NOTICE } from './use-world-move';
 import type { Vitals } from './world-view';
 
 const bs = (t: number, hp = 30): BattleState => ({ turn: t, outcome: 'ongoing', player: { name: 'p', hp, maxHp: 40, mp: 5, maxMp: 5 }, monster: { name: 'm', hp: 9, maxHp: 9 }, lastEvents: [] } as unknown as BattleState);
@@ -88,5 +89,19 @@ describe('戦闘の読み直し (#1006)', () => {
     expect(ws()).toMatchObject({ x: 7, y: 8, hp: 11, mp: null });
     expect(setServerPower).toHaveBeenCalledWith(4);
     expect(hook.result.current.b.battleRef.current).toBeNull();
+  });
+
+  // 遭遇の記録が書けなかった (D-MOVE-PERF-002): ターン 0 のまま記録が無いのは「終わっていた」ではない。
+  it('ターン 0 の戦闘の記録が無ければ「戦いを始められなかった」と出して閉じる', async () => {
+    const { hook, start, notices } = setup();
+    await start(0);
+    turn.mockRejectedValueOnce(new WorldServerError('戦闘中でない', 409, 'battle_error'));
+    current.mockResolvedValue({ battle: null });
+    state.mockResolvedValue({ state: { x: 7, y: 8, materials: {}, power: 4, activeQuests: [] }, initialized: true });
+    await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
+    await waitFor(() => expect(state).toHaveBeenCalledOnce());
+    expect(hook.result.current.b.battle).toBeNull();
+    expect(notices).toContain(ENCOUNTER_FAILED_NOTICE);
+    expect(notices).not.toContain(BATTLE_ALREADY_OVER);
   });
 });

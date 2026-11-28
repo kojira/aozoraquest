@@ -48,7 +48,7 @@ export async function readServerTokens(kv: KVNamespace): Promise<ServerOAuthToke
 
 /** 読みの repo を覚えておく時間。repo (サーバーアカウントの PDS と DID) は bootstrap し直したときだけ変わる。 */
 const SERVER_REPO_TTL_MS = 60_000;
-let serverRepo: { kv: KVNamespace; value: { pdsUrl: string; did: string }; at: number } | null = null;
+let serverRepo: { kv: KVNamespace; value: { pdsUrl: string; did: string }; expiresAt: number; at: number } | null = null;
 
 /**
  * 読み (public getRecord) に使うサーバーの repo。**KV を毎回読まない** (D-MOVE-PERF-001)。
@@ -56,11 +56,23 @@ let serverRepo: { kv: KVNamespace; value: { pdsUrl: string; did: string }; at: n
  * 書き込みは今までどおり readServerTokens でトークンごと読む (access token が要る)。
  */
 export async function readServerRepo(kv: KVNamespace): Promise<{ pdsUrl: string; did: string } | null> {
-  if (serverRepo && serverRepo.kv === kv && Date.now() - serverRepo.at < SERVER_REPO_TTL_MS) return serverRepo.value;
+  return (await cachedServerRepo(kv))?.value ?? null;
+}
+
+/**
+ * access token の失効時刻 (epoch 秒。無ければ null)。readServerRepo と同じく 60 秒覚えた値。
+ * 覚えている間に cron が refresh しても、古い (早い) 時刻を見るだけなので安全側 (D-MOVE-PERF-002)。
+ */
+export async function serverTokenExpiresAt(kv: KVNamespace): Promise<number | null> {
+  return (await cachedServerRepo(kv))?.expiresAt ?? null;
+}
+
+async function cachedServerRepo(kv: KVNamespace) {
+  if (serverRepo && serverRepo.kv === kv && Date.now() - serverRepo.at < SERVER_REPO_TTL_MS) return serverRepo;
   const t = await readServerTokens(kv);
   if (!t) return null;
-  serverRepo = { kv, value: { pdsUrl: t.pdsUrl, did: t.did }, at: Date.now() };
-  return serverRepo.value;
+  serverRepo = { kv, value: { pdsUrl: t.pdsUrl, did: t.did }, expiresAt: t.expiresAt, at: Date.now() };
+  return serverRepo;
 }
 
 /** テスト用: 覚えた repo を捨てる。 */

@@ -5,8 +5,9 @@
  * 遭遇の 1 歩の 100〜550ms がこの読みだった。診断が変わるのは診断し直したときだけなので、
  * 歩いている間に裏で読んでおき (`warmDiagnosis`)、遭遇ではそれを使う。
  *
- * - FRESH_MS より新しければそのまま使う。
- * - それより古ければ使いつつ裏で読み直す。MAX_AGE_MS を過ぎたもの・無いものは読み終えるまで待つ。
+ * - FRESH_MS より新しければそのまま使う。それより古いもの・無いものは読み終えるまで待つ (D-MOVE-PERF-002)。
+ *   古い値を使うと、診断し直した後に前の職で戦闘が封じられ、職の経験値も前の職に入る。
+ *   歩くたびに warmDiagnosis が読んでおくので、待つことはめったにない。
  * - 覚えた値は読んだときの fetch と組にする (テストが fetch を差し替えると別の値として扱う)。
  * DID 文書は service-auth の resolveDidDocument のキャッシュ (10 分) をそのまま使う。
  */
@@ -15,10 +16,8 @@ import { canDefer, defer } from './request-defer';
 
 type Diagnosis = Awaited<ReturnType<typeof readDiagnosis>>;
 
-/** これより新しい値は読み直さない。 */
+/** これより新しい値だけ使う。古ければ読み直す。 */
 const FRESH_MS = 30_000;
-/** これより古い値は使わない (読み終えるまで待つ)。 */
-const MAX_AGE_MS = 10 * 60_000;
 
 interface Entry { value: Diagnosis; at: number; fetchRef: typeof fetch }
 const cache = new Map<string, Entry>();
@@ -43,13 +42,11 @@ function usable(did: string, ns: string, fetchImpl?: typeof fetch): Entry | unde
   return hit && hit.fetchRef === (fetchImpl ?? globalThis.fetch) ? hit : undefined;
 }
 
-/** 遭遇で使う診断。覚えていればすぐ返し、古ければ裏で読み直す。 */
+/** 遭遇で使う診断。新しい値を覚えていればすぐ返し、古ければ読み終えるまで待つ。 */
 export async function cachedDiagnosis(did: string, ns: string, fetchImpl?: typeof fetch): Promise<Diagnosis> {
   const hit = usable(did, ns, fetchImpl);
-  const age = hit ? Date.now() - hit.at : Infinity;
-  if (!hit || age > MAX_AGE_MS) return load(did, ns, fetchImpl);
-  if (age > FRESH_MS) defer(load(did, ns, fetchImpl).catch((e) => console.warn('diagnosis refresh failed', e)));
-  return hit.value;
+  if (hit && Date.now() - hit.at <= FRESH_MS) return hit.value;
+  return load(did, ns, fetchImpl);
 }
 
 /** 歩くたびに呼ぶ。覚えていない・古ければ、応答の後に読んでおく (リクエストの外では何もしない)。 */
