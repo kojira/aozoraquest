@@ -38,7 +38,7 @@ import { WorldBattleControls, battleOverlayZ } from '@/components/world-battle-c
 import { EncounterWipe, type WipePhase } from '@/components/encounter-wipe';
 import { DoorFade, type DoorFadePhase } from '@/components/door-fade';
 import { VirtualStick } from '@/components/virtual-stick';
-import { clearStraySelection, useWorldTextSelectGuard } from '@/lib/world-text-select';
+import { useWorldTextSelectGuard } from '@/lib/world-text-select';
 import { WorldMapModal } from '@/components/world-map-modal';
 import { DialogueWindow } from '@/components/dialogue-window';
 import { npcDialogueLines } from '@/lib/npc-image';
@@ -59,6 +59,7 @@ import { useAllyOrders } from '@/lib/battle-ally-orders';
 import { guildReception } from '@/lib/npc-talk';
 import { guildMetKey, npcTalkPortrait } from '@/lib/guild-greeting';
 import { useLatestRef } from '@/lib/use-latest-ref';
+import { useWorldKeyboardWalk } from '@/lib/use-world-keyboard-walk';
 import { useWorldInventory } from '@/lib/use-world-inventory';
 import { useNpcQuestTalk } from '@/lib/use-npc-quest-talk';
 import { useInnTalk } from '@/lib/use-inn-talk';
@@ -76,7 +77,7 @@ import { useWorldLoad } from '@/lib/use-world-load';
 import { WorldMapLayer } from '@/components/world-map-layer';
 import { WorldMenuHint } from '@/components/world-menu-hint';
 import { openingLines, starterHandoffLines } from '@/lib/world-opening';
-import { HALF, MENU_HINT_DONE_KEY, TILE, VIEW, dangerLabel, fieldLocationLabel, seesFieldDanger, type Dir, type Vitals } from '@/lib/world-view';
+import { HALF, MENU_HINT_DONE_KEY, TILE, VIEW, dangerLabel, fieldLocationLabel, seesFieldDanger, type Vitals } from '@/lib/world-view';
 
 
 /**
@@ -350,27 +351,8 @@ function WorldScreen() {
   // 「イントロ→手渡し→祝福」導入を辿れるようにするため)。
   // world 側は再入場時にマーク/フラグを読むだけ (WELCOME_BLESSING_PENDING_KEY / ONBOARDING_DONE_KEY)。
 
-  // キーボード (PC)。修飾キー付き (Cmd+← のブラウザ戻る等) は奪わない。
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      // 演出 (wipe) 中もキーボード移動を止める (ポインタは overlay が吸うが
-      // キーボードは素通りするため。レビュー指摘)
-      if (!wsRef.current || battleRef.current || wipeRef.current) return;
-      const map: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-      const dir = map[e.key];
-      if (dir) {
-        e.preventDefault();
-        // 入手前から押しっぱなしのキーは、読了後も新しい押下まで再開しない。
-        if (mapAcquisitionRef.current || (waitForFreshDirectionRef.current && e.repeat)) return;
-        waitForFreshDirectionRef.current = false;
-        clearStraySelection();
-        move(dir);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [move, battleRef, wipeRef, wsRef]);
+  // キーボード (PC)。押したままの歩調はスティックと同じ (#1066)。
+  useWorldKeyboardWalk({ move, wsRef, battleRef, wipeRef, mapAcquisitionRef, waitForFreshDirectionRef });
 
 
   if (session.status === 'loading') return <p>読み込み中…</p>;
