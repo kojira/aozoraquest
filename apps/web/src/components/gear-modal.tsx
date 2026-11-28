@@ -11,7 +11,7 @@ import {
   jobDisplayName,
   wouldConflict,
   leveledName,
-  type Archetype,
+  type HeroClass,
   type EquipSlot,
   type GearSelection,
 } from '@aozoraquest/core';
@@ -41,7 +41,7 @@ export function GearModal({
   wornBy,
   battleGear,
 }: {
-  archetype: Archetype | null;
+  archetype: HeroClass | null;
   /** 所持している全個体 */
   pieces: CraftedPiece[];
   /** 現在の装備参照 */

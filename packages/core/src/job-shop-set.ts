@@ -8,6 +8,7 @@
  * 選び方は「守り×3 + 最大HP + 攻撃×2 + かしこさ×2 + すばやさ×0.5」の いちばん高い品 (sim の bestGearFor と同じ)。
  * 両手の武器・属性の品・店に並べない品 (カジノ・貴重な装備) は選ばない (属性は町のテーマの品として別に並ぶ)。
  */
+import type { HeroClass } from './novice.js';
 import { EQUIPMENT, canEquip, type EquipmentDef } from './equipment.js';
 import { shopForbiddenDef } from './revive.js';
 import type { Archetype } from './types.js';
@@ -20,7 +21,7 @@ const SLOTS = ['weapon', 'shield', 'head', 'armor', 'feet', 'charm'] as const;
 const score = (e: EquipmentDef) => (e.bonus.def ?? 0) * 3 + (e.bonus.maxHp ?? 0) + (e.bonus.atk ?? 0) * 2 + (e.bonus.int ?? 0) * 2 + (e.bonus.agi ?? 0) * 0.5;
 
 /** その職がその grade で装備できる 部位ごとの いちばん良い品 (id)。 */
-export function jobGradeSet(archetype: Archetype, grade: number): string[] {
+export function jobGradeSet(archetype: HeroClass, grade: number): string[] {
   const ok = EQUIPMENT.filter((e) => e.grade === grade && !shopForbiddenDef(e) && !e.element && (e.hands ?? 1) === 1 && canEquip(archetype, e));
   const out: string[] = [];
   for (const slot of SLOTS) {

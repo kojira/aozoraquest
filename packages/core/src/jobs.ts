@@ -54,6 +54,7 @@ export function archetypeFromFunctionPair(dom: CogFunction, aux: CogFunction): A
 /** ジョブ表示名を取得 (ユーザー設定のバリアントに応じて)。未知 ID は「旅人」。 */
 export function jobDisplayName(id: string, variant: 'default' | 'maker' | 'alt' = 'default'): string {
   if (id in JOBS_BY_ID) return JOBS_BY_ID[id as Archetype].names[variant];
+  if (id === 'novice') return '見習い'; // NOVICE_ID / NOVICE_NAME (novice.ts。循環 import を避けて値で書く)
   return '旅人';
 }
 

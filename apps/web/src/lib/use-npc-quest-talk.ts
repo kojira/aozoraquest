@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Agent } from '@atproto/api';
-import { EQUIPMENT_BY_ID, ITEMS, gameQuestById, gameQuestsByNpc, npcAltLineFor, npcLinesFor, partyCapacity, questProgressLine, recruits, RECRUIT_GACHA, withCharacterNames, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
+import { EQUIPMENT_BY_ID, ITEMS, isNovice, gameQuestById, gameQuestsByNpc, npcAltLineFor, npcLinesFor, partyCapacity, questProgressLine, recruits, RECRUIT_GACHA, withCharacterNames, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
 import { scenarioMessagesOf, serverPartyCandidates, serverPartyReroll, serverPartySet, serverQuestAccept, serverQuestComplete, serverState, serverStoryBattle, WorldServerError, type ScenarioMessage, type ServerEncounter, type ServerParty } from '@/lib/world-server';
 import { PARTY_LINES } from '@/lib/party-lines';
 import { bondUpLines } from '@/lib/bond-view';
@@ -8,6 +8,7 @@ import type { DialogueChoice } from '@/lib/dialogue';
 import { EMPTY_QUEST_STATE, guildQuestDetailLines, questAcceptChoices, questChoiceTitle, questOfferLines, questStateOf, type QuestState } from '@/lib/game-quest';
 import { guildReception, npcQuestCandidates, type NpcTalk } from '@/lib/npc-talk';
 import { useLatestRef } from '@/lib/use-latest-ref';
+import { noviceGuildLines } from '@/lib/guild-greeting';
 import { rewardChoiceLabel, rewardChoicesFor } from '@/lib/quest-reward-choice';
 import type { ServerOwnedPiece } from '@/lib/world-server';
 
@@ -18,7 +19,7 @@ export const QUEST_CHOICES_PER_PAGE = 2;
  * NPC 会話とゲーム内クエスト (#423/#425/#659) の状態と遷移。受注・報告・進捗は
  * **サーバーが正** で、ここは応答を会話の段 (npcTalk) と表示用の quest に写す。
  */
-export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials, setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces }: {
+export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials, setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces, openDiagnosis }: {
   agent: Agent | null;
   moveBusyRef: MutableRefObject<boolean>;
   /** 位置トークン。話しかけクエスト (talk) の達成で「相手の隣にいる」をサーバーが確かめる。 */
@@ -35,6 +36,8 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
   archetypeRef?: MutableRefObject<string | null>;
   /** 報酬で装備をもらったときの持ち物。 */
   onPieces?: (pieces: ServerOwnedPiece[]) => void;
+  /** 見習いが受付の「しんだんを うける」を選んだとき (診断の画面へ。D-DIAG-GATE-001)。 */
+  openDiagnosis?: () => void;
 }) {
   const [npcTalk, setNpcTalk] = useState<NpcTalk | null>(null);
   /** いまのパーティの仲間 id (D-PARTY-001)。危険度が見えるか (seesFieldDanger) に使う。権威 state の読み・編成の応答だけが書く。 */
@@ -263,7 +266,9 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
   const guildTalk = (npc: NpcDef) => {
     const said = npcLinesFor(npc, flagsRef.current, materialsRef.current);
     const hurt = Object.values(party.hp ?? {}).some((hp) => hp <= 0);
-    const lines = hurt ? [PARTY_LINES.hurt, ...said] : said;
+    // 見習いには、いつもの話の前に診断をすすめる (会話データ guild.novice。D-DIAG-GATE-001)。
+    const nudge = isNovice(archetypeRef?.current) ? noviceGuildLines(npc).map((l) => l.text) : [];
+    const lines = [...(hurt ? [PARTY_LINES.hurt] : []), ...nudge, ...said];
     const personal = npcQuests(npc).filter(q => q.personal);
     const only = personal.length === 1 ? personal[0]! : undefined;
     // 報告は選んでから (話しただけで報告を送らない)。受注中で報告できるものは一覧から選ぶ。
@@ -284,6 +289,8 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
       { label: reportable ? `報告する(${reportable})` : '報告する', onSelect: () => reportGuildQuest(npc) },
       ...(canParty ? [{ label: 'なかまを さがす', onSelect: () => setNpcTalk({ npc, guild: 'party', lines: [] }) }] : []),
       { label: '話す', onSelect: () => guildTalk(npc) },
+      // 見習いは受付で診断を受けられる (診断の画面を開く。D-DIAG-GATE-001)。
+      ...(isNovice(archetypeRef?.current) && openDiagnosis ? [{ label: 'しんだんを うける', onSelect: () => { setNpcTalk(null); openDiagnosis(); } }] : []),
       { label: 'やめる', onSelect: () => { waitForFreshDirectionRef.current = true; setNpcTalk(null); } },
     ];
   } else if (npcTalk?.guild === 'detail' && npcTalk.acceptQuestId) {

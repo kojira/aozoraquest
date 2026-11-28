@@ -3,6 +3,7 @@
  * 戦闘と同じ入口 (gearBonusFromGear = 強化値・ジョブ制限・手数) と、防具の染まり (armorDye /
  * armorElementMultiplier) で、着る前と着た後を数えて引き算する。画面側で数値の式を持たない。
  */
+import type { HeroClass } from './novice.js';
 import { ELEMENT_LABELS, type Element } from './elements.js';
 import { BONUS_STAT_LABELS, EQUIPMENT_BY_ID, equipHands, gearBonusFromGear, signed, type BonusStat, type EquipSlot, type GearPiece, type GearSelection } from './equipment.js';
 import { armorDye, armorElementMultiplier, weaponElement } from './gear-element.js';
@@ -39,7 +40,7 @@ export interface GearDelta {
  * battleGear は戦闘で実際に着る形への変換 (仲間はからだが空なら PARTY_ARMOR を着る = partyMemberGear)。
  */
 export function gearDeltaIfEquipped(
-  archetype: Archetype,
+  archetype: HeroClass,
   gear: GearSelection,
   slot: EquipSlot,
   piece: GearPiece,

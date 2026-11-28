@@ -3,6 +3,7 @@
  * 長いサイドストーリーの最後に 1 つ選ぶ品 (reward.choices)。
  * web (選ぶ画面) と edge (選んだ品を確かめて渡す) が同じ questRewardChoices を使う。
  */
+import type { HeroClass } from './novice.js';
 import { EQUIPMENT_BY_ID, canEquip } from './equipment.js';
 import type { GameQuestDef } from './quest-data.js';
 import type { Archetype } from './types.js';
@@ -11,7 +12,7 @@ import type { Archetype } from './types.js';
  * 選べる品のうち、主人公か今の仲間のだれかが装備できる品 (id)。主人公が装備できる品を先に並べる (同じ組の中は定義の順)。
  * archetypes[0] = 主人公、残り = 今の仲間。無い品は出さない。
  */
-export function questRewardChoices(def: Pick<GameQuestDef, 'reward'>, archetypes: readonly Archetype[]): string[] {
+export function questRewardChoices(def: Pick<GameQuestDef, 'reward'>, archetypes: readonly HeroClass[]): string[] {
   const [hero, ...mates] = archetypes;
   const defs = (def.reward?.choices ?? []).map((id) => EQUIPMENT_BY_ID[id]).filter((e) => !!e);
   const heroFit = defs.filter((e) => hero !== undefined && canEquip(hero, e));

@@ -7,6 +7,7 @@
  * ジョブエディタで数値を変えても、とくぎを足しても、ここを直さずに せつめいが追いつく。
  */
 import { ARCHETYPES, type Archetype } from './types.js';
+import { NOVICE_ID, NOVICE_NAME } from './novice.js';
 import { JOBS, JOBS_BY_ID, canSeeEnemyVitals, canSeeFieldDanger, jobDisplayName, jobTagline } from './jobs.js';
 import { JOB_MP_TRAITS, JOB_PASSIVE_LEVEL, jobKit, jobPassiveId, skillForJob } from './battle-job-skills.js';
 import { SKILLS, type SkillEffect } from './skills.js';
@@ -16,8 +17,8 @@ import { BONUS_STAT_LABELS, EQUIPMENT, JOB_EQUIP_KINDS, type EquipKind } from '.
 import { skillTargetsDownAlly } from './revive.js';
 import type { SkillTarget } from './combat-target.js';
 
-/** 診断の無い人 (見習い)。Archetype ではない (ジョブではない) ので、せつめいの id としてだけ使う。 */
-export const NOVICE_GUIDE_ID = 'novice';
+/** 診断の無い人 (見習い)。id と名前は novice.ts の 1 か所 (戦闘・画面と同じ。D-DIAG-GATE-001)。 */
+export const NOVICE_GUIDE_ID = NOVICE_ID;
 export type JobGuideId = Archetype | typeof NOVICE_GUIDE_ID;
 /** ジョブずかん の並び (16 職 → 見習い)。 */
 export const JOB_GUIDE_IDS: readonly JobGuideId[] = [...ARCHETYPES, NOVICE_GUIDE_ID];
@@ -240,7 +241,7 @@ function gearOf(id: Archetype): JobGuide['gear'] {
 export function jobGuide(id: JobGuideId): JobGuide {
   if (id === NOVICE_GUIDE_ID) {
     return {
-      id, name: '見習い', tagline: null, role: NOVICE.role, tip: NOVICE.tip,
+      id, name: NOVICE_NAME, tagline: null, role: NOVICE.role, tip: NOVICE.tip,
       strengths: [], weaknesses: NOVICE.weaknesses, skills: [], traits: [], abilities: [],
       gear: { exclusive: [], kinds: NOVICE.kinds },
     };

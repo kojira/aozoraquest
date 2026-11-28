@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './embedding-config.js';
 export * from './jobs.js';
+export * from './novice.js';
 export * from './tuning.js';
 export * from './stats.js';
 export * from './archetype-pair.js';

@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   'opening.prologue': 'プロローグ', 'opening.rescue': '救護', 'opening.invitation': '誘い', 'opening.handoff': '手渡し',
   'opening.blessing': '祝福 (リセット後だけ)', 'guild.first': '初回', 'guild.return': '2回目以降',
   'inn.ask': '値段を聞く', 'inn.thanks': '泊まった後', 'inn.decline': '断った後', 'shop.tutorial': '初めての説明',
+  'guild.novice': '見習いに診断をすすめる (無くてもよい)',
 };
 /** 場面ごとに使える差し込み (core の検証と同じ)。 */
 const VARS: Record<string, string> = { 'opening.blessing': '{power}', 'inn.ask': '{price}' };

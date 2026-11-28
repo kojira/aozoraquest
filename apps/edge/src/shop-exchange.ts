@@ -3,14 +3,14 @@
  * 品と数は店のデータ (`ShopOverride.exchange`)。払う魔石は町のテーマの魔石 (`townExchange`)。
  * 品揃えも値段もサーバーが町から導く (client の申告を信じない)。同じ rkey は 1 回だけ (shopOps)。
  */
-import { EQUIPMENT_BY_ID, ITEMS, canPayStones, payStones, tierForRegion, townExchange, type Archetype } from '@aozoraquest/core';
+import { EQUIPMENT_BY_ID, ITEMS, canPayStones, payStones, tierForRegion, townExchange, type HeroClass } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv, type OwnedPiece } from './game-state';
 import { MAX_ITEM_STACK, ShopError, alreadyDone, assertRkey, assertRoomForPiece, shopAt, withOp, type ShopResult } from './shop';
 
 export async function shopExchange(
   env: GameStateEnv,
   did: string,
-  input: { id: string; rkey: string; pos?: { x: number; y: number; mapId?: string }; archetype?: Archetype },
+  input: { id: string; rkey: string; pos?: { x: number; y: number; mapId?: string }; archetype?: HeroClass },
   now: number,
   init?: (did: string, nowIso: string) => Promise<GameState>,
 ): Promise<ShopResult> {

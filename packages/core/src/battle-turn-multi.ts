@@ -162,7 +162,9 @@ export function resolveTurnMulti(
   // ── コマンド実効化 (ソロと同じ防御的措置) ──
   let cmd: Command = command;
   const skillCost = skillMpCostOf(player, selectedSkill.kind); // 発明家/巫女の MP 割引・とくぎの倍率を反映
-  if (command === 'skill' && player.mp < skillCost) {
+  if (command === 'skill' && skills.length === 0) {
+    cmd = 'attack'; // とくぎを持たない (見習い。D-DIAG-GATE-001)。署名の欄 playerSkill は使わない
+  } else if (command === 'skill' && player.mp < skillCost) {
     events.push({ actor: 'player', text: `MPが足りない! (${player.mp}/${skillCost})` });
     cmd = 'attack';
   } else if (command === 'herb' && state.herbs <= 0) {

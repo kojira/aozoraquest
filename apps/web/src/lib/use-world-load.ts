@@ -40,7 +40,8 @@ export interface WorldLoadDeps {
   setNotice: Dispatch<SetStateAction<string | null>>;
   setAvatarUrl: Dispatch<SetStateAction<string | null>>;
   setPlayerName: Dispatch<SetStateAction<string>>;
-  setDiag: Dispatch<SetStateAction<DiagnosisResult | null>>;
+  /** 診断を読み終えたら呼ぶ (無ければ null = 見習い。D-DIAG-GATE-001)。読み終える前は undefined のまま。 */
+  setDiag: Dispatch<SetStateAction<DiagnosisResult | null | undefined>>;
   inventory: WorldInventory;
   flushCraftLog: () => void;
 }

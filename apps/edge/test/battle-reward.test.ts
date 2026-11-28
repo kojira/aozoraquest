@@ -265,3 +265,17 @@ describe('貴重な装備のまれなドロップ (D-RARE-GEAR-001)', () => {
   });
 });
 
+// D-DIAG-GATE-001: 見習いで積んだ XP は、記録の無い最初の職へ引き継ぐ。
+describe('見習いの経験値の引き継ぎ', () => {
+  it('見習いの勝ちは jobXp.novice に積む', () => {
+    const { next } = applyBattleOutcome(base({ jobXp: { novice: 40 } }), input({ archetype: 'novice' }));
+    expect(next.jobXp.novice).toBeGreaterThan(40);
+  });
+  it('診断した最初の職は見習いの XP から積む。記録のある職はその値から', () => {
+    const first = applyBattleOutcome(base({ jobXp: { novice: 40 } }), input({ archetype: 'warrior' })).next;
+    expect(first.jobXp.warrior).toBeGreaterThan(40);
+    const own = applyBattleOutcome(base({ jobXp: { novice: 400, warrior: 10 } }), input({ archetype: 'warrior' })).next;
+    expect(own.jobXp.warrior).toBeLessThan(400);
+    expect(own.jobXp.warrior).toBeGreaterThan(10);
+  });
+});

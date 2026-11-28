@@ -39,6 +39,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="world" element={<World />} />
           <Route path="settings" element={<Settings />} />
           <Route path="board" element={<p>クエスト掲示板 (fixture)</p>} />
+          <Route path="me" element={<p>気質診断 (fixture)</p>} />
         </Route>
       </Routes>
     </SessionContext.Provider>

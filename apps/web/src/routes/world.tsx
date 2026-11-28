@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { AllyMode, DiagnosisResult } from '@aozoraquest/core';
+import { Link, useNavigate } from 'react-router-dom';
+import type { AllyMode, DiagnosisResult, HeroClass } from '@aozoraquest/core';
 import {
   tierForRegion,
   withCharacterNames,
@@ -21,6 +21,9 @@ import {
   interiorShopAt,
   interiorTerrainAt,
   nextStoryTown,
+  heroClassOf,
+  isNovice,
+  NOVICE_NAME,
 } from '@aozoraquest/core';
 import { useSession } from '@/lib/session';
 import { useJobXp, xpOfJob } from '@/lib/use-job-xp';
@@ -115,6 +118,7 @@ export function World() {
 function WorldScreen() {
   useWorldTextSelectGuard();
   const session = useSession();
+  const navigate = useNavigate();
   const agent = session.agent ?? null;
   const did = session.did ?? null;
   const [ws, setWs] = useState<Vitals | null>(null);
@@ -184,7 +188,8 @@ function WorldScreen() {
   // リセット (= 実際に +20 を付与した経路) からの入場か。祝福セリフ/演出の有無を実付与と
   // 一致させるための旗。入場時に sessionStorage マークから確定する。
   const [starterBlessed, setStarterBlessed] = useState(false);
-  const [diag, setDiag] = useState<DiagnosisResult | null>(null);
+  /** 診断。undefined = まだ読んでいない、null = 無い (見習い。D-DIAG-GATE-001)。 */
+  const [diag, setDiag] = useState<DiagnosisResult | null | undefined>(undefined);
   const inventory = useWorldInventory();
   const { herbStock, tonicStock, featherStock, materialsRef, materialsView } = inventory;
   /** エンカウント演出 (DQ1 風ワイプ)。cover 中はマップの上でタイルが閉じ、覆い切ったら
@@ -203,7 +208,9 @@ function WorldScreen() {
   const tokenRef = useRef<string | undefined>(undefined);
   const wsRef = useLatestRef(ws);
   // 決着コールバックは deps が狭いので、archetype / did は ref 経由で最新を読む (上記の理由)。
-  const archetype = diag?.archetype ?? null;
+  // 主人公の職。診断が無い・職が不正なら見習い (edge と同じ heroClassOf)。読み終えるまでは null。
+  const archetype: HeroClass | null = diag === undefined ? null : heroClassOf(diag);
+  const novice = isNovice(archetype);
   const archetypeRef = useLatestRef<string | null>(archetype);
   const didRef = useLatestRef<string | null>(did);
   /** 制作の記帳に残す luk。combat (装備込み) から下で毎レンダー更新する。 */
@@ -227,6 +234,7 @@ function WorldScreen() {
   const talk = useNpcQuestTalk({
     agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials: inventory.applyServerMaterials,
     setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces: useCallback((p: ServerOwnedPiece[]) => questPiecesRef.current(p), []),
+    openDiagnosis: useCallback(() => navigate('/me'), [navigate]),
   });
   const { npcTalk, setNpcTalk, npcTalkRef, quest, setQuest, questPending, npcChoices, openDirectNpc, directQuestList, startStoryBattle } = talk;
   const { innTalk, innTalkRef, innBusy, innChoices, openInn, openShrine, innDone } = useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef, setParty: talk.setParty });
@@ -343,6 +351,7 @@ function WorldScreen() {
     agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
     setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
+    heroClassRef: archetypeRef,
   });
   const { onCoverDone, onRevealDone, onHoldTimeout, useHerbOnField, useTonicOnField, useFeatherOnField, flyToTown, searchHere } = useWorldFieldItems({
     agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower,
@@ -479,7 +488,7 @@ function WorldScreen() {
               filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.4))',
             }}
           >
-            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={archetype} />
+            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={novice ? null : archetype} />
           </div>
           {/* 仮想スティック: マップ全面がタッチ領域。十字キーの置き換え
               (十字キーはスマホで非常に操作しづらい) */}
@@ -508,6 +517,7 @@ function WorldScreen() {
               maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
+              jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
               maxMp={hudBattleState ? hudBattleState.player.maxMp : combat.maxMp}
               locationLabel={
                 // 内部では**そのマップの名前**を出す (どこに居るか分かる唯一の手掛かり)。
@@ -656,7 +666,7 @@ function WorldScreen() {
           </p>
           {/* **残高は HUD の P だけに出す。** ここに client 台帳 (points) の数字を併記すると、
               権威側と食い違ったときに同じ画面に別々の残高が並ぶ。遭遇判定はサーバーが権威 power で行う。 */}
-          {diag && (serverPower === null || serverPower < BATTLE_TUNING.powerCost) && (
+          {archetype && (serverPower === null || serverPower < BATTLE_TUNING.powerCost) && (
             <p style={{ textAlign: 'center', fontSize: '0.72em', color: 'var(--color-muted)', marginTop: '0.4em' }}>
               {serverPower === null
                 ? 'パワー残高を読み込めませんでした (通信を確認して開き直して)'

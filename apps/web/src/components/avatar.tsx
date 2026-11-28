@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { Archetype } from '@aozoraquest/core';
+import { isNovice, type HeroClass } from '@aozoraquest/core';
 import { getJobEquipment, jobColorOf } from './job-equipment';
 
 interface AvatarProps {
@@ -8,14 +8,14 @@ interface AvatarProps {
   size?: number;
   style?: CSSProperties;
   /** 表示したい本人のジョブ。指定すると装備と accent リングが重なる。 */
-  archetype?: Archetype | null | undefined;
+  archetype?: HeroClass | null | undefined;
 }
 
 /**
  * 円形アバター。archetype を渡すとジョブに応じた装備アイコンを周囲に配置する。
  */
 export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarProps) {
-  const equipment = archetype ? getJobEquipment(archetype) : null;
+  const equipment = archetype && !isNovice(archetype) ? getJobEquipment(archetype) : null;
 
   const outer: CSSProperties = {
     position: 'relative',
@@ -227,7 +227,7 @@ const FACE_ROWS = [
 ] as const;
 const FACE_FILL: Record<string, string> = { H: '#3a2a1e', S: '#f2c9a0', E: '#2a1a12', M: '#c2665a' };
 
-function JobFace({ archetype }: { archetype: Archetype }) {
+function JobFace({ archetype }: { archetype: HeroClass }) {
   const color = jobColorOf(archetype);
   return (
     <svg data-job-face={archetype} aria-hidden viewBox="0 0 16 16" width="100%" height="100%" shapeRendering="crispEdges" style={{ display: 'block', background: '#1c1c28' }}>
@@ -238,7 +238,7 @@ function JobFace({ archetype }: { archetype: Archetype }) {
 }
 
 /** 一覧・「だれの？」用の小さな顔 (装備の飾りを付けない。行からはみ出さない)。写真が無ければジョブの顔。 */
-export function FaceIcon({ src, archetype, size = 20 }: { src?: string | null | undefined; archetype: Archetype; size?: number }) {
+export function FaceIcon({ src, archetype, size = 20 }: { src?: string | null | undefined; archetype: HeroClass; size?: number }) {
   return (
     <span aria-hidden style={{ display: 'inline-block', width: size, height: size, minWidth: size, borderRadius: '50%', overflow: 'hidden', verticalAlign: 'middle', boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' }}>
       {src ? <img src={src} alt="" width={size * 2} height={size * 2} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }} /> : <JobFace archetype={archetype} />}
