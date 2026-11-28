@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Archetype } from '@aozoraquest/core';
+import { isNovice, type HeroClass } from '@aozoraquest/core';
 import { JOBS_BY_ID } from '@aozoraquest/core';
 
 /**
@@ -386,9 +387,11 @@ const JOB_COLOR: Record<Archetype, string> = {
   performer: '#ffb85a',
 };
 
-export function jobColorOf(archetype: Archetype): string {
-  return JOB_COLOR[archetype];
+/** ジョブの色。見習い (診断なし) は灰色。 */
+export function jobColorOf(archetype: HeroClass): string {
+  return isNovice(archetype) ? NOVICE_COLOR : JOB_COLOR[archetype];
 }
+const NOVICE_COLOR = '#9a9aa8';
 
 export function getJobEquipment(archetype: Archetype): JobEquipment {
   const ds = dominantStat(archetype);
