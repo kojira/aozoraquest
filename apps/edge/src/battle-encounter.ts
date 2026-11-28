@@ -11,7 +11,7 @@ import {
   interiorById,
   type StoryBattleDef,
 } from '@aozoraquest/core';
-import { entropyU32 } from './kuda';
+import { guardTurnSeed, newSeedNonce } from './battle-guard-seed';
 import type { BattleGuard } from './battle-guard';
 import { cachedDiagnosis } from './diagnosis-cache';
 import { writeEncounterGuard } from './encounter-guard-write';
@@ -83,7 +83,6 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   // (diagnosis-cache)、戦いの記録の読み書きは応答の後に回す (encounter-guard-write)。
   // 乱数はその場の CSPRNG (kuda は待たない。docs/21 §4.3 で kuda は任意。カジノは kuda のまま)。
   const { archetype, baseStats, handle, playerXp } = await cachedDiagnosis(userDid, ns, fetchImpl);
-  const pendingTurnSeed = (await entropyU32({ useKuda: false })).value;
   // 内部マップ (#424) は座標が 0〜127 のローカル系で region が常に 0 になるため、
   // 地域から tier を引くと**どの危険度を選んでも tier1 の敵しか出ない**。設定値を使う。
   const interior = mapId !== WORLD_MAP_ID ? interiorById(mapId) : undefined;
@@ -112,6 +111,9 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const party = joinParty(battle, state, members);
   const rewarded = state.power >= BATTLE_TUNING.powerCost;
   const battleId = 'b' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // ターンの種は記録に書かず、秘密 + battleId + nonce + ターン番号から作る (D-SEED-SECRET-001)。
+  const seedNonce = newSeedNonce();
+  const pendingTurnSeed = guardTurnSeed(env, battleId, seedNonce, 0);
   const nowIso = new Date(now * 1000).toISOString();
   // move では毎歩ガードを読まない (ステートレス高速化)。**client は戦闘中は move しない**ので、ここに
   // 来た時点で既存ガードは必ず孤立 (戦闘を終えず離脱した残骸)。期限内でも破棄して新しい遭遇を成立させる。
@@ -121,7 +123,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const guard: Guard = {
     did: userDid, battleId, turn: 0, sealed: { archetype, tier, tile: tileKey(mapId, x, y), ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), baseStats: [...baseStats],
       ...(story ? { story: { battleId: story.id, winFlag: story.winFlag, ...(story.loseFlag ? { loseFlag: story.loseFlag } : {}) } } : {}),
-      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, rewarded,
+      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, seedNonce, rewarded,
     expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), createdAt: nowIso, updatedAt: nowIso,
   };
   // 既存の (孤立) ガードの読みと CAS の書き込みは encounter-guard-write が、応答の後に行う。

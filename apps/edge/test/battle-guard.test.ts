@@ -27,7 +27,7 @@ async function makeEnv(): Promise<ServerPdsEnv> {
 }
 
 const guard = (turn: number): BattleGuard => ({
-  did: DID, battleId: 'btl-1', turn, sealed: { s: 1 }, state: { hp: 10 }, pendingTurnSeed: 0x12345678, rewarded: true,
+  did: DID, battleId: 'btl-1', turn, sealed: { s: 1 }, state: { hp: 10 }, pendingTurnSeed: 0x12345678, seedNonce: "n1", rewarded: true,
   expiresAt: '', createdAt: '', updatedAt: '',
 });
 
@@ -112,20 +112,23 @@ describe('battle-guard (OAuth 権威書き込み)', () => {
     globalThis.fetch = m.fn;
     const state = { turn: 0, player: { hp: 30, armorDye: { water: 0.5 } }, monster: { hp: 9, statuses: [{ id: 'atkDown', turns: 2, magnitude: 0.75 }] } };
     const { cid } = await createGuard(env, NOW, { ...guard(0), state });
-    expect((await readGuard(env, DID))?.guard.state).toEqual(state);
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ ...state, seed: expect.any(Number) }); // seed は読むときに作る (D-SEED-SECRET-001)
     const next = { ...state, turn: 1, player: { hp: 25, armorDye: { water: 0.55 } } };
     await advanceGuard(env, NOW, { ...guard(1), state: next }, cid);
-    expect((await readGuard(env, DID))?.guard.state).toEqual(next);
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ ...next, seed: expect.any(Number) });
   });
 
   it('前の形のガードも読める: 印の無い記録 / state を JSON 文字列で書いた記録 (#1000)', async () => {
     const env = await makeEnv();
     const m = guardPds();
     globalThis.fetch = m.fn;
-    m.store.set(rkeyForDid(DID), { value: guard(3), cid: 'old' });
-    expect((await readGuard(env, DID))?.guard).toEqual(guard(3));
+    // 前の形の記録 (seedNonce が無く種が書いてある)。書いてある種は使わず、作り直す (D-SEED-SECRET-001)。
+    const { pendingTurnSeed: _p, seedNonce: _n, ...old } = guard(3);
+    m.store.set(rkeyForDid(DID), { value: { ...old, pendingTurnSeed: 0x12345678, state: { hp: 10, seed: 42 } }, cid: 'old' });
+    expect((await readGuard(env, DID))?.guard).toEqual({ ...old, seedNonce: '', pendingTurnSeed: expect.any(Number), state: { hp: 10, seed: expect.any(Number) } });
+    expect((await readGuard(env, DID))?.guard.pendingTurnSeed).not.toBe(0x12345678);
     m.store.set(rkeyForDid(DID), { value: { ...guard(4), state: JSON.stringify({ hp: 7, armorDye: { water: 0.5 } }) }, cid: 'json' });
-    expect((await readGuard(env, DID))?.guard.state).toEqual({ hp: 7, armorDye: { water: 0.5 } });
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ hp: 7, armorDye: { water: 0.5 }, seed: expect.any(Number) });
   });
 
   it('deleteGuard は CID 一致で削除 / 不一致は InvalidSwap', async () => {
