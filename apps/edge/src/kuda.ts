@@ -12,6 +12,8 @@
  * kuda は使わず CSPRNG のみ (fail-safe)。
  */
 
+import { timed } from './request-timing';
+
 export const KUDA_URL = 'https://kuda.kojiran.workers.dev/drop';
 
 /** kuda 監査用のクライアント識別子 (429lab/kuda の ?client_id)。秘密ではない。 */
@@ -58,7 +60,7 @@ export async function drawKudaByte(opts: { apiKey?: string; timeoutMs?: number; 
     const headers: Record<string, string> = {};
     if (opts.apiKey) headers['Authorization'] = `Bearer ${opts.apiKey}`;
     const url = `${KUDA_URL}?client_id=${KUDA_CLIENT_ID}`;
-    const res = await f(url, { signal: ctrl.signal, headers });
+    const res = await timed('kuda', () => f(url, { signal: ctrl.signal, headers }));
     if (!res.ok) throw new Error(`kuda ${res.status}`);
     const d = (await res.json()) as Partial<KudaDrop>;
     if (typeof d.value !== 'number' || !Number.isInteger(d.value) || d.value < 0 || d.value > 255) {

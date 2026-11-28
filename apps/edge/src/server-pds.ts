@@ -14,6 +14,7 @@ import { readServerTokens, readPdsNonce, writePdsNonce } from './oauth-store';
 import { readRateLimitHeaders, recordPdsUsage } from './pds-usage';
 import { loadOAuthConfig, OAuthConfigError, type OAuthEnv } from './oauth-config';
 import { PdsError } from './pds';
+import { timed } from './request-timing';
 
 export interface ServerPdsEnv extends OAuthEnv {
   OAUTH_TOKENS?: KVNamespace;
@@ -46,13 +47,13 @@ async function authedXrpc<T>(env: ServerPdsEnv, now: number, nsid: string, body:
   let latest = nonce;
   // repo は常にサーバーアカウントの DID。**body の後に置き**、呼び出し側が誤って
   // repo を含めても上書きできないようにする (認証境界の固定。レビュー ★)。
-  const res = await dpopFetch(
+  const res = await timed(`pds-write.${nsid.slice(nsid.lastIndexOf('.') + 1)}`, () => dpopFetch(
     `${tokens.pdsUrl}/xrpc/${nsid}`,
     raw
       ? { method: 'POST', headers: { 'content-type': raw.contentType }, body: raw.bytes.slice().buffer }
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, repo: tokens.did }) },
     { jwk: cfg.dpopJwk, accessToken: tokens.accessToken, now, nonce, onNonce: (n) => { latest = n; } },
-  );
+  ));
   if (latest && latest !== nonce) await writePdsNonce(kv, latest); // 次回のため保存 (別キー)
 
   // **レート上限のヘッダを拾って残す** (#548)。全ユーザーが 1 つのサーバーアカウント repo を

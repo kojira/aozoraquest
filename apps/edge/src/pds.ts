@@ -10,6 +10,8 @@
  * による compare-and-swap で行う (§4.1 の read-modify-write 契約と併用)。
  */
 
+import { timed } from './request-timing';
+
 export class PdsError extends Error {
   constructor(
     message: string,
@@ -76,7 +78,7 @@ export interface RecordResult<T = unknown> {
 export async function getRecord<T = unknown>(pdsUrl: string, repo: string, collection: string, rkey: string): Promise<RecordResult<T> | null> {
   const q = new URLSearchParams({ repo, collection, rkey });
   try {
-    return await xrpc<RecordResult<T>>(`${pdsUrl}/xrpc/com.atproto.repo.getRecord?${q}`, { method: 'GET' });
+    return await timed(`pds-read.${collection.slice(collection.lastIndexOf('.') + 1)}`, () => xrpc<RecordResult<T>>(`${pdsUrl}/xrpc/com.atproto.repo.getRecord?${q}`, { method: 'GET' }));
   } catch (e) {
     // 不在は RecordNotFound のみで null に。他の 400 (InvalidRequest 等) は握り潰さず throw。
     if (e instanceof PdsError && e.xrpcError === 'RecordNotFound') return null;
