@@ -71,3 +71,4 @@ export * from './gear-passives.js';
 export * from './gear-drops.js';
 export * from './quest-reward.js';
 export * from './precious.js';
+export * from './job-guide.js';

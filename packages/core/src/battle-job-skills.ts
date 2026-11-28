@@ -63,7 +63,7 @@ export function skillForJob(archetype: Archetype): JobSkill {
 /** ジョブ確定キット (#456 / docs/25 §12)。id は SKILLS レジストリのキー、learnAt = 習得 jobLevel。
  *  **全16職が確定キットを持つ** (Record 全キー必須。職を足したらここにも必須)。skillsForJob が
  *  署名スキルの後ろに並べて返す。 */
-interface KitSkill {
+export interface KitSkill {
   /** SKILLS のキー */
   id: string;
   name: string;
@@ -227,6 +227,11 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   ],
 };
 
+/** その職が覚えるキット技 (覚える Lv つき。ジョブのせつめい D-JOB-GUIDE-001 が読む)。 */
+export function jobKit(archetype: Archetype): readonly KitSkill[] {
+  return JOB_KITS[archetype];
+}
+
 /** その jobLevel 時点で使えるとくぎ列。UI/エンジンはこの列から毎ターン選ぶ。全16職キット化済み (#456)。
  *  **[0] は常に署名スキル** (Lv1 の基本技は覚えた後も使える)。続けて learnAt<=level のキット技を並べる。
  *  キット技の名前は署名スキルと重ねない (テストで固定)。 */
@@ -257,10 +262,18 @@ const JOB_PASSIVES: Partial<Record<Archetype, string>> = {
   miko: 'miko-intuition', // 巫女の直感: ドロップ↑ + MP 消費 30% 引き
 };
 
+/** innate パッシブを覚える jobLevel (全職一律)。 */
+export const JOB_PASSIVE_LEVEL = 30;
+
+/** その職の innate パッシブ id (無い職は undefined)。 */
+export function jobPassiveId(archetype: Archetype): string | undefined {
+  return JOB_PASSIVES[archetype];
+}
+
 /** その jobLevel 時点で有効なパッシブ id 列。Lv30 到達で innate パッシブが1つ有効になる。 */
 export function jobPassives(archetype: Archetype, jobLevel: number): string[] {
   const pid = JOB_PASSIVES[archetype];
-  return pid && jobLevel >= 30 ? [pid] : [];
+  return pid && jobLevel >= JOB_PASSIVE_LEVEL ? [pid] : [];
 }
 
 /** c のとくぎ MP コスト (発明家/巫女の直感の割引を反映)。最低 1。
