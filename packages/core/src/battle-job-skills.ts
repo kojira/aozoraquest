@@ -5,6 +5,7 @@
 
 import { type Archetype } from './types.js';
 import { JOBS_BY_ID } from './jobs.js';
+import { isNovice, type HeroClass } from './novice.js';
 import { mpCostFactorOf } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
@@ -48,7 +49,10 @@ export interface JobSkill {
  *  同値タイは後勝ち (statOrder 逆順)。現状タイは artist の def=luk=26 のみで、
  *  gamble になる (テストで固定)。技名「色彩の閃き」の趣も gamble であり、
  *  先勝ち (parry) だと防御空打ちしかできず tier3 で最弱に沈む (sim 実測 28%)。 */
-export function skillForJob(archetype: Archetype): JobSkill {
+export function skillForJob(archetype: HeroClass): JobSkill {
+  // 見習いは とくぎを持たない (skillsForJob が空)。署名の欄は型のために埋めるだけで、
+  // エンジンは とくぎ が 1 つも無ければ「たたかう」に倒す (resolveTurn / resolveTurnMulti)。
+  if (isNovice(archetype)) return { kind: 'smash', name: '' };
   const stats = JOBS_BY_ID[archetype].stats;
   let maxI = 0;
   for (let i = 1; i < stats.length; i++) {
@@ -235,7 +239,8 @@ export function jobKit(archetype: Archetype): readonly KitSkill[] {
 /** その jobLevel 時点で使えるとくぎ列。UI/エンジンはこの列から毎ターン選ぶ。全16職キット化済み (#456)。
  *  **[0] は常に署名スキル** (Lv1 の基本技は覚えた後も使える)。続けて learnAt<=level のキット技を並べる。
  *  キット技の名前は署名スキルと重ねない (テストで固定)。 */
-export function skillsForJob(archetype: Archetype, jobLevel: number): JobSkill[] {
+export function skillsForJob(archetype: HeroClass, jobLevel: number): JobSkill[] {
+  if (isNovice(archetype)) return []; // 見習いは とくぎ無し (D-DIAG-GATE-001)
   const learned = JOB_KITS[archetype].filter((s) => jobLevel >= s.learnAt).map((s) => ({ kind: s.id, name: s.name }));
   return [skillForJob(archetype), ...learned];
 }
@@ -271,8 +276,8 @@ export function jobPassiveId(archetype: Archetype): string | undefined {
 }
 
 /** その jobLevel 時点で有効なパッシブ id 列。Lv30 到達で innate パッシブが1つ有効になる。 */
-export function jobPassives(archetype: Archetype, jobLevel: number): string[] {
-  const pid = JOB_PASSIVES[archetype];
+export function jobPassives(archetype: HeroClass, jobLevel: number): string[] {
+  const pid = isNovice(archetype) ? undefined : JOB_PASSIVES[archetype];
   return pid && jobLevel >= JOB_PASSIVE_LEVEL ? [pid] : [];
 }
 
@@ -315,8 +320,8 @@ export const JOB_MP_TRAITS: Partial<Record<Archetype, MpTrait>> = {
 };
 
 /** ジョブの MP 回復量 (特性がなければ基本値)。 */
-export function mpGainsFor(archetype: Archetype): { attackGain: number; guardGain: number; traitName?: string; chance?: number } {
-  const trait = JOB_MP_TRAITS[archetype];
+export function mpGainsFor(archetype: HeroClass): { attackGain: number; guardGain: number; traitName?: string; chance?: number } {
+  const trait = isNovice(archetype) ? undefined : JOB_MP_TRAITS[archetype];
   if (!trait) return { attackGain: BATTLE_TUNING.mpAttackGain, guardGain: BATTLE_TUNING.mpGuardGain };
   const r: { attackGain: number; guardGain: number; traitName?: string; chance?: number } = {
     attackGain: trait.attackGain,

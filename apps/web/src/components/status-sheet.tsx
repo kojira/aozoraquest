@@ -10,10 +10,12 @@ import {
   leveledName,
   mpGainsFor,
   signed,
-  type Archetype,
+  type HeroClass,
+  isNovice,
   type Combatant,
   type GearSelection,
 } from '@aozoraquest/core';
+import { Link } from 'react-router-dom';
 import { Avatar } from './avatar';
 import { JobGuideButton } from './job-guide';
 import { bondDetailText, heartsText } from '@/lib/bond-view';
@@ -41,7 +43,7 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
   /** 表示名 (主人公は Bluesky の displayName / handle、仲間は名前) */
   name: string;
   avatarUrl?: string | null | undefined;
-  archetype: Archetype;
+  archetype: HeroClass;
   jobLv: number;
   /** けいけんち。仲間が自分の経験値を持たないとき (§11 より前のなじみ・ギルドの候補) は出さない。 */
   jobXp?: number | undefined;
@@ -76,7 +78,7 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
     <>
       {/* 名前とレベル */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6em', marginBottom: 6 }}>
-        <Avatar src={avatarUrl ?? undefined} size={44} archetype={archetype} />
+        <Avatar src={avatarUrl ?? undefined} size={44} archetype={isNovice(archetype) ? null : archetype} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {name || 'ぼうけんしゃ'}
@@ -126,12 +128,20 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
       {/* とくぎ / とくせい */}
       <Section title={trait ? 'とくぎ・とくせい' : 'とくぎ'}>
         <div style={{ lineHeight: 1.8 }}>
+          {skills.length === 0 ? (
+            <div>
+              とくぎ: <span style={{ color: 'var(--color-muted)' }}>なし</span>
+              {/* 見習い (D-DIAG-GATE-001)。本当の職になれることを、つよさでも控えめに伝える。 */}
+              {isNovice(archetype) && <div style={{ fontSize: '0.85em' }}><Link to="/me">気質診断をすると、本当の職になれる</Link></div>}
+            </div>
+          ) : (
           <div>
             とくぎ: <strong>{skills.map((s) => s.name).join('、')}</strong>{' '}
             {skills.length === 1 && skillKindLabel(skills[0]!.kind) ? (
               <span style={{ color: 'var(--color-muted)' }}>({skillKindLabel(skills[0]!.kind)})</span>
             ) : null}
           </div>
+          )}
           {!trait ? null : mpTrait.traitName ? (
             <div>
               とくせい: <strong>{mpTrait.traitName}</strong>{' '}

@@ -51,6 +51,7 @@ export function WorldHud({
   locationLabel,
   zIndex = HUD_Z,
   hitKey,
+  jobLabel,
 }: {
   hp: number;
   maxHp: number;
@@ -67,6 +68,8 @@ export function WorldHud({
   zIndex?: number;
   /** 戦闘で 自分が 被弾した行の key。変わるたびに HP/MP パネルを揺らす (#764)。 */
   hitKey?: string | undefined;
+  /** HP の上に出す職の名前。見習い (D-DIAG-GATE-001) のときだけ渡す (診断ずみの人の HUD は変えない)。 */
+  jobLabel?: string | undefined;
 }) {
   const hpRatio = maxHp > 0 ? hp / maxHp : 0;
   const panel: React.CSSProperties = {
@@ -81,6 +84,7 @@ export function WorldHud({
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex }}>
       {/* 左上: HP/MP パネル */}
       <div key={hitKey} data-hud-hit={hitKey ? '' : undefined} className={hitKey ? 'trial-hit' : undefined} style={{ ...panel, left: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {jobLabel && <div data-hud-job style={{ fontSize: 10, color: '#fff', textShadow: TEXT_SHADOW, lineHeight: 1.2 }}>{jobLabel}</div>}
         <Bar label="HP" value={hp} max={maxHp} fill={hpColor(hpRatio)} labelColor="#7ee08f" />
         <Bar label="MP" value={mp} max={maxMp} fill="#8ab6f0" labelColor="#8ab6f0" />
         {power !== null && power !== undefined && (

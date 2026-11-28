@@ -20,7 +20,7 @@ import {
   tierForRegion,
   tierRecommendLabel,
   townShopStock,
-  type Archetype,
+  type HeroClass,
   type EquipmentDef,
   type GearSelection,
   type Town,
@@ -110,7 +110,7 @@ export function ShopModal({
 }: {
   town: Town;
   townIndex: number;
-  archetype: Archetype | null;
+  archetype: HeroClass | null;
   balance: number;
   materials: Record<string, number>;
   /** 所持している制作品 (強化値つき個体) */

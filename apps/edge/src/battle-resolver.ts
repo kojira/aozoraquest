@@ -11,10 +11,10 @@
  *     (同一ターンの並行二重解決/引き直しを弾く)。
  */
 import {
-  resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, JOBS_BY_ID, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
+  resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
   terrainAt,
   isWalkableAt, wrap, townAt, encounterRateFor, worldOverlay, BATTLE_TUNING,
-  type BattleState, type Command, type Archetype, type StatVector, type StatArray, type GearSelection, adjacentArmorConflict,
+  type BattleState, type Command, type Archetype, type HeroClass, type StatVector, heroClassOf, heroJobXpOf, isNovice, type StatArray, type GearSelection, adjacentArmorConflict,
   WORLD_MAP_ID,
   gateAt,
   gateHasLock,
@@ -72,16 +72,17 @@ export async function resolveUserPds(userDid: string, fetchImpl?: typeof fetch):
   return { pds: pdsEndpointFromDoc(doc, userDid), handle };
 }
 
-/** ユーザーの診断 (archetype + baseStats) + handle を PDS から読む。無ければ ResolverError(409)。
+/** ユーザーの診断 (archetype + baseStats) + handle を PDS から読む。
+ *  **診断が無い・職が不正なら見習い** (D-DIAG-GATE-001。断らずに、とくぎ無しの弱い職で遊べる)。
+ *  見習いかどうかは core の `heroClassOf` (web の表示と同じ規則) で決める。
  *  `ns` は NSID prefix (dev は `app.aozoraquest.dev`)。router が Worker env から決める (D-ENV-002)。 */
-export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typeof fetch): Promise<{ archetype: Archetype; baseStats: ReturnType<typeof statVectorToArray>; handle: string; playerXp: number }> {
+export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typeof fetch): Promise<{ archetype: HeroClass; baseStats: ReturnType<typeof statVectorToArray>; handle: string; playerXp: number }> {
   const { pds, handle } = await resolveUserPds(userDid, fetchImpl);
   const rec = await getRecord<{ archetype: Archetype; rpgStats: StatVector; jobLevel?: { xp?: number }; playerLevel?: { xp?: number } }>(pds, userDid, `${ns}.analysis`, 'self');
-  if (!rec?.value?.archetype || !rec.value.rpgStats) throw new ResolverError('診断が未実施 (先に気質診断が必要)', 409, 'diagnosis_required');
-  // **実在する職か確かめる** (#551)。ここが無いと、ユーザーが自分の PDS に書いた任意の
-  // 文字列がそのまま職として使われ、`JOB_KITS[archetype]` 等が undefined を返して
-  // 「とくぎが 1 つも無い」「パッシブが効かない」といった無言の壊れ方をする。
-  if (!(rec.value.archetype in JOBS_BY_ID)) throw new ResolverError('職が不正 (診断をやり直して)', 409, 'invalid_archetype');
+  // **実在する職か確かめる** (#551)。ユーザーが自分の PDS に書いた任意の文字列を職として使うと
+  // `JOB_KITS[archetype]` 等が undefined になり無言で壊れる。実在しなければ見習いに倒す。
+  const heroClass = heroClassOf(rec?.value);
+  if (isNovice(heroClass)) return { archetype: heroClass, baseStats: NOVICE_BASE_STATS, handle, playerXp: 0 };
   // **ジョブ XP はここから読まない** (#534)。XP の記録先は権威 state (`GameState.jobXp`) に
   // 一本化した。`analysis.jobLevel.xp` はベータ期間の記録として凍結され、成長には効かない。
   //
@@ -91,8 +92,9 @@ export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typ
   // になる。同じ正規化をここでも掛ければ、**形 (どのステに寄っているか = 診断の結果) は
   // 残り、大きさだけ盛れなくなる**。サーバーが投稿から診断をやり直すまでの間、
   // これで「盛る」経路は実質閉じる。
-  const playerXp = typeof rec.value.playerLevel?.xp === 'number' && rec.value.playerLevel.xp > 0 ? rec.value.playerLevel.xp : 0;
-  return { archetype: rec.value.archetype, baseStats: statVectorToArray(normalizeStats(sanitizeStatVector(rec.value.rpgStats))), handle, playerXp };
+  const value = rec!.value;
+  const playerXp = typeof value.playerLevel?.xp === 'number' && value.playerLevel.xp > 0 ? value.playerLevel.xp : 0;
+  return { archetype: heroClass, baseStats: statVectorToArray(normalizeStats(sanitizeStatVector(value.rpgStats))), handle, playerXp };
 }
 
 /** 数値でない/負/非有限を 0 に倒してから正規化に渡す (`normalizeStats` は数値を前提にしている)。 */
@@ -101,11 +103,14 @@ function sanitizeStatVector(v: StatVector): StatVector {
   return { atk: n(v?.atk), def: n(v?.def), agi: n(v?.agi), int: n(v?.int), luk: n(v?.luk) };
 }
 
-/** 権威 state から、その職の累計 XP を読む (#534)。戦闘・表示・報酬がすべてここを見る。 */
+/** 権威 state から、その職の累計 XP を読む (#534)。戦闘・表示・報酬がすべてここを見る。
+ *  その職の記録がまだ無ければ見習いの XP を引き継ぐ (core の heroJobXpOf。D-DIAG-GATE-001)。 */
 export function jobXpOf(state: GameState, archetype: string): number {
-  const v = state.jobXp[archetype];
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+  return heroJobXpOf(state.jobXp, archetype);
 }
+
+/** 見習いの封印用の素ステ (見習いは個人の rpgStats を使わない。growthOf が無視する)。 */
+const NOVICE_BASE_STATS: StatArray = [0, 0, 0, 0, 0];
 
 export const POWER_COLLECTION = 'app.aozoraquest.power';
 
@@ -476,7 +481,7 @@ export async function playerLuk(env: ResolverEnv, userDid: string, ns: string = 
 }
 
 /** 店で使う luk と職 (D-ENDGAME-001: tier4 以上の店は職の専用品を足す)。どちらもサーバーが診断から読む。 */
-export async function playerLukAndJob(env: ResolverEnv, userDid: string, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<{ luk: number; archetype: Archetype }> {
+export async function playerLukAndJob(env: ResolverEnv, userDid: string, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<{ luk: number; archetype: HeroClass }> {
   const rec = await readState(env, userDid);
   const state = rec?.state ?? (await migrateInitState(userDid, new Date().toISOString(), ns, fetchImpl));
   const { archetype, baseStats, handle, playerXp } = await readDiagnosis(userDid, ns, fetchImpl);

@@ -19,6 +19,7 @@ import { isShopForbiddenItem, shopForbiddenDef } from './revive.js';
 import type { StatusId } from './statuses.js';
 import { JOB_SET_MIN_TIER, jobGradeSet } from './job-shop-set.js';
 import type { Archetype } from './types.js';
+import { isNovice, type HeroClass } from './novice.js';
 import { tierForRegion, worldOverlay } from './world.js';
 import { shopOverrideAt } from './shop-data.js';
 import type { Town } from './world.js';
@@ -148,6 +149,9 @@ export const JOB_EQUIP_KINDS: Record<Archetype, readonly EquipKind[]> = {
   miko: ['staff', 'lucky', 'robe'],
 };
 
+/** 見習い (D-DIAG-GATE-001) が着られる種類 (common/cloth/charm のほか)。職の専用品は着られない。 */
+export const NOVICE_EQUIP_KINDS: readonly EquipKind[] = ['sword', 'dagger', 'light'];
+
 /** ジョブ専用武器 (中位 +8 / 上位 +14)。効果は原則支配ステータスだが、職の
  *  構造的弱点は bonusMid/bonusHigh の複合効果で補完できる (将軍: 支配ステの
  *  こうげきを盛っても弱点の耐久が埋まらず、フル装備でも tier3 45% と唯一
@@ -262,11 +266,11 @@ export function isShopForbiddenEquipment(id: string): boolean {
 }
 
 /** 装備できるか。jobOnly があればそれだけで判定 (カテゴリ不問)。 */
-export function canEquip(archetype: Archetype, def: EquipmentDef): boolean {
+export function canEquip(archetype: HeroClass, def: EquipmentDef): boolean {
   if (def.jobOnly) return def.jobOnly === archetype;
   if (def.kind === 'exclusive') return false; // jobOnly の付け忘れは安全側 (誰も装備不可)
   if (def.kind === 'common' || def.kind === 'cloth' || def.kind === 'charm') return true;
-  return JOB_EQUIP_KINDS[archetype].includes(def.kind);
+  return (isNovice(archetype) ? NOVICE_EQUIP_KINDS : JOB_EQUIP_KINDS[archetype]).includes(def.kind);
 }
 
 export interface GearBonus {
@@ -279,7 +283,7 @@ export interface GearBonus {
 }
 
 /** 装備 (id 列) の合計ボーナス。未知 id と装備不可の品は無視 (壊れたレコード耐性)。 */
-export function gearBonus(archetype: Archetype, equipIds: readonly string[]): GearBonus {
+export function gearBonus(archetype: HeroClass, equipIds: readonly string[]): GearBonus {
   const total: GearBonus = { atk: 0, def: 0, agi: 0, int: 0, luk: 0, maxHp: 0 };
   for (const id of equipIds) {
     const def = EQUIPMENT_BY_ID[id];
@@ -459,7 +463,7 @@ export function dropShieldIfHandsExceeded<T extends { weapon?: unknown; shield?:
  * **スロットと装備の slot が一致する品だけ**数える (weapon 枠に武器以外を書く・
  * 同じ強武器を 3 枠に書く、といったレコード直編集チートを弾く。W6c の正式入口)。
  */
-export function gearBonusFromGear(archetype: Archetype, gear: GearSelection): GearBonus {
+export function gearBonusFromGear(archetype: HeroClass, gear: GearSelection): GearBonus {
   const total: GearBonus = { atk: 0, def: 0, agi: 0, int: 0, luk: 0, maxHp: 0 };
   // 手数超過 (両手武器 + 盾) はここでも落とす — 戦闘値の入口なので、レコードを
   // 直接偽造されても超過分は 1 ポイントも効かない (#609)。
@@ -556,7 +560,7 @@ export const JOB_HIGH_PER_TOWN = 3;
  *  (その店の grade) を 1 つ足す。権威は edge (診断から職を読む)。 */
 export const JOB_SLOT_MIN_TIER = 4;
 
-export function townShopStock(town: Town, townIndex: number, archetype?: Archetype): ShopStock {
+export function townShopStock(town: Town, townIndex: number, archetype?: HeroClass): ShopStock {
   // **店ごとの上書きが最優先** (#422)。指定されたフィールドだけ置き換え、残りは生成。
   // 上書きが無い店は従来どおり = 全 53 店を手で埋めさせない。
   const over = shopOverrideAt(town.x, town.y);
@@ -583,7 +587,7 @@ export function townShopStock(town: Town, townIndex: number, archetype?: Archety
 }
 
 /** tier4 以上の店で足す、その職の専用品 (その店の grade の武器)。無ければ undefined。 */
-function ownJobItemFor(town: Town, archetype: Archetype): string | undefined {
+function ownJobItemFor(town: Town, archetype: HeroClass): string | undefined {
   const tier = tierForRegion(town.region);
   if (tier < JOB_SLOT_MIN_TIER) return undefined;
   const grade = maxShopGradeForTier(tier);

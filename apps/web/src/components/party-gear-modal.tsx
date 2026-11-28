@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { partyDefsOf, partyMemberGear, recruitById, type Archetype, type EquipSlot, type GearSelection } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberGear, recruitById, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
 import { GearModal } from './gear-modal';
 import { equipWithHands } from '@/lib/use-world-shop';
 import { refsOfSelection, selectionOfRefs, wornByOthers, type GearWearer } from '@/lib/gear-who';
@@ -13,7 +13,7 @@ import type { ServerParty } from '@/lib/world-server';
  * 主人公の着脱は今までどおり (gear/self の rkey 参照)。仲間は {id, level} をサーバーへ送る (POST /api/party/gear)。
  */
 export function PartyGearModal({ archetype, heroName, heroAvatarUrl, pieces, refs, party, jobLevel, busy, errorText, onEquip, onUnequip, onDiscard, saveAllyGear, onClose }: {
-  archetype: Archetype | null;
+  archetype: HeroClass | null;
   heroName: string;
   /** 主人公の写真 (「だれの？」の顔。無ければジョブの顔)。 */
   heroAvatarUrl?: string | null | undefined;

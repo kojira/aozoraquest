@@ -11,6 +11,7 @@
  */
 import { useEffect, useReducer } from 'react';
 import type { Agent } from '@atproto/api';
+import { heroJobXpOf } from '@aozoraquest/core';
 import { serverState, worldServerEnabled } from './world-server';
 import { useSession } from './session';
 
@@ -118,6 +119,6 @@ export function useJobXp(): JobXpState {
  */
 export function xpOfJob(jobXp: JobXpMap | null, archetype: string | null | undefined): number | null {
   if (!jobXp || !archetype) return null;
-  const v = jobXp[archetype];
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+  // edge の jobXpOf と同じ (core の heroJobXpOf): 記録の無い最初の職は見習いの XP を引き継ぐ (D-DIAG-GATE-001)。
+  return heroJobXpOf(jobXp, archetype);
 }

@@ -1,4 +1,4 @@
-import { gearDeltaIfEquipped, gearDeltaParts, type Archetype, type EquipSlot, type GearPiece, type GearSelection } from '@aozoraquest/core';
+import { gearDeltaIfEquipped, gearDeltaParts, type HeroClass, type EquipSlot, type GearPiece, type GearSelection } from '@aozoraquest/core';
 
 /**
  * そうびする前の差 (D-GEAR-DIFF-001)。「こうげき +6 まもり -4」と属性の一言を 1 行で。
@@ -6,7 +6,7 @@ import { gearDeltaIfEquipped, gearDeltaParts, type Archetype, type EquipSlot, ty
  * 白黒でも符号と太さで読める。何も変わらなければ「かわらない」。
  */
 export function GearDeltaText({ archetype, gear, slot, piece, battleGear, prefix }: {
-  archetype: Archetype;
+  archetype: HeroClass;
   gear: GearSelection;
   slot: EquipSlot;
   piece: GearPiece;

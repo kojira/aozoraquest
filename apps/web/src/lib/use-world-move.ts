@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { WORLD_MAP_ID, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
+import { WORLD_MAP_ID, isNovice, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
 import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter } from '@/lib/world-server';
 import { recordTownArrival, saveWorldState } from '@/lib/world-state';
 import type { WorldScrollStep } from '@/lib/use-world-scroll';
@@ -8,7 +8,7 @@ import type { BattlePhase } from '@/components/world-battle-controls';
 import type { WipePhase } from '@/components/encounter-wipe';
 import type { DoorFadePhase } from '@/components/door-fade';
 import { isFutabaGuild } from '@/lib/futaba-guild';
-import { guildEntryTalk, guildMetKey } from '@/lib/guild-greeting';
+import { guildEntryTalk, guildMetKey, takeNoviceNudge } from '@/lib/guild-greeting';
 import type { NpcTalk } from '@/lib/npc-talk';
 import type { WorldBattle } from '@/lib/use-world-battle';
 import { DIRS, asBattleState, type Dir, type Vitals } from '@/lib/world-view';
@@ -70,6 +70,8 @@ export interface WorldMoveDeps {
   resetShopView: () => void;
   setShopOpen: Dispatch<SetStateAction<boolean>>;
   scheduleSave: () => void;
+  /** 主人公の職 (見習いならギルドの受付が診断をすすめる。D-DIAG-GATE-001)。 */
+  heroClassRef?: MutableRefObject<string | null>;
 }
 
 /** 進めないときの一文。カジノの台・カウンターなら、前に立てばよいと伝える (I-06)。 */
@@ -81,7 +83,7 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 // 位置トークンを送るだけで、位置も遭遇も tier も報酬もサーバーが決める = 改造してもチートできない。
 // 体感を軽くするため**楽観描画** (応答を待たず即座に1マス進め、サーバー応答で照合)。
 export function useWorldMove(d: WorldMoveDeps) {
-  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked } = d;
+  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef } = d;
   return useCallback(
     (dir: Dir) => {
       const s = wsRef.current;
@@ -108,7 +110,7 @@ export function useWorldMove(d: WorldMoveDeps) {
           guildExitBlockedRef.current = true;
           let met = false;
           try { met = localStorage.getItem(guildMetKey(did, npc.id)) === '1'; } catch { /* private mode */ }
-          setNpcTalk(guildEntryTalk(npc, met));
+          setNpcTalk(guildEntryTalk(npc, met, isNovice(heroClassRef?.current) && takeNoviceNudge()));
           return;
         }
         openDirectNpc(npc);
@@ -221,6 +223,6 @@ export function useWorldMove(d: WorldMoveDeps) {
         }
       })();
     },
-    [scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen],
+    [scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef],
   );
 }

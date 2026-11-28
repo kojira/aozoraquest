@@ -21,7 +21,7 @@
 import {
   allNpcs, dailyRecruits, isGeneratedRecruitId, jobLevelFromXp, npcTownTier, partyCapacity, partyRecruitOf, recruitById,
   overLevelPower, recruitsAt, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA,
-  type Archetype, type NpcDef, type RecruitCandidate,
+  type HeroClass, type NpcDef, type RecruitCandidate,
 } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type PartyState } from './game-state';
 import { DEFAULT_NS, jobXpOf, migrateInitState, readDiagnosis, ResolverError, type ResolverEnv } from './battle-resolver';
@@ -70,7 +70,7 @@ export function guildCandidates(env: ResolverEnv, did: string, cur: GameState, g
 
 /** 新しい ids を検証して state に当てる (純関数。CAS のリトライで何度呼ばれても同じ)。offered は今日の候補。
  *  pay があれば、Lv の足りない人のパワーを引いて pay.op を shopOps に残す。 */
-export function partyWith(cur: GameState, submitted: readonly string[], archetype: Archetype, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment): GameState {
+export function partyWith(cur: GameState, submitted: readonly string[], archetype: HeroClass, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment): GameState {
   const flags = cur.flags ?? [];
   const prev = cur.party;
   const known = (id: string) => !!recruitById(id) || !!prev?.members?.some((m) => m.id === id) || offered.some((c) => c.id === id);
@@ -132,7 +132,7 @@ async function atGuild(env: ResolverEnv, did: string, guild: string, token: stri
   return { state, archetype, tier: guildTier(npc) };
 }
 
-const candidatesResult = (env: ResolverEnv, did: string, st: GameState, guild: string, tier: number, day: string, archetype: Archetype): PartyCandidatesResult => {
+const candidatesResult = (env: ResolverEnv, did: string, st: GameState, guild: string, tier: number, day: string, archetype: HeroClass): PartyCandidatesResult => {
   const jobLevel = jobLevelFromXp(jobXpOf(st, archetype), archetype);
   const taken = new Set([...metToday(st.party, day), ...(st.party?.ids ?? [])]);
   return { day, candidates: guildCandidates(env, did, st, guild, tier, day, jobLevel).filter((c) => !taken.has(c.id)), power: st.power, rerollPower: RECRUIT_GACHA.rerollPower };

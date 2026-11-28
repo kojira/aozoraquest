@@ -9,7 +9,7 @@
  *   - talk: 相手の NPC の上下左右の隣にいること (署名済みの位置トークン、無ければ state の位置。D-STORY-009)
  * - 報酬のパワーは定義の値だけ。client は金額を送らない (サーバー権威)
  */
-import { allNpcs, gameQuestById, itemsSatisfied, MAX_QUEST_REWARD_POWER, WORLD_MAP_ID, WORLD_SIZE, type Archetype, type NpcDef } from '@aozoraquest/core';
+import { allNpcs, gameQuestById, itemsSatisfied, MAX_QUEST_REWARD_POWER, WORLD_MAP_ID, WORLD_SIZE, type HeroClass, type NpcDef } from '@aozoraquest/core';
 import { questEquipmentReward } from './quest-equipment';
 import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
 import { verifyPosition, type PositionClaim } from './world-token';
@@ -100,7 +100,7 @@ export async function handleQuestComplete(
   init?: (did: string, nowIso: string) => Promise<GameState>,
   token?: string,
   /** 選べる品の報酬 (D-RARE-GEAR-001): 選んだ品の id と、主人公の職 (診断。サーバーが読む)。 */
-  reward?: { choice?: unknown; heroArchetype?: () => Promise<Archetype> },
+  reward?: { choice?: unknown; heroArchetype?: () => Promise<HeroClass> },
 ): Promise<QuestStateResult> {
   const def = gameQuestById(questId);
   if (!def) throw new GameQuestError('そのクエストは無い', 404, 'unknown_quest');

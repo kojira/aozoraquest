@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { partyDefsOf, partyMemberCombatant, recruitById, type Archetype, type Combatant } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberCombatant, recruitById, type HeroClass, type Combatant } from '@aozoraquest/core';
 import { serverFieldSkill, serverFieldUse, serverItem, type ServerParty, type ServerSkillResult } from '@/lib/world-server';
 import type { FieldMember } from '@/components/field-skill-modal';
 import type { WorldInventory } from '@/lib/use-world-inventory';
@@ -10,7 +10,7 @@ import { bondUpLines } from '@/lib/bond-view';
 const newRkey = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** 主人公 ('hero') と仲間 (入れている順) を、持ちこしの HP/MP つきで (D-PARTY-003)。hero は戦闘と同じ組み立ての combat。 */
-export function fieldMembers(hero: Combatant | null, heroJob: { archetype: Archetype; level: number } | null, ws: Vitals | null, party: ServerParty): FieldMember[] {
+export function fieldMembers(hero: Combatant | null, heroJob: { archetype: HeroClass; level: number } | null, ws: Vitals | null, party: ServerParty): FieldMember[] {
   if (!hero || !heroJob) return [];
   const h: Combatant = { ...hero, name: hero.name || 'あなた', hp: Math.min(ws?.hp ?? hero.maxHp, hero.maxHp), mp: Math.min(ws?.mp ?? hero.maxMp, hero.maxMp), job: heroJob };
   const carry = { ...(party.hp ? { hp: party.hp } : {}), ...(party.mp ? { mp: party.mp } : {}) };

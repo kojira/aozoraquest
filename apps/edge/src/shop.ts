@@ -30,7 +30,7 @@ import { interiorShopAt, GEAR_SLOTS, gearKey, overWorn,
   townAt,
   townShopStock,
   worldOverlay,
-  type Archetype,
+  type HeroClass,
 } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv, type OwnedPiece, sanitizeGear } from './game-state';
 import { wearersOf } from './party-gear';
@@ -93,7 +93,7 @@ export interface ShopResult {
  * 街から野外へ数歩あるいても state の座標は街のまま残る = 世界のどこからでも
  * 買えてしまう。トークンが無い/無効なときだけ state に倒す (`handleSearch` と同じ作法)。
  */
-export function shopAt(state: GameState, pos?: { x: number; y: number; mapId?: string }, archetype?: Archetype) {
+export function shopAt(state: GameState, pos?: { x: number; y: number; mapId?: string }, archetype?: HeroClass) {
   const x = pos?.x ?? state.x;
   const y = pos?.y ?? state.y;
   const mapId = pos?.mapId ?? state.mapId;
@@ -130,7 +130,7 @@ export function withOp(state: GameState, key: string): string[] {
 export async function shopCraft(
   env: GameStateEnv,
   did: string,
-  input: { itemId: string; rkey: string; luk: number; pos?: { x: number; y: number; mapId?: string }; archetype?: Archetype },
+  input: { itemId: string; rkey: string; luk: number; pos?: { x: number; y: number; mapId?: string }; archetype?: HeroClass },
   now: number,
   init?: (did: string, nowIso: string) => Promise<GameState>,
 ): Promise<ShopResult> {

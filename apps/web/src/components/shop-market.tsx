@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import {
   EQUIPMENT_BY_ID, MARKET_LIMITS, bonusText, bonusWithLevel, canEquip, isValidMarketPrice, leveledName, listable, marketPrice, marketSellerTake, townAt,
-  type Archetype, type GearSelection, type Town, type UnlistableReason,
+  type HeroClass, type GearSelection, type Town, type UnlistableReason,
 } from '@aozoraquest/core';
 import { useHandle } from '@/lib/handle-cache';
 import { GearDeltaText } from './gear-delta-text';
@@ -51,7 +51,7 @@ export function SellerHandle({ did }: { did: string }) {
 export function UsedShelf({ shelf, me, archetype, gear, balance, busy, onBuy }: {
   shelf: MarketShelfItem[] | null;
   me: string | null;
-  archetype: Archetype | null;
+  archetype: HeroClass | null;
   /** 主人公のいまの装備 (いまとの差を出す。D-GEAR-DIFF-001)。 */
   gear?: GearSelection | undefined;
   balance: number;

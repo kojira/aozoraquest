@@ -109,13 +109,24 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     expect(r2.battleId).not.toBe(r.battleId);
   });
 
-  it('sealEncounter: power 0 → rewarded=false / 診断なし → 409', async () => {
-    let env = await makeEnv();
+  it('sealEncounter: power 0 → rewarded=false', async () => {
+    const env = await makeEnv();
     globalThis.fetch = resolverMock({ diagnosis: DIAG, gameState: GS({ power: 0 }) }).fn;
     expect((await sealEncounter(env, USER, GS({ power: 0 }), 5, 5, 12345, NOW)).rewarded).toBe(false);
-    env = await makeEnv();
-    globalThis.fetch = resolverMock({ diagnosis: undefined, gameState: GS() }).fn;
-    await expect(sealEncounter(env, USER, GS(), 5, 5, 12345, NOW)).rejects.toMatchObject({ status: 409 });
+  });
+
+  // D-DIAG-GATE-001: 診断が無い・職が不正でも断らず、見習い (とくぎ無し・弱い) で戦える。
+  it('sealEncounter: 診断なし・職が不正 → 見習いで遭遇が成立し、とくぎが無い', async () => {
+    for (const diagnosis of [undefined, { archetype: 'not-a-job', rpgStats: { atk: 20, def: 20, agi: 20, int: 20, luk: 20 } }]) {
+      const env = await makeEnv();
+      globalThis.fetch = resolverMock({ diagnosis: diagnosis as never, gameState: GS() }).fn;
+      const r = await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+      expect(r.battleId).toMatch(/^b[0-9a-f]{24}$/);
+      expect(r.state.playerSkills).toEqual([]);
+      const enc = await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+      const t = await handleTurn(env, USER, enc.battleId, 0, 'skill', NOW);
+      expect(t.state.turn).toBe(1); // とくぎを送っても たたかう になって進む
+    }
   });
 
   it('move: 隣接1マスだけ許可 (斜め2マス/同地は 400) + 位置を進め署名トークンを返す', async () => {

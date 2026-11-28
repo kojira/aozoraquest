@@ -9,7 +9,7 @@
  */
 
 import type { Agent } from '@atproto/api';
-import { EQUIPMENT_BY_ID, GEAR_SLOTS, canEquip, dropShieldIfHandsExceeded, type Archetype, type EquipSlot, type GearSelection } from '@aozoraquest/core';
+import { EQUIPMENT_BY_ID, GEAR_SLOTS, canEquip, dropShieldIfHandsExceeded, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
 import { getRecord, putRecord } from './atproto';
 import { COL } from './collections';
 import type { CraftedPiece } from './crafting';
@@ -48,7 +48,7 @@ export interface ResolvedGear {
  * rkey 参照を所持個体で解決する。無い参照・スロット不一致・装備不可は外す。
  * archetype が null (未診断) のときは全部外す (戦闘に入れないので実害なし)。
  */
-export function resolveGear(refs: GearRefs, pieces: readonly CraftedPiece[], archetype: Archetype | null): ResolvedGear {
+export function resolveGear(refs: GearRefs, pieces: readonly CraftedPiece[], archetype: HeroClass | null): ResolvedGear {
   const byRkey = new Map(pieces.map((p) => [p.rkey, p]));
   const selection: GearSelection = {};
   const resolved: ResolvedGear['pieces'] = {};
@@ -75,7 +75,7 @@ export async function loadResolvedGear(
   agent: Agent,
   did: string,
   pieces: readonly CraftedPiece[],
-  archetype: Archetype | null,
+  archetype: HeroClass | null,
 ): Promise<ResolvedGear> {
   const refs = await loadGearRefs(agent, did);
   return resolveGear(refs, pieces, archetype);

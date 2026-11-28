@@ -12,6 +12,7 @@ import { type Element } from './elements.js';
 import { type StatusId, type StatusInstance } from './statuses.js';
 import { BATTLE_TUNING, monsterStatFloorFor } from './battle-tuning.js';
 import { jobPassives } from './battle-job-skills.js';
+import { isNovice, NOVICE_STATS, NOVICE_VIT, type HeroClass } from './novice.js';
 
 // ─── 戦闘参加者 ─────────────────────────────────────────────
 
@@ -80,7 +81,7 @@ export interface Combatant {
   monsterId?: string;
   /** 仲間の職と Lv (D-PARTY-001)。あれば resolveTurnMulti が allyAutoAction でとくぎを選ぶ。
    *  主人公・召喚・モンスターは未設定 (召喚は今のまま通常攻撃)。 */
-  job?: { archetype: Archetype; level: number };
+  job?: { archetype: HeroClass; level: number };
 }
 
 /** stats と HP/MP から Combatant を組む。HP/MP の導出は呼び出し側の責務 (プレイヤーと
@@ -124,7 +125,7 @@ export function monsterStats(stats: StatArray, tierFactor: number, tier: number)
  * 単一 17 → 両方 19)。gear がアプリ本則 (強化値つき個体)、equipIds は sim 用の簡易形。
  * どちらも無ければ null (呼び出し側は加算をスキップ)。
  */
-function gearFlatBonus(archetype: Archetype, equipIds?: readonly string[], gear?: GearSelection): GearBonus | null {
+function gearFlatBonus(archetype: HeroClass, equipIds?: readonly string[], gear?: GearSelection): GearBonus | null {
   // 「中身のある方」を採る。空の gear ({}) で equipIds を無視すると、両方渡した呼び出しで装備が
   // 黙って消える (実測 def 17 → 15)。空判定を equipIds 側と対称にしてこの罠を構造的に潰す。
   if (gear && Object.keys(gear).length > 0) return gearBonusFromGear(archetype, gear);
@@ -142,9 +143,12 @@ function gearFlatBonus(archetype: Archetype, equipIds?: readonly string[], gear?
  *
  * 式の意味は docs/19-overworld.md §6.4.5 を参照。
  */
-function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray) {
+function growthOf(archetype: HeroClass, jobLevel: number, baseStats?: StatArray) {
   const t = BATTLE_TUNING;
-  const job = JOBS_BY_ID[archetype].stats;
+  // 見習いは決まった低い素ステ (診断が無いので個人の rpgStats も無い。D-DIAG-GATE-001)。
+  const novice = isNovice(archetype);
+  const job = novice ? NOVICE_STATS : JOBS_BY_ID[archetype].stats;
+  if (novice) baseStats = undefined;
   // 個人 rpgStats はジョブ基準値とブレンドして使う (baseStatsPersonalWeight)。
   // 個人値 100% は極端プロフィールで勝率 0〜100% に割れる (issue #279)。
   const w = t.baseStatsPersonalWeight;
@@ -167,7 +171,7 @@ function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray)
     stat,
     /** たいりょく。**丸めた値**を返す — ステータス画面に出す たいりょく が HP を説明できる
      *  必要があるため (「たいりょく 4」なのに HP 13 では表示の意味が無い)。 */
-    vit: Math.round(JOBS_BY_ID[archetype].vit * gr),
+    vit: Math.round((novice ? NOVICE_VIT : JOBS_BY_ID[archetype].vit) * gr),
     /** MP の**生値** (装備ボーナス適用**前**の素の かしこさ 基準)。丸めるかどうかは呼び出し側が
      *  決める (playerCombatant だけが丸める)。`stat(3)` をそのまま使うので式は 1 つしかなく、
      *  `round(playerStatsAt.maxMp) === playerCombatant.maxMp` が `mpIntScale` の値に依らず
@@ -187,7 +191,7 @@ function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray)
  * Worker 側で同じ入力 (analysis レコード) から再導出する。
  */
 export function playerCombatant(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   displayName: string,
@@ -261,7 +265,7 @@ export interface CombatStatsRaw {
  * playerCombatant」のテストで固定する。
  */
 export function playerStatsAt(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   baseStats?: StatArray,
@@ -318,7 +322,7 @@ const STAT_GAIN_LABELS: Array<[keyof CombatStatsRaw, string]> = [
  * (job: (jF,pF)→(jT,pF) / player: (jT,pF)→(jT,pT)) と二重計上しない。
  */
 export function levelUpGains(
-  archetype: Archetype,
+  archetype: HeroClass,
   from: { jobLevel: number; playerLevel: number },
   to: { jobLevel: number; playerLevel: number },
   baseStats?: StatArray,

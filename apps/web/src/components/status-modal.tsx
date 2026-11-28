@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
 import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
 import { AllyTacticSelect } from './ally-tactic-select';
@@ -10,7 +10,7 @@ import type { ServerParty } from '@/lib/world-server';
 export interface HeroStatus {
   name: string;
   avatarUrl: string | null;
-  archetype: Archetype;
+  archetype: HeroClass;
   jobLv: number;
   jobXp: number;
   /** 装備込みの実効値 (戦闘に渡すものと同一) */

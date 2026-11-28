@@ -9,6 +9,7 @@ import { type CombatSides } from './combat-target.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
 import { type JobSkill, skillForJob, skillsForJob, mpGainsFor, mpTraitChanceOf } from './battle-job-skills.js';
+import type { HeroClass } from './novice.js';
 import { type Combatant, playerCombatant } from './battle-combatant.js';
 import { type Tier, MONSTERS_BY_ID, summonMonster, monsterCombatant } from './battle-monsters.js';
 import { encounterGroupSize, groupable, MAX_GROUP_SIZE } from './battle-group.js';
@@ -127,7 +128,7 @@ export function hpRecordingEvents(sides: () => CombatSides): TurnEvent[] {
 
 /** バトル開始状態を作る。herbs = 持ち込むやくそう数 (0〜herbCarryMax)。 */
 export function startBattle(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   displayName: string,

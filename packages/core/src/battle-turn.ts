@@ -93,7 +93,9 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   const t = BATTLE_TUNING;
   let cmd: Command = command;
   const skillCost = skillMpCostOf(state.player, selectedSkill.kind); // 発明家/巫女の MP 割引・とくぎの倍率を反映
-  if (command === 'skill' && state.player.mp < skillCost) {
+  if (command === 'skill' && skills.length === 0) {
+    cmd = 'attack'; // とくぎを持たない (見習い。D-DIAG-GATE-001)。署名の欄 playerSkill は使わない
+  } else if (command === 'skill' && state.player.mp < skillCost) {
     events.push({ actor: 'player', text: `MPが足りない! (${state.player.mp}/${skillCost})` });
     cmd = 'attack';
   } else if (command === 'herb' && state.herbs <= 0) {
