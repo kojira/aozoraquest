@@ -203,6 +203,8 @@ function WorldScreen() {
   const [mapOpen, setMapOpen] = useState(false);
   /** 移動中フラグ。移動は毎回サーバー往復するので、連打で並行 serverMove が飛ばないよう塞ぐ。 */
   const moveBusyRef = useRef(false);
+  /** 歩きの列が返事を待っている間 true (moveBusyRef も立つが、歩く入力は止めない。D-MOVE-PERF-001)。 */
+  const walkingRef = useRef(false);
   // サーバー権威の位置トークン (署名済み)。毎歩これを渡し、新トークンを受け取る。初回は undefined
   // (サーバーが gameState から再同期する)。位置はトークンが権威なので歩行では PDS を触らない = 高速。
   const tokenRef = useRef<string | undefined>(undefined);
@@ -339,7 +341,7 @@ function WorldScreen() {
   const moveBlocked = useCallback(() => {
     const o = overlaysRef.current;
     return !!battleRef.current || o.casinoOpen || o.mapOpen || o.shopOpen || o.gearOpen || !!wipeRef.current || onboardingRef.current || o.statusOpen || o.menuOpen || o.itemsOpen || o.invOpen || o.questLogOpen || o.searchMsg !== null || o.featherOpen || o.showStarter || o.skillOpen
-      || moveBusyRef.current || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
+      || (moveBusyRef.current && !walkingRef.current) || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
   }, [battleRef, npcTalkRef, innTalkRef, overlaysRef, wipeRef]);
   // そらのはねの行き先えらび: 導入中・戦闘・演出・地図/店/そうび/つよさの窓では開かない。
   const featherBlocked = useCallback(() => {
@@ -348,7 +350,7 @@ function WorldScreen() {
   }, [battleRef, overlaysRef, wipeRef]);
 
   const move = useWorldMove({
-    agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, tokenRef, flagsRef, materialsRef,
+    agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
     setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
     heroClassRef: archetypeRef,

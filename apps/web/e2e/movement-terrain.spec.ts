@@ -142,9 +142,11 @@ test('real World successful steps are visible, stable on return, and never signa
     await page.keyboard.press('ArrowLeft');
     await expect.poll(() => !!releaseMove).toBe(true);
     await expect(layer).toHaveAttribute('transform', 'translate(0 0)');
-    await page.keyboard.press('ArrowLeft'); expect(moves).toBe(delayedMoves + 1); // existing busy guard
+    // The next step is accepted while the server is slow (D-MOVE-PERF-001), but sent only after the reply (tokens chain).
+    await page.keyboard.press('ArrowLeft'); expect(moves).toBe(delayedMoves + 1);
     releaseMove!(); responseMode = 'normal';
-    await expect.poll(() => state.x).toBe(x! - 2);
+    await expect.poll(() => state.x).toBe(x! - 3);
+    expect(moves).toBe(delayedMoves + 2);
     await expect(layer).toHaveAttribute('transform', 'translate(0 0)'); // matching success never restarts
 
     const room = { id: 'walking-garden', name: '散歩の庭', size: 32, tiles: new Uint8Array(1024), parts: [{ name: '地面', terrain: 'plains', walkable: true }] };

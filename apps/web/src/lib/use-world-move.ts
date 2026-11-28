@@ -1,8 +1,9 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { WORLD_MAP_ID, isNovice, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
 import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter } from '@/lib/world-server';
 import { recordTownArrival, saveWorldState } from '@/lib/world-state';
+import { WalkQueue, stepTriggersServerEvent } from '@/lib/walk-queue';
 import type { WorldScrollStep } from '@/lib/use-world-scroll';
 import type { BattlePhase } from '@/components/world-battle-controls';
 import type { WipePhase } from '@/components/encounter-wipe';
@@ -47,6 +48,8 @@ export interface WorldMoveDeps {
   /** 戦闘・演出・各モーダル・会話など、移動を受け付けない状態か (全入力経路を一括ガード)。 */
   inputBlocked: () => boolean;
   moveBusyRef: MutableRefObject<boolean>;
+  /** 歩きの列がサーバーに送っている間 true。moveBusyRef と違い、歩くこと自体は止めない (D-MOVE-PERF-001)。 */
+  walkingRef: MutableRefObject<boolean>;
   tokenRef: MutableRefObject<string | undefined>;
   flagsRef: MutableRefObject<string[]>;
   materialsRef: MutableRefObject<Record<string, number>>;
@@ -83,7 +86,8 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 // 位置トークンを送るだけで、位置も遭遇も tier も報酬もサーバーが決める = 改造してもチートできない。
 // 体感を軽くするため**楽観描画** (応答を待たず即座に1マス進め、サーバー応答で照合)。
 export function useWorldMove(d: WorldMoveDeps) {
-  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef } = d;
+  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef } = d;
+  const queueRef = useRef(new WalkQueue());
   return useCallback(
     (dir: Dir) => {
       const s = wsRef.current;
@@ -99,6 +103,8 @@ export function useWorldMove(d: WorldMoveDeps) {
       // 進行中→達成を試みる (条件検証はサーバー)、達成済み→通常セリフ。
       // NPC は今いるマップで引く (#613)。内部マップの NPC はフィールドの同じ座標には居ない。
       const npc = npcAt(cur?.id ?? WORLD_MAP_ID, nx, ny);
+      // 歩きの返事を待っている間は話しかけない (会話の操作が古いトークンを使わないように)。次の歩調でもう一度来る。
+      if (npc && queueRef.current.active) return;
       if (npc) {
         if (isFutabaGuild(npc)) {
           // 受付の真下 (扉の前) からだけ入れる。位置は NPC データから決める (Refs #718)。
@@ -131,22 +137,49 @@ export function useWorldMove(d: WorldMoveDeps) {
         setNotice(blockedNotice(s.mapId, nx, ny));
         return;
       }
+      // 歩きの列が先に進みすぎている・扉などの返事を待っている間は受け付けない (次の歩調でもう一度来る)。
+      // NPC との会話や扉は列が空のときだけ (古いトークンで別の操作を送らない)。
+      const queue = queueRef.current;
+      if (!queue.canAccept()) return;
       // 楽観描画: サーバー応答を待たずに即座に1マス進める (歩行を軽快に)。位置はサーバーが権威だが
-      // client/server とも同じ wrap+地形なので通常は一致する。失敗時だけ元位置へロールバック。
+      // client/server とも同じ wrap+地形なので通常は一致する。サーバーには列で順に送る (walk-queue.ts)。
       const optimistic: Vitals = { ...s, x: nx, y: ny };
       wsRef.current = optimistic;
       setScrollStep({ x: nx, y: ny, mapId: s.mapId, dx, dy });
       setWs(optimistic);
-      moveBusyRef.current = true;
-      void (async () => {
-        try {
-          const res = await serverMove(agent, dx, dy, tokenRef.current);
-          tokenRef.current = res.token;
+      const barrier = !!gate || !!leaving || stepTriggersServerEvent(s.mapId, nx, ny);
+      queue.push({ dx, dy, to: { x: nx, y: ny, mapId: s.mapId }, barrier }, s, {
+        send: (step, token) => serverMove(agent, step.dx, step.dy, token),
+        getToken: () => tokenRef.current,
+        setToken: (token) => { tokenRef.current = token; },
+        setBusy: (busy) => { walkingRef.current = busy; moveBusyRef.current = busy; },
+        onPassed: (res) => {
           const guildAbove = res.mapId ? npcAt(res.mapId, res.x, res.y - 1) : undefined;
           if (!guildAbove || !isFutabaGuild(guildAbove)) guildExitBlockedRef.current = false;
-          // A correction/door is not another walking step. Discard the old map offset.
-          if (res.x !== nx || res.y !== ny || res.mapId !== s.mapId) setScrollStep(null);
+        },
+        onFailed: (e, confirmed) => {
+          // 失敗: 楽観移動をロールバック (最後にサーバーが認めた位置へ戻す)。トークンは前回成功時のまま = 次歩で再同期される。
+          const back: Vitals = { ...(wsRef.current ?? s), x: confirmed.x, y: confirmed.y };
+          if (confirmed.mapId) back.mapId = confirmed.mapId; else delete back.mapId;
+          wsRef.current = back;
+          setScrollStep(null);
+          setWs(back);
+          // 409 は「戦闘中」だけでなく未診断 (診断が先に必要) もあるので code で出し分ける。
+          if (e instanceof WorldServerError && e.code === 'diagnosis_required') setNotice('先に気質診断が必要だ。');
+          else if (e instanceof WorldServerError && e.status === 409) setNotice('戦闘中は移動できない。');
+          // 施錠ゲート (#426) はサーバーの理由をそのまま出す ('そっちには進めない' だと
+          // 地形のせいだと誤解する)。
+          else if (e instanceof WorldServerError && e.code === 'gate_locked') setNotice(e.message);
+          else if (e instanceof WorldServerError && e.status === 400) setNotice('そっちには進めない!');
+          else if (e instanceof WorldServerError && (e.code === 'timeout' || e.code === 'network')) setNotice('サーバーが応答しない。少し待ってからもう一度。');
+          else { console.warn('[world] serverMove failed', e); setNotice('移動できなかった (通信エラー)。'); }
+        },
+        onSettled: (res) => {
+          const guildAbove = res.mapId ? npcAt(res.mapId, res.x, res.y - 1) : undefined;
+          if (!guildAbove || !isFutabaGuild(guildAbove)) guildExitBlockedRef.current = false;
           const cur = wsRef.current ?? optimistic;
+          // A correction/door/encounter stop is not another walking step. Discard the old map offset.
+          if (res.x !== cur.x || res.y !== cur.y || res.mapId !== cur.mapId) setScrollStep(null);
           // マップの切り替え (#424)。ゲートを踏むとサーバーが mapId を返す。
           // 街到着は移動後の地形ではなく、権威側が確定したフィールド座標で扱う。
           const t = res.townArrival ? townAt(res.townArrival.x, res.townArrival.y) : null;
@@ -204,25 +237,9 @@ export function useWorldMove(d: WorldMoveDeps) {
           if (res.encounter) beginEncounter(res.encounter, battleRef, setBattle, setWipe, setNotice);
           // サーバーが遭遇を封印できなかった (戦いの記録の書き込みに失敗など)。移動は通っている (#998)。
           else if (res.encounterFailed) noticeEncounterFailed('サーバーが遭遇を封印できなかった', res, setNotice);
-        } catch (e) {
-          // 失敗: 楽観移動をロールバック (元の位置へ戻す)。トークンは前回成功時のまま = 次歩で再同期される。
-          wsRef.current = s;
-          setScrollStep(null);
-          setWs(s);
-          // 409 は「戦闘中」だけでなく未診断 (診断が先に必要) もあるので code で出し分ける。
-          if (e instanceof WorldServerError && e.code === 'diagnosis_required') setNotice('先に気質診断が必要だ。');
-          else if (e instanceof WorldServerError && e.status === 409) setNotice('戦闘中は移動できない。');
-          // 施錠ゲート (#426) はサーバーの理由をそのまま出す ('そっちには進めない' だと
-          // 地形のせいだと誤解する)。
-          else if (e instanceof WorldServerError && e.code === 'gate_locked') setNotice(e.message);
-          else if (e instanceof WorldServerError && e.status === 400) setNotice('そっちには進めない!');
-          else if (e instanceof WorldServerError && (e.code === 'timeout' || e.code === 'network')) setNotice('サーバーが応答しない。少し待ってからもう一度。');
-          else { console.warn('[world] serverMove failed', e); setNotice('移動できなかった (通信エラー)。'); }
-        } finally {
-          moveBusyRef.current = false;
-        }
-      })();
+        },
+      });
     },
-    [scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef],
+    [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef],
   );
 }
