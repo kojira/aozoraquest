@@ -366,29 +366,35 @@ function dominantStat(arc: Archetype): keyof typeof STAT_COLORS {
   return entries[0]![0];
 }
 
+/** ジョブの色 (装備アイコンと、写真の無い人の顔アイコン `JobFace` で使う)。 */
+const JOB_COLOR: Record<Archetype, string> = {
+  sage: '#9d8aff',
+  mage: '#d0b0ff',
+  shogun: '#ff553d',
+  bard: '#5ae0a4',
+  seer: '#6aaaff',
+  poet: '#ff9ad4',
+  paladin: '#ffd84a',
+  explorer: '#ffa545',
+  warrior: '#d48a55',
+  guardian: '#6aa8ff',
+  fighter: '#ff6a45',
+  artist: '#ff7aa8',
+  captain: '#ffc830',
+  miko: '#ff5a92',
+  ninja: '#ff4a28',
+  performer: '#ffb85a',
+};
+
+export function jobColorOf(archetype: Archetype): string {
+  return JOB_COLOR[archetype];
+}
+
 export function getJobEquipment(archetype: Archetype): JobEquipment {
   const ds = dominantStat(archetype);
   const accent = STAT_COLORS[ds];
 
-  const jobColor: Record<Archetype, string> = {
-    sage: '#9d8aff',
-    mage: '#d0b0ff',
-    shogun: '#ff553d',
-    bard: '#5ae0a4',
-    seer: '#6aaaff',
-    poet: '#ff9ad4',
-    paladin: '#ffd84a',
-    explorer: '#ffa545',
-    warrior: '#d48a55',
-    guardian: '#6aa8ff',
-    fighter: '#ff6a45',
-    artist: '#ff7aa8',
-    captain: '#ffc830',
-    miko: '#ff5a92',
-    ninja: '#ff4a28',
-    performer: '#ffb85a',
-  };
-  const c = jobColor[archetype];
+  const c = jobColorOf(archetype);
 
   const map: Record<Archetype, JobEquipment> = {
     sage:      { crown: wizardHat('#3a2a5a'),      primary: book(c),           accentColor: accent },

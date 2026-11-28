@@ -709,6 +709,7 @@ function WorldScreen() {
         <PartyGearModal
           archetype={archetype}
           heroName={playerName || 'あなた'}
+          heroAvatarUrl={avatarUrl}
           pieces={craftedPieces}
           refs={gearRefs}
           party={talk.party}
