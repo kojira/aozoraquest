@@ -6,6 +6,7 @@ import { jsonToLex, type Agent } from '@atproto/api';
 import { SessionContext } from '../../src/lib/session';
 import { World } from '../../src/routes/world';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function repoCall(op: string, params: unknown) {
   const response = await fetch('/fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -27,6 +28,7 @@ const agent = {
     server: { getServiceAuth: async () => ({ data: { token: 'isolated-fixture-token' } }) },
   } },
 } as unknown as Agent;
+serveAdminPdsFrom('/fixture-pds');
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter><SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}><World /></SessionContext.Provider></MemoryRouter>,
 );

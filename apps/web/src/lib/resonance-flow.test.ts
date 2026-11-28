@@ -1,16 +1,29 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DiagnosisResult } from '@aozoraquest/core';
 import { buildResonanceTimeline } from './resonance-flow';
+import { getRecordForDid } from './repo-read';
+
+// 他人の analysis はその人の PDS から読む (D-PDS-READ-001)。ここでは DID → 診断を返す。
+vi.mock('./repo-read', () => ({ getRecordForDid: vi.fn() }));
+let diagByDid: Record<string, DiagnosisResult | undefined> = {};
+beforeEach(() => {
+  diagByDid = {};
+  vi.mocked(getRecordForDid).mockImplementation(async (did: string, collection: string) => {
+    if (collection !== 'app.aozoraquest.analysis') throw new Error('unexpected collection');
+    return diagByDid[did] ?? null;
+  });
+});
 
 type FeedItem = { post: { uri: string; record: { createdAt: string }; author: { did: string } } };
 
-/** fetchAuthorFeed / getRecord はエージェント経由なので、
- * 擬似 Agent を渡して差し込み (動的 import は不要、com.atproto.repo.getRecord をモック)。
+/** fetchAuthorFeed はエージェント経由なので擬似 Agent で差し込む。診断 (他人の analysis) は
+ * その人の PDS から読むので getRecordForDid のモックに入れる。
  *
  * mkPost が actor の did で post.author.did を埋めるので、resonance-flow の
  * リポスト除外フィルタ (post.author.did === directory did) を通過する。
  */
 function makeAgent(scenarios: Record<string, { posts: FeedItem[]; diag?: DiagnosisResult }>): any {
+  for (const [did, sc] of Object.entries(scenarios)) diagByDid[did] = sc.diag;
   return {
     getAuthorFeed: async ({ actor, limit }: { actor: string; limit: number }) => {
       const posts = scenarios[actor]?.posts ?? [];
@@ -23,18 +36,6 @@ function makeAgent(scenarios: Record<string, { posts: FeedItem[]; diag?: Diagnos
         },
       }));
       return { data: { feed: decorated.slice(0, limit) } };
-    },
-    com: {
-      atproto: {
-        repo: {
-          getRecord: async ({ repo, collection }: { repo: string; collection: string }) => {
-            if (collection !== 'app.aozoraquest.analysis') throw new Error('unexpected collection');
-            const d = scenarios[repo]?.diag;
-            if (!d) throw new Error('RecordNotFound');
-            return { data: { value: d } };
-          },
-        },
-      },
     },
   };
 }
@@ -135,7 +136,6 @@ describe('buildResonanceTimeline', () => {
         p.post.author.did = actor;
         return { data: { feed: [p] } };
       },
-      com: { atproto: { repo: { getRecord: async () => { throw new Error('RecordNotFound'); } } } },
     };
     const out = await buildResonanceTimeline(agent, {
       selfDiagnosis: null,

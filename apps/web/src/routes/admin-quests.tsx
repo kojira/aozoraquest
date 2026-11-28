@@ -43,11 +43,10 @@ export function AdminQuests() {
     setLoaded(false);
     const adminDid = getPrimaryAdminDid();
     if (!session.agent || !adminDid) return;
-    const agent = session.agent;
     void (async () => {
-      await loadAuthoredWorld(agent);
-      const quests = await loadQuestAuthoringRecords(agent, adminDid);
-      await loadScenarioRecord(agent, adminDid);
+      await loadAuthoredWorld();
+      const quests = await loadQuestAuthoringRecords(adminDid);
+      await loadScenarioRecord(adminDid);
       if (!cancelled) { setList(quests); setLoaded(true); }
     })().catch(() => { if (!cancelled) setNote('保存済みデータを読み込めなかった。画面を開き直してね。'); });
     return () => { cancelled = true; };

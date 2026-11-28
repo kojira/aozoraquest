@@ -11,22 +11,16 @@ import { starterTownNpcs, starterTownQuests, starterTownScenario } from '@aozora
 import dialogueFixture from '@aozoraquest/core/src/__tests__/fixtures/dialogue.json';
 import { loadAuthoredWorld, loadQuestAuthoringRecords, loadScenarioRecord, saveGameQuests, saveScenario } from './world-authoring';
 import { TEST_MONSTERS } from '@aozoraquest/core/src/__tests__/helpers/monster-fixture';
+import { serveAdminPds } from './__tests__/admin-pds-stub';
 
 const DID = 'did:plc:admin';
 const NPC: NpcDef = { id: 'elder', name: '長老', x: 3, y: 4, lines: ['やあ'] };
 const SHOP: ShopOverride = { x: 10, y: 20, consumables: [] };
 
-/** 管理者 repo のふり。`records` に無いコレクションは RecordNotFound を投げる。 */
-function fakeAgent(records: Record<string, unknown>): Agent {
-  const getRecord = async ({ collection }: { collection: string }) => {
-    const key = collection.slice(collection.lastIndexOf('.') + 1);
-    if (key in records) return { data: { uri: `at://${DID}/${collection}/self`, cid: 'cid1', value: records[key] } };
-    const err = new Error('Could not locate record');
-    err.name = 'RecordNotFoundError';
-    throw err;
-  };
-  return { com: { atproto: { repo: { getRecord } } } } as unknown as Agent;
-}
+/** 管理者の repo を管理者の PDS として返す (D-PDS-READ-001)。`records` に無いコレクションは RecordNotFound。 */
+const adminRepo = (records: Record<string, unknown>, opts?: Parameters<typeof serveAdminPds>[2]) => { serveAdminPds(DID, records, opts); };
+/** 管理者の PDS が全レコードで error を返す (通信・認証の失敗)。 */
+const adminRepoFailing = (error: Error) => adminRepo({}, { failRecord: () => error });
 
 describe('loadAuthoredWorld: 空配列のレコードを適用する (#660)', () => {
   beforeEach(() => {
@@ -36,17 +30,20 @@ describe('loadAuthoredWorld: 空配列のレコードを適用する (#660)', ()
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     setNpcs(null);
     setShopOverrides(null);
   });
 
   it('NPC: {npcs: []} で全 NPC が消える', async () => {
-    await loadAuthoredWorld(fakeAgent({ npcs: { npcs: [] } }));
+    adminRepo({ npcs: { npcs: [] } });
+    await loadAuthoredWorld();
     expect(allNpcs()).toEqual([]);
   });
 
   it('NPC: レコードが無ければメモリの NPC を保持する', async () => {
-    await loadAuthoredWorld(fakeAgent({}));
+    adminRepo({});
+    await loadAuthoredWorld();
     expect(allNpcs().map((n) => n.id)).toEqual(['elder']);
   });
 
@@ -56,17 +53,20 @@ describe('loadAuthoredWorld: 空配列のレコードを適用する (#660)', ()
     const npcs = starterTownNpcs().map((n) => n.id === 'futaba-bluesky' ? { ...n, portraitImage } : n);
     const record = jsonToLex({ npcs }) as { npcs: Array<{ portraitImage?: { blob: object } }> };
     expect(record.npcs.find((n) => n.portraitImage)?.portraitImage?.blob.constructor.name).toBe('BlobRef');
-    await loadAuthoredWorld(fakeAgent({ npcs: record }));
+    adminRepo({ npcs: record });
+    await loadAuthoredWorld();
     expect(allNpcs().find((n) => n.id === 'futaba-bluesky')?.portraitImage).toEqual(portraitImage);
   });
 
   it('店: {shops: []} で全上書きが外れる', async () => {
-    await loadAuthoredWorld(fakeAgent({ shops: { shops: [] } }));
+    adminRepo({ shops: { shops: [] } });
+    await loadAuthoredWorld();
     expect(shopOverrides()).toEqual([]);
   });
 
   it('店: レコードが無ければメモリの上書きを保持する', async () => {
-    await loadAuthoredWorld(fakeAgent({}));
+    adminRepo({});
+    await loadAuthoredWorld();
     expect(shopOverrides().map((s) => [s.x, s.y])).toEqual([[10, 20]]);
   });
 });
@@ -98,21 +98,25 @@ describe('導入データ: draftと保存済み定義の境界', () => {
     const agent = { assertDid: DID, com: { atproto: { repo: { putRecord } } } } as unknown as Agent;
     await saveGameQuests(agent, quests);
     expect(putRecord.mock.calls[0]![0].record.quests).toEqual(quests);
-    expect(await loadQuestAuthoringRecords(fakeAgent({ npcs: { npcs: starterTownNpcs() }, quests: { quests } }), DID)).toEqual(quests);
+    adminRepo({ npcs: { npcs: starterTownNpcs() }, quests: { quests } });
+    expect(await loadQuestAuthoringRecords(DID)).toEqual(quests);
     expect(gameQuestsByNpc(q.npcId).map(q => q.id)).toEqual([q.id, 'fixture-b']);
   });
   it('未作成は空。通信/認証失敗はnot foundを含むメッセージでも伝播する', async () => {
-    expect(await loadQuestAuthoringRecords(fakeAgent({}), DID)).toEqual([]);
-    for (const error of [new Error('network unavailable'), Object.assign(new Error('session not found'), { error: 'AuthenticationRequired' })]) {
-      const agent = { com: { atproto: { repo: { getRecord: vi.fn().mockRejectedValue(error) } } } } as unknown as Agent;
-      await expect(loadQuestAuthoringRecords(agent, DID)).rejects.toBe(error);
-      await expect(loadScenarioRecord(agent, DID)).rejects.toBe(error);
-    }
+    adminRepo({});
+    expect(await loadQuestAuthoringRecords(DID)).toEqual([]);
+    adminRepoFailing(new Error('network unavailable'));
+    await expect(loadQuestAuthoringRecords(DID)).rejects.toThrow('network unavailable');
+    await expect(loadScenarioRecord(DID)).rejects.toThrow('network unavailable');
+    // 「not found」を含む認証の失敗も、レコードが無いのと取り違えない
+    adminRepo({}, { failRecord: () => Response.json({ error: 'AuthenticationRequired', message: 'session not found' }, { status: 401 }) });
+    await expect(loadQuestAuthoringRecords(DID)).rejects.toThrow('session not found');
+    await expect(loadScenarioRecord(DID)).rejects.toThrow('session not found');
   });
 });
 
 describe('NPC editor strict load and save', () => {
-  afterEach(() => { setNpcs(null); setInteriors(null, []); setGameQuests(null); });
+  afterEach(() => { vi.unstubAllGlobals(); setNpcs(null); setInteriors(null, []); setGameQuests(null); });
   it('never publishes failed NPC saves; presets write only NPC records', async () => {
     const { saveNpcs } = await import('./world-authoring');
     setNpcs([NPC]);
@@ -128,23 +132,25 @@ describe('NPC editor strict load and save', () => {
   });
   it('only true absence allows bundled/empty data, and stale loads cannot publish', async () => {
     const { loadNpcAuthoringRecords } = await import('./world-authoring');
-    const empty = await loadNpcAuthoringRecords(fakeAgent({}), DID);
+    adminRepo({});
+    const empty = await loadNpcAuthoringRecords(DID);
     expect(empty.list).toEqual([]); expect(empty.world.bundled).toBe(true);
     expect(empty.world.tiles.length).toBe(1024 ** 2);
     for (const record of [{ map: { size: 1024, gz: 'not gzip' } }, { npcs: {} }, { tileArt: { arts: { 'npc:x': { size: 16, palette: [''], pixels: 'aA==' } } } }]) {
-      await expect(loadNpcAuthoringRecords(fakeAgent(record), DID)).rejects.toThrow();
+      adminRepo(record);
+      await expect(loadNpcAuthoringRecords(DID)).rejects.toThrow();
     }
-    const error = Object.assign(new Error('not found session'), { error: 'AuthenticationRequired' });
-    const agent = { com: { atproto: { repo: { getRecord: vi.fn().mockRejectedValue(error) } } } } as unknown as Agent;
-    await expect(loadNpcAuthoringRecords(agent, DID)).rejects.toBe(error);
+    adminRepo({}, { failRecord: () => Response.json({ error: 'AuthenticationRequired', message: 'not found session' }, { status: 401 }) });
+    await expect(loadNpcAuthoringRecords(DID)).rejects.toThrow('not found session');
     setNpcs([NPC]);
-    await expect(loadNpcAuthoringRecords(fakeAgent({}), DID, () => false)).rejects.toThrow('取り消し');
+    adminRepo({});
+    await expect(loadNpcAuthoringRecords(DID, () => false)).rejects.toThrow('取り消し');
     expect(allNpcs()).toEqual([NPC]);
   });
 });
 
 describe('会話 (D-DIALOGUE-006): 参照チェックと厳密な読み込み', () => {
-  afterEach(() => { setDialogue(null); setNpcs(null); });
+  afterEach(() => { vi.unstubAllGlobals(); setDialogue(null); setNpcs(null); });
   const bluesky = () => starterTownNpcs().find((n) => n.id === 'futaba-bluesky')!;
   it('会話が話者にしている NPC は NPC の保存で消させない', async () => {
     const { saveNpcs } = await import('./world-authoring');
@@ -162,15 +168,15 @@ describe('会話 (D-DIALOGUE-006): 参照チェックと厳密な読み込み', 
     expect(putRecord).not.toHaveBeenCalled();
     await saveDialogue(agent, dialogueFixture as DialogueData, new Set(['futaba-bluesky']));
     expect(putRecord.mock.calls[0]![0]).toMatchObject({ collection: expect.stringMatching(/\.world\.dialogue$/), record: { scenes: dialogueFixture.scenes } });
-    expect(await loadDialogueAuthoringRecords(fakeAgent({}), DID)).toEqual({ npcs: [], dialogue: null });
-    const error = new Error('network unavailable');
-    const broken = { com: { atproto: { repo: { getRecord: vi.fn().mockRejectedValue(error) } } } } as unknown as Agent;
-    await expect(loadDialogueAuthoringRecords(broken, DID)).rejects.toBe(error);
+    adminRepo({});
+    expect(await loadDialogueAuthoringRecords(DID)).toEqual({ npcs: [], dialogue: null });
+    adminRepoFailing(new Error('network unavailable'));
+    await expect(loadDialogueAuthoringRecords(DID)).rejects.toThrow('network unavailable');
   });
 });
 
 describe('人物の名前 (D-CHAR-001): 保存のときに id を確かめる', () => {
-  afterEach(() => { setCharacters(null); setNpcs(null); });
+  afterEach(() => { vi.unstubAllGlobals(); setCharacters(null); setNpcs(null); });
   it('characters に無い人物を指す NPC は保存しない。人物がいれば保存する', async () => {
     const { saveNpcs } = await import('./world-authoring');
     const putRecord = vi.fn().mockResolvedValue({});
@@ -191,19 +197,22 @@ describe('人物の名前 (D-CHAR-001): 保存のときに id を確かめる', 
     expect(putRecord).not.toHaveBeenCalled();
     await saveCharacters(agent, [{ id: 'bluesky', name: 'ブルースカイ' }]);
     expect(putRecord.mock.calls[0]![0]).toMatchObject({ collection: expect.stringMatching(/\.world\.characters$/), record: { characters: [{ id: 'bluesky', name: 'ブルースカイ' }] } });
-    expect(await loadCharactersRecord(fakeAgent({ characters: { characters: [{ id: 'x', name: 'X' }] } }), DID)).toEqual([{ id: 'x', name: 'X' }]);
-    expect(await loadCharactersRecord(fakeAgent({}), DID)).toEqual([]);
-    const broken = { com: { atproto: { repo: { getRecord: vi.fn().mockRejectedValue(new Error('offline')) } } } } as unknown as Agent;
-    await expect(loadCharactersRecord(broken, DID)).rejects.toThrow('offline');
+    adminRepo({ characters: { characters: [{ id: 'x', name: 'X' }] } });
+    expect(await loadCharactersRecord(DID)).toEqual([{ id: 'x', name: 'X' }]);
+    adminRepo({});
+    expect(await loadCharactersRecord(DID)).toEqual([]);
+    adminRepoFailing(new Error('offline'));
+    await expect(loadCharactersRecord(DID)).rejects.toThrow('offline');
   });
   it('NPC・会話の画面を直接開いても、保存済みの人物を読む (保存のときの確認と「表示: …」に要る)', async () => {
     const { loadNpcAuthoringRecords, loadDialogueAuthoringRecords } = await import('./world-authoring');
     const { currentCharacters } = await import('@aozoraquest/core');
     const records = { characters: { characters: [{ id: 'bluesky', name: 'Bluesky' }] } };
-    await loadDialogueAuthoringRecords(fakeAgent(records), DID);
+    adminRepo(records);
+    await loadDialogueAuthoringRecords(DID);
     expect(currentCharacters()).toEqual([{ id: 'bluesky', name: 'Bluesky' }]);
     setCharacters(null);
-    await loadNpcAuthoringRecords(fakeAgent(records), DID);
+    await loadNpcAuthoringRecords(DID);
     expect(currentCharacters()).toEqual([{ id: 'bluesky', name: 'Bluesky' }]);
   });
 });
@@ -211,26 +220,20 @@ describe('人物の名前 (D-CHAR-001): 保存のときに id を確かめる', 
 describe('loadAuthoredWorld: monsters は PDS が読めないとき edge の last-good へ倒れる (D-MONSTER-001)', () => {
   const CACHED: MonsterDef[] = [...TEST_MONSTERS, { ...TEST_MONSTERS[0]!, id: 'golden-lantern', name: 'こがねランタン', storyOnly: true }];
   const quest: GameQuestDef = { id: 'q-lantern', title: 'ランタン退治', npcId: 'elder', intro: ['たのむ'], done: ['ありがとう'], objective: { kind: 'defeat', monsterId: 'golden-lantern', count: 1 } };
-  /** monsters だけ getRecord が reject する管理者 repo (他は fakeAgent と同じ)。 */
-  function agentWithMonstersDown(records: Record<string, unknown>): Agent {
-    const ok = fakeAgent(records).com.atproto.repo.getRecord;
-    const getRecord = async (p: { collection: string }) => {
-      if (p.collection.endsWith('.world.monsters')) throw new Error('XRPC upstream failure');
-      return ok(p as never);
-    };
-    return { com: { atproto: { repo: { getRecord } } } } as unknown as Agent;
-  }
-  const fetchSpy = vi.fn();
-  const edgeCalls = (name: string) => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith(`/api/world/admin-cache?name=${name}`)).length;
+  /** edge の last-good (admin-cache) への要求。管理者の PDS は serveAdminPds が返し、それ以外がここへ来る。 */
+  const edgeFetch = vi.fn<(url: string) => Promise<Response>>();
+  const edgeCalls = (name: string) => edgeFetch.mock.calls.filter(([url]) => String(url).endsWith(`/api/world/admin-cache?name=${name}`)).length;
+  const kvMonsters = async (url: string) => (url.includes('/api/world/admin-cache?name=monsters')
+    ? new Response(JSON.stringify({ cid: 'cid-kv', value: { monsters: encodeMonstersForRecord(CACHED), updatedAt: 'x' } }), { status: 200 })
+    : new Response('{}', { status: 404 }));
+  const serve = (records: Record<string, unknown>, failRecord?: (collection: string) => Error | undefined) =>
+    adminRepo(records, { other: edgeFetch, ...(failRecord ? { failRecord } : {}) });
 
   beforeEach(() => {
     vi.stubEnv('VITE_ADMIN_DIDS', DID);
     clearMonsters();
     setNpcs([NPC]);
-    fetchSpy.mockReset().mockImplementation(async (url: string) => (url.includes('/api/world/admin-cache?name=monsters')
-      ? new Response(JSON.stringify({ cid: 'cid-kv', value: { monsters: encodeMonstersForRecord(CACHED), updatedAt: 'x' } }), { status: 200 })
-      : new Response('{}', { status: 404 })));
-    vi.stubGlobal('fetch', fetchSpy);
+    edgeFetch.mockReset().mockImplementation(kvMonsters);
   });
   afterEach(() => {
     vi.unstubAllEnvs(); vi.unstubAllGlobals();
@@ -238,24 +241,27 @@ describe('loadAuthoredWorld: monsters は PDS が読めないとき edge の las
   });
 
   it('PDS の monsters が reject でも edge から 21 体が入り、続く quests の実在検査が通る', async () => {
-    await loadAuthoredWorld(agentWithMonstersDown({ npcs: { npcs: [NPC] }, quests: { quests: [quest] } }));
+    serve({ npcs: { npcs: [NPC] }, quests: { quests: [quest] } }, (c) => (c.endsWith('.world.monsters') ? new Error('XRPC upstream failure') : undefined));
+    await loadAuthoredWorld();
     expect(activeMonsters().map((m) => m.id)).toEqual(CACHED.map((m) => m.id));
     expect(gameQuests().map((q) => q.id)).toEqual(['q-lantern']);
     expect(edgeCalls('monsters')).toBe(1);
   });
 
   it('PDS の monsters が読めれば edge を呼ばない', async () => {
-    await loadAuthoredWorld(fakeAgent({ monsters: { monsters: encodeMonstersForRecord([...TEST_MONSTERS]), updatedAt: 'x' } }));
+    serve({ monsters: { monsters: encodeMonstersForRecord([...TEST_MONSTERS]), updatedAt: 'x' } });
+    await loadAuthoredWorld();
     expect(activeMonsters()).toHaveLength(TEST_MONSTERS.length);
     expect(edgeCalls('monsters')).toBe(0);
   });
 
   it('PDS に monsterArt が無ければ edge の last-good の絵が入る (PR2)', async () => {
     const art = { arts: [{ id: 'slime', svg: '<g fill="{{tint|#57b7ee}}"/>' }], updatedAt: 'x' };
-    fetchSpy.mockImplementation(async (url: string) => (url.includes('/api/world/admin-cache?name=monsterArt')
+    edgeFetch.mockImplementation(async (url: string) => (url.includes('/api/world/admin-cache?name=monsterArt')
       ? new Response(JSON.stringify({ cid: 'cid-art', value: art }), { status: 200 })
       : new Response('{}', { status: 404 })));
-    await loadAuthoredWorld(fakeAgent({ monsters: { monsters: encodeMonstersForRecord([...TEST_MONSTERS]), updatedAt: 'x' } }));
+    serve({ monsters: { monsters: encodeMonstersForRecord([...TEST_MONSTERS]), updatedAt: 'x' } });
+    await loadAuthoredWorld();
     expect(monsterArtSvg('slime', undefined)).toContain('#57b7ee');
     expect(edgeCalls('monsterArt')).toBe(1);
     clearMonsterArts();
@@ -265,9 +271,10 @@ describe('loadAuthoredWorld: monsters は PDS が読めないとき edge の las
     const { loadNpcAuthoringRecords } = await import('./world-authoring');
     setMonsterOverrides(CACHED);
     setGameQuests([quest]);
-    await loadNpcAuthoringRecords(fakeAgent({ npcs: { npcs: [NPC] }, quests: { quests: [quest] } }), DID);
+    serve({ npcs: { npcs: [NPC] }, quests: { quests: [quest] } });
+    await loadNpcAuthoringRecords(DID);
     expect(activeMonsters()).toHaveLength(CACHED.length);
     expect(gameQuests().map((q) => q.id)).toEqual(['q-lantern']);
-    expect(fetchSpy).not.toHaveBeenCalled(); // 厳密な読み込みは edge を読まない
+    expect(edgeFetch).not.toHaveBeenCalled(); // 厳密な読み込みは edge を読まない
   });
 });

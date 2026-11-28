@@ -31,7 +31,7 @@ export function AdminDialogue() {
     let cancelled = false;
     const agent = session.agent, did = getPrimaryAdminDid();
     if (!admin || !agent || !did) { setLoadState('failed'); return; }
-    void loadDialogueAuthoringRecords(agent, did).then(({ npcs: list, dialogue }) => {
+    void loadDialogueAuthoringRecords(did).then(({ npcs: list, dialogue }) => {
       if (cancelled) return;
       // レコードが無ければ空の場面から始める (全部埋めるまで保存できない)。
       const loaded = dialogue?.scenes ?? [];

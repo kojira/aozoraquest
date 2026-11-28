@@ -3,9 +3,9 @@
  * 同じレコードから同じ順序で読み、同じ結果になる (Refs #718)。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Agent } from '@atproto/api';
 import { ADMIN_WORLD_RECORDS, allNpcs, gameQuests, setGameQuests, setNpcs, setShopOverrides, shopOverrides, type NpcDef } from '@aozoraquest/core';
 import { loadAuthoredWorld } from './world-authoring';
+import { serveAdminPds } from './__tests__/admin-pds-stub';
 
 /** edge の実装をそのまま読む。web の tsc (rootDir=src) に edge を含めないよう、型は手書きで動的 import。 */
 const EDGE_WORLD_AUTHORING = '../../../edge/src/world-authoring';
@@ -21,14 +21,9 @@ const nameOf = (collection: string) => collection.slice(collection.lastIndexOf('
 
 async function viaWeb(): Promise<string[]> {
   const read: string[] = [];
-  const getRecord = async ({ collection }: { collection: string }) => {
-    read.push(nameOf(collection));
-    const value = RECORDS[nameOf(collection)];
-    if (value) return { data: { value } };
-    throw Object.assign(new Error('Could not locate record'), { name: 'RecordNotFoundError' });
-  };
+  serveAdminPds(DID, RECORDS, { failRecord: (collection) => { read.push(nameOf(collection)); return undefined; } });
   vi.stubEnv('VITE_ADMIN_DIDS', DID);
-  await loadAuthoredWorld({ com: { atproto: { repo: { getRecord } } } } as unknown as Agent);
+  await loadAuthoredWorld();
   return read;
 }
 

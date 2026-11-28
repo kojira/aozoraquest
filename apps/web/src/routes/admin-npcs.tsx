@@ -72,7 +72,7 @@ export function AdminNpcs() {
     additions.current.clear();
     const did = getPrimaryAdminDid();
     if (!admin || !session.agent || !did) return () => { cancelled = true; };
-    void loadNpcAuthoringRecords(session.agent, did, () => !cancelled).then((data) => {
+    void loadNpcAuthoringRecords(did, () => !cancelled).then((data) => {
       if (cancelled) return;
       setList(data.list); setSnapshot(structuredClone(data.list)); setWorld(data.world);
       loadedIdentity.current = { agent: session.agent, did: session.did }; setLoadState('ready');

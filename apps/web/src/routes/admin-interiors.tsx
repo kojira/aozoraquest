@@ -81,8 +81,8 @@ export function AdminInteriors() {
     setLoadState('loading');
     // **アイテムを先に読む** — 解錠アイテムの検証が ITEMS を引くので、この画面を
     // 直接開くと「アイテムが存在しない」で保存も読み込みも落ちる (レビュー ★★★)。
-    void loadAuthoredWorld(agent)
-      .then(() => loadInteriorsRecord(agent, adminDid))
+    void loadAuthoredWorld()
+      .then(() => loadInteriorsRecord(adminDid))
       .then((r) => {
         if (cancelled) return;
         setMaps(r.maps.map((m) => ({ ...m, tiles: new Uint8Array(m.tiles) })));

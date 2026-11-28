@@ -12,6 +12,7 @@ import { pixelTile, pixelPart, shoreTile } from '../../src/components/world-tile
 import { SHORE_NEIGHBORS, shoreMaskAt } from '../../src/lib/shore-autotile';
 import '../../src/styles.css';
 import { sandArt, snowArt } from './shore-ground-art';
+import { serveAdminPdsFrom } from './admin-pds';
 async function call(op: string, params: unknown) {
   const response = await fetch('/shore-fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
   const data = await response.json();
@@ -52,6 +53,7 @@ function ArtGallery() {
   </main>;
 }
 const screen = new URLSearchParams(location.search).get('screen');
+serveAdminPdsFrom('/shore-fixture-pds');
 createRoot(document.getElementById('root')!).render(<MemoryRouter>
   <SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>
     {screen === 'world' ? <World /> : screen === 'art' ? <ArtGallery /> : screen === 'field' ? <AdminMap /> : <AdminInteriors />}
