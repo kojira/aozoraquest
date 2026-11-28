@@ -15,6 +15,7 @@ import {
   type GearSelection,
 } from '@aozoraquest/core';
 import { Avatar } from './avatar';
+import { JobGuideButton } from './job-guide';
 import { bondDetailText, heartsText } from '@/lib/bond-view';
 
 /**
@@ -36,7 +37,7 @@ export const STAT_ROWS: readonly { key: 'atk' | 'def' | 'agi' | 'int' | 'luk'; l
   { key: 'luk', label: 'うん' },
 ];
 
-export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, combatBase, hp, mp, gear, trait, star, bond, tactic }: {
+export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, combatBase, hp, mp, gear, trait, star, bond, tactic, onGuide }: {
   /** 表示名 (主人公は Bluesky の displayName / handle、仲間は名前) */
   name: string;
   avatarUrl?: string | null | undefined;
@@ -60,6 +61,8 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
   bond?: number | undefined;
   /** さくせん の切りかえ (仲間で ♥2 から)。 */
   tactic?: ReactNode;
+  /** 「ジョブの せつめい」を開く (D-JOB-GUIDE-001)。 */
+  onGuide?: (() => void) | undefined;
 }) {
   // 現在のとくぎ列 (署名スキル + 習得済みキット技) を出す。戦闘の playerSkills と同じ列。
   const skills = useMemo(() => skillsForJob(archetype, jobLv), [archetype, jobLv]);
@@ -80,8 +83,9 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
             {stars !== null && <> <span aria-label={`★${stars}`} style={{ color: '#f5c542', fontWeight: 400 }}>{'★'.repeat(stars)}</span></>}
             {bond !== undefined && <> <span style={{ color: '#e8667a', fontWeight: 400 }}>{heartsText(bond)}</span></>}
           </div>
-          <div style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>
-            {jobDisplayName(archetype, 'default')} Lv <span style={num}>{jobLv}</span>
+          <div style={{ fontSize: '0.8em', color: 'var(--color-muted)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5em' }}>
+            <span>{jobDisplayName(archetype, 'default')} Lv <span style={num}>{jobLv}</span></span>
+            {onGuide && <JobGuideButton label="ジョブの せつめい" name={name || 'ぼうけんしゃ'} onOpen={onGuide} />}
           </div>
           {bond !== undefined && <div style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>{bondDetailText(bond)}</div>}
         </div>

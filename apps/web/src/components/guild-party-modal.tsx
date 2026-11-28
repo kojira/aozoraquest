@@ -5,6 +5,7 @@ import { PartyMemberList, starText, type PartyLoad } from './party-modal';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
 import { PARTY_LINES } from '@/lib/party-lines';
 import { AllyNameButton, StatusModal } from './status-modal';
+import { JobGuideButton, JobGuideModal } from './job-guide';
 
 export { PARTY_LINES };
 
@@ -40,6 +41,8 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   const [busy, setBusy] = useState(false);
   /** つよさを開いている候補 (入ったときの Lv で見せる)。 */
   const [viewing, setViewing] = useState<RecruitCandidate | null>(null);
+  /** ジョブの せつめいを開いている候補 (D-JOB-GUIDE-001。パーティの組み方を選ぶため)。 */
+  const [guideOf, setGuideOf] = useState<RecruitCandidate | null>(null);
   const closeView = useCallback(() => setViewing(null), []);
   useEffect(() => {
     let live = true;
@@ -128,7 +131,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
                 return (
                   <div key={c.id} data-candidate style={{ display: 'flex', alignItems: 'center', gap: '0.5em', padding: '0.35em 0.4em', margin: '0 0 4px', fontSize: '0.85em' }}>
                     <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                      <AllyNameButton name={c.name} onOpen={() => setViewing(c)} /> <span style={muted}>{jobDisplayName(c.archetype)} Lv{c.level}</span> <span aria-label={`★${c.star}`} style={{ color: '#f5c542' }}>{starText(c.star)}</span>
+                      <AllyNameButton name={c.name} onOpen={() => setViewing(c)} /> <span style={muted}>{jobDisplayName(c.archetype)} Lv{c.level}</span> <JobGuideButton label="？" name={c.name} onOpen={() => setGuideOf(c)} /> <span aria-label={`★${c.star}`} style={{ color: '#f5c542' }}>{starText(c.star)}</span>
                       {locked && <span style={muted}>（Lv {c.minLevel} から）</span>}
                       <span style={{ display: 'block', fontSize: '0.9em' }}>「{c.line}」</span>
                     </span>
@@ -143,6 +146,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
         )}
       </div>
       {viewing && <StatusModal allies={[viewing]} over onClose={closeView} />}
+      {guideOf && <JobGuideModal id={guideOf.archetype} onClose={() => setGuideOf(null)} />}
     </ModalShell>
   );
 }
