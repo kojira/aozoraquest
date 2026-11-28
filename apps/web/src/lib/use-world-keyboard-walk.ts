@@ -29,9 +29,9 @@ export function useWorldKeyboardWalk({ move, wsRef, battleRef, wipeRef, mapAcqui
       if (mapAcquisitionRef.current || waitForFreshDirectionRef.current) { release(); return; }
       moveRef.current(dir);
     });
-    const follow = () => {
+    const follow = (fromRest = false) => {
       const last = held[held.length - 1];
-      pacer.setDir(last ? KEY_DIR[last]! : null);
+      pacer.setDir(last ? KEY_DIR[last]! : null, fromRest);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -47,7 +47,8 @@ export function useWorldKeyboardWalk({ move, wsRef, battleRef, wipeRef, mapAcqui
       waitForFreshDirectionRef.current = false;
       clearStraySelection();
       held.push(e.key);
-      follow();
+      // 止まっているところからの押下は、すぐ 1 歩 (素早く押し直しても 1 押し 1 歩)。
+      follow(held.length === 1);
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const i = held.indexOf(e.key);

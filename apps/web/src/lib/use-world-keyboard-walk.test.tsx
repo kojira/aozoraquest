@@ -77,6 +77,12 @@ describe('useWorldKeyboardWalk (#1066 矢印キーの歩調はスティックと
     expect(move.mock.calls.map((c) => c[0])).toEqual(['right', 'up', 'up', 'left', 'up']);
   });
 
+  it('止まっているところから押し直すと、すぐでも 1 押し 1 歩', () => {
+    const { move } = keyboard();
+    for (let i = 0; i < 5; i += 1) { keyDown('ArrowRight'); keyUp('ArrowRight'); wait(20); }
+    expect(move).toHaveBeenCalledTimes(5);
+  });
+
   it('修飾キー付き・戦闘中は歩かない', () => {
     const { move, refs } = keyboard();
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', metaKey: true })); });

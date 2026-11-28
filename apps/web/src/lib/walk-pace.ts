@@ -15,8 +15,9 @@ export const WALK_STEP_INTERVAL_MS = 170;
 const MIN_STEP_GAP_MS = Math.floor(WALK_STEP_INTERVAL_MS / 2);
 
 export interface WalkPacer {
-  /** いま押している方向 (null = 入力なし。周期は止める)。同じ方向なら何もしない。 */
-  setDir(dir: WalkDir | null): void;
+  /** いま押している方向 (null = 入力なし。周期は止める)。同じ方向なら何もしない。
+   *  fromRest = 何も押していない状態からの新しい押下 (キーを 1 つ押した)。最小間隔を待たずに 1 歩。 */
+  setDir(dir: WalkDir | null, fromRest?: boolean): void;
   /** 止める (離した・窓から外れた・unmount)。 */
   stop(): void;
   readonly dir: WalkDir | null;
@@ -30,12 +31,12 @@ export function createWalkPacer(onStep: (dir: WalkDir) => void): WalkPacer {
   const step = (d: WalkDir) => { lastStepAt = Date.now(); onStep(d); };
   return {
     get dir() { return dir; },
-    setDir(next) {
+    setDir(next, fromRest = false) {
       if (next === dir) return;
       dir = next;
       clear();
       if (!next) return;
-      if (Date.now() - lastStepAt >= MIN_STEP_GAP_MS) step(next);
+      if (fromRest || Date.now() - lastStepAt >= MIN_STEP_GAP_MS) step(next);
       timer = setInterval(() => { if (dir) step(dir); }, WALK_STEP_INTERVAL_MS);
     },
     stop() { clear(); dir = null; },
