@@ -7,6 +7,7 @@ import { runCronRefresh } from './oauth-cron';
 import { authoredWorldRefresh, ensureAuthoredWorld } from './world-authoring';
 import { configureAtprotoEndpoints } from './atproto-endpoints';
 import { withRequestTiming } from './request-timing';
+import { withDeferredWork } from './request-defer';
 
 initSecp256k1(wasmModule);
 
@@ -27,8 +28,11 @@ export default {
     // 読み込み済みの isolate の読み直しは待たずに返るので、終わるまでここで持たせる (D-MOVE-PERF-001)。
     ctx.waitUntil(authoredWorldRefresh());
     // 移動と戦闘のターンは区間ごとの時間を Server-Timing で返す (D-MOVE-PERF-001)。
-    if (TIMED_PATHS.has(new URL(req.url).pathname)) return withRequestTiming(() => handleRequest(req, env));
-    return handleRequest(req, env);
+    // 応答の後に続けてよい仕事 (遭遇の記録の書き込みなど) は ctx.waitUntil に載せる (D-MOVE-PERF-001)。
+    return withDeferredWork((p) => ctx.waitUntil(p), () => {
+      if (TIMED_PATHS.has(new URL(req.url).pathname)) return withRequestTiming(() => handleRequest(req, env));
+      return handleRequest(req, env);
+    });
   },
 
   // OAuth トークンの唯一の refresh 実行者 (docs/21 §12)。Cron Trigger から定期起動。
