@@ -9,7 +9,8 @@
 import type { Agent, AppBskyFeedDefs } from '@atproto/api';
 import type { Archetype, DiagnosisResult, StatArray, StatVector } from '@aozoraquest/core';
 import { JOBS_BY_ID, resonance } from '@aozoraquest/core';
-import { fetchAuthorFeed, getRecord } from './atproto';
+import { fetchAuthorFeed } from './atproto';
+import { getRecordForDid } from './repo-read';
 import { seedArchetype } from './archetype-cache';
 import { COL } from './collections';
 
@@ -50,8 +51,8 @@ export async function buildResonanceTimeline(
       try {
         const [feedRaw, otherDiag] = await Promise.all([
           fetchAuthorFeed(agent, did, perAuthor),
-          // 他人の analysis も自分の env の collection から (dev から本番を読まない D-ENV-002)
-          getRecord<DiagnosisResult>(agent, did, COL.analysis, 'self'),
+          // 他人の analysis はその人の PDS から (D-PDS-READ-001)。自分の env の collection (D-ENV-002)
+          getRecordForDid<DiagnosisResult>(did, COL.analysis, 'self'),
         ]);
         // リポストを除外。getAuthorFeed は post 本人 + リポストを返すので、
         // 本人投稿だけに絞らないと directory に居ない他人の post が混入する。

@@ -7,8 +7,9 @@
  * 「Could not find repo」や空が返り、クエスト掲示板やポートフォリオが
  * 表示できない (= 本番バグ)。
  *
- * userQuest / questApplication / questCompletion / directory は public record
- * なので、**対象 DID の PDS を解決して無認証で読む**のが正しい。
+ * userQuest / questApplication / questCompletion / directory / 管理者の world.* / 他人の analysis は
+ * public record なので、**対象 DID の PDS を解決して無認証で読む**のが正しい。
+ * 自分以外の repo を読むところはすべてここを通す (D-PDS-READ-001)。自分の repo への書き込みは agent のまま。
  *
  * PDS エンドポイントは DID document (did:plc は plc.directory、did:web は
  * .well-known/did.json) から解決し、DID 単位・PDS 単位でキャッシュする。
@@ -53,19 +54,23 @@ export async function listRecordsForDid(
   return { records: res.data.records.map((r) => ({ uri: r.uri, value: r.value })) };
 }
 
-/** 対象 DID の PDS から getRecord する。RecordNotFound 系は null。 */
+/** 対象 DID の PDS から getRecord する。RecordNotFound 系は null。
+ *  `strict` = **RecordNotFound だけを null** にし、通信・認証の失敗は (not found を含む文言でも) throw する
+ *  (管理画面の読み込み用。読めなかったのを「まだ無い」と取り違えて上書き保存させない)。 */
 export async function getRecordForDid<T = unknown>(
   did: string,
   collection: string,
   rkey: string,
+  opts: { strict?: boolean } = {},
 ): Promise<T | null> {
   const agent = await agentForDid(did);
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey });
     return res.data.value as T;
   } catch (e) {
-    const err = e as { name?: string; message?: string };
-    if (err?.name === 'RecordNotFoundError') return null;
+    const err = e as { error?: string; name?: string; message?: string };
+    if (err?.name === 'RecordNotFoundError' || err?.error === 'RecordNotFound') return null;
+    if (opts.strict) throw e;
     if (/RecordNotFound|not found|could not locate|InvalidRequest/i.test(err?.message ?? '')) return null;
     throw e;
   }

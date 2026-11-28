@@ -6,14 +6,15 @@ import type { Agent } from '@atproto/api';
 import { ITEMS, activeEquipment, activeItems, setItemOverrides, type ItemDefData } from '@aozoraquest/core';
 
 const putRecord = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({})));
-const getRecord = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<unknown> => null));
-vi.mock('./atproto', () => ({ getRecord, putRecord }));
+const getRecordForDid = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<unknown> => null));
+vi.mock('./atproto', () => ({ putRecord }));
+vi.mock('./repo-read', () => ({ getRecordForDid }));
 
 import { loadAuthoredWorld, saveItems } from './world-authoring';
 import { ADMIN_COL } from './collections';
 
 describe('saveItems', () => {
-  afterEach(() => { setItemOverrides(null); putRecord.mockClear(); getRecord.mockReset(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  afterEach(() => { setItemOverrides(null); putRecord.mockClear(); getRecordForDid.mockReset(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('効果の小数は文字列で書き、ゲーム側の ITEMS は数値のまま', async () => {
     const nemuri: ItemDefData = { id: 'nemuri-kona', name: 'ねむりごな', battle: { effects: [{ kind: 'status', status: 'sleep', target: 'enemy', chance: 0.7, turns: 3 }] } };
@@ -38,8 +39,8 @@ describe('saveItems', () => {
     const saved = JSON.parse(JSON.stringify(putRecord.mock.calls[0]![3])) as unknown;
     setItemOverrides(null);
     expect(ITEMS['nemuri-kona']).toBeUndefined();
-    getRecord.mockImplementation(async (_agent, _repo, collection) => (collection === ADMIN_COL.items ? saved : null));
-    await loadAuthoredWorld({} as Agent);
+    getRecordForDid.mockImplementation(async (_repo, collection) => (collection === ADMIN_COL.items ? saved : null));
+    await loadAuthoredWorld();
     expect(activeItems()).toEqual(items);
   });
 });

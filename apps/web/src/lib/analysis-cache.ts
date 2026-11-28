@@ -13,7 +13,7 @@
 import type { Agent } from '@atproto/api';
 import type { DiagnosisResult } from '@aozoraquest/core';
 import { ARCHETYPE_CACHE_TTL_MS } from '@aozoraquest/core';
-import { getRecord } from './atproto';
+import { getRecordForDid } from './repo-read';
 import { COL } from './collections';
 
 interface CacheEntry {
@@ -36,8 +36,8 @@ export async function getAnalysis(agent: Agent, did: string): Promise<DiagnosisR
   if (existing) return existing;
   const p = (async () => {
     try {
-      // 他人の analysis も自分の env の collection から (dev から本番を読まない D-ENV-002)
-      const r = await getRecord<DiagnosisResult>(agent, did, COL.analysis, 'self');
+      // 他人の analysis はその人の PDS から (D-PDS-READ-001)。自分の env の collection (dev から本番を読まない D-ENV-002)
+      const r = await getRecordForDid<DiagnosisResult>(did, COL.analysis, 'self');
       cache.set(did, { analysis: r ?? null, fetchedAt: Date.now() });
       return r ?? null;
     } catch {

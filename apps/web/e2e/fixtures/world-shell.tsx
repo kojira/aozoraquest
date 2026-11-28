@@ -8,6 +8,7 @@ import { AppShell } from '../../src/components/app-shell';
 import { World } from '../../src/routes/world';
 import { Settings } from '../../src/routes/settings';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function repoCall(op: string, params: unknown) {
   const response = await fetch('/fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -29,6 +30,7 @@ const agent = {
     server: { getServiceAuth: async () => ({ data: { token: 'isolated-fixture-token' } }) },
   } },
 } as unknown as Agent;
+serveAdminPdsFrom('/fixture-pds');
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={[new URLSearchParams(location.search).get('path') ?? '/world']}>
     <SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>

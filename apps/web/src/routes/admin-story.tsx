@@ -42,7 +42,7 @@ export function AdminStory() {
     let cancelled = false;
     const did = getPrimaryAdminDid();
     if (!admin || !session.agent || !did) return;
-    void loadStoryAuthoringRecords(session.agent, did, () => !cancelled).then((d) => {
+    void loadStoryAuthoringRecords(did, () => !cancelled).then((d) => {
       if (cancelled) return;
       setData(d); setList(structuredClone(d.story.placedItems ?? []));
     }).catch((e: unknown) => { if (!cancelled) setNote(`読み込めなかった。上書きで消える恐れがあるので保存できない (${String(e)})`); });

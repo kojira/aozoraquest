@@ -25,7 +25,7 @@ export function AdminCharacters() {
     let cancelled = false;
     const agent = session.agent, did = getPrimaryAdminDid();
     if (!admin || !agent || !did) { setLoadState('failed'); return; }
-    void loadAuthoredWorld(agent).then(() => loadCharactersRecord(agent, did)).then((chars) => {
+    void loadAuthoredWorld().then(() => loadCharactersRecord(did)).then((chars) => {
       if (cancelled) return;
       setList(chars.map((c) => ({ ...c }))); setLoadState('ok');
     }).catch((e: unknown) => {

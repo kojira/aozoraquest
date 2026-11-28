@@ -8,6 +8,7 @@ import { AdminNpcs } from '../../src/routes/admin-npcs';
 import { AppShell } from '../../src/components/app-shell';
 import { World } from '../../src/routes/world';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 async function call(op: string, params: unknown) {
   const res = await fetch('/npc-upload-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
   const data = await res.json();
@@ -26,6 +27,7 @@ const agent = {
     getRecord: (p: unknown) => call('get', p), putRecord: (p: unknown) => call('put', p), listRecords: (p: unknown) => call('list', p), createRecord: (p: unknown) => call('put', p),
   }, server: { getServiceAuth: async () => ({ data: { token: 'isolated-test' } }) } } },
 } as unknown as Agent;
+serveAdminPdsFrom('/npc-upload-pds');
 createRoot(document.getElementById('root')!).render(<MemoryRouter initialEntries={[params.has('game') ? '/world' : '/admin/npcs']}><SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>
   <Routes><Route element={<AppShell />}><Route path="/world" element={<World />} /><Route path="/admin/npcs" element={<AdminNpcs />} /></Route></Routes>
 </SessionContext.Provider></MemoryRouter>);

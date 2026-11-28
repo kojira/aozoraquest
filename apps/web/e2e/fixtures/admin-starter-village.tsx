@@ -8,6 +8,7 @@ import { AdminInteriors } from '../../src/routes/admin-interiors';
 import { AdminQuests } from '../../src/routes/admin-quests';
 import { AppShell } from '../../src/components/app-shell';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function call(op: string, params: unknown) {
   const response = await fetch('/village-fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -22,6 +23,7 @@ const agent = {
     getRecord: (p: unknown) => call('get', p), putRecord: (p: unknown) => call('put', p), listRecords: (p: unknown) => call('list', p),
   } } },
 } as unknown as Agent;
+serveAdminPdsFrom('/village-fixture-pds');
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={['/admin/interiors']}>
     <SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>

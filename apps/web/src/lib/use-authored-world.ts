@@ -15,6 +15,7 @@ import { loadAuthoredWorld } from './world-authoring';
  * `false` の間は保存ボタンを無効にする。
  */
 export function useAuthoredWorld(agent: Agent | null, reset: () => void): boolean {
+  // agent はログインの切り替えで読み直すきっかけにだけ使う (読みは管理者の PDS から。D-PDS-READ-001)。
   const [loaded, setLoaded] = useState(false);
   // 最新の reset を効果から呼ぶ (deps に入れるとレンダーごとに読み直してしまう)。
   const resetRef = useRef(reset);
@@ -23,14 +24,14 @@ export function useAuthoredWorld(agent: Agent | null, reset: () => void): boolea
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
-    // 失敗しても編集は始めさせる (loadAuthoredWorld は失敗を握り潰す前提だが、
-    // `.finally` は reject を伝播するので、ここで吸収しないと未処理の reject になる)。
+    // 失敗しても編集は始めさせる (今までどおり)。loadAuthoredWorld は管理者の世界が読めないと
+    // reject する (console.error 済み。D-PDS-READ-001) ので、ここで吸収しないと未処理の reject になる。
     const done = () => {
       if (cancelled) return;
       resetRef.current();
       setLoaded(true);
     };
-    void loadAuthoredWorld(agent).then(done, done);
+    void loadAuthoredWorld().then(done, done);
     return () => { cancelled = true; };
   }, [agent]);
 

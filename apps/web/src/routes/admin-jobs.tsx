@@ -97,7 +97,7 @@ export function AdminJobs() {
     const agent = session.agent;
     const adminDid = getPrimaryAdminDid();
     if (!agent || !adminDid) { setLoadState('failed'); return; }
-    void loadJobsRecord(agent, adminDid)
+    void loadJobsRecord(adminDid)
       .then(() => {
         if (cancelled) return;
         setList(currentJobParams());

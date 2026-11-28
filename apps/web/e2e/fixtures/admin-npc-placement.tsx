@@ -9,6 +9,7 @@ import { AdminNpcs } from '../../src/routes/admin-npcs';
 import { AppShell } from '../../src/components/app-shell';
 import { World } from '../../src/routes/world';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function call(op: string, params: unknown) {
   const response = await fetch('/npc-fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -25,6 +26,7 @@ const agent = {
 } as unknown as Agent;
 // Read-only observation for assertions: no substitute editor logic is installed here.
 Object.assign(window, { npcFixture: { savedNpcs: () => allNpcs() } });
+serveAdminPdsFrom('/npc-fixture-pds');
 createRoot(document.getElementById('root')!).render(<MemoryRouter initialEntries={[location.search.includes('game') ? '/world' : '/admin/npcs']}><SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>
   <Routes><Route element={<AppShell />}><Route path="/world" element={<World />} /><Route path="/admin/npcs" element={<AdminNpcs />} /></Route></Routes>
 </SessionContext.Provider></MemoryRouter>);

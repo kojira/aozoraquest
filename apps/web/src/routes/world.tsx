@@ -73,7 +73,7 @@ import { SoundMuteButton } from '@/components/sound/sound-mute-button';
 import { beginEncounter, useWorldMove } from '@/lib/use-world-move';
 import { useWorldFieldItems } from '@/lib/use-world-field-items';
 import { searchMenuLabel } from '@/lib/placed-search-text';
-import { useWorldLoad } from '@/lib/use-world-load';
+import { useWorldLoad, type WorldLoadErr } from '@/lib/use-world-load';
 import { WorldMapLayer } from '@/components/world-map-layer';
 import { WorldMenuHint } from '@/components/world-menu-hint';
 import { openingLines, starterHandoffLines } from '@/lib/world-opening';
@@ -119,7 +119,7 @@ function WorldScreen() {
   const [ws, setWs] = useState<Vitals | null>(null);
   const [scrollStep, setScrollStep] = useState<WorldScrollStep | null>(null);
   const { layerRef: scrollLayerRef, padding: scrollPadding } = useWorldScroll(ws, scrollStep);
-  const [loadErr, setLoadErr] = useState(false);
+  const [loadErr, setLoadErr] = useState<WorldLoadErr>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [notice, setNotice] = useState<string | null>(null); // 進めない/回復などの一行メッセージ
   // 地図入手は次の歩行で消える notice に置かず、読了まで表示する。
@@ -369,7 +369,7 @@ function WorldScreen() {
     return (
       <div>
         <h2>あおぞらワールド</h2>
-        <p style={{ color: 'var(--color-danger)' }}>現在地を読み込めなかった。通信を確認してもう一度どうぞ。</p>
+        <p style={{ color: 'var(--color-danger)' }}>{loadErr === 'world' ? 'せかいを読みこめませんでした。通信を確認してもう一度どうぞ。' : '現在地を読み込めなかった。通信を確認してもう一度どうぞ。'}</p>
         <button type="button" onClick={() => setRetryNonce((n) => n + 1)}>再読み込み</button>
       </div>
     );
