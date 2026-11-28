@@ -449,7 +449,7 @@ export function AdminMonsters() {
             )}
             <MonsterStonesEditor monster={current} onChange={(stones) => update(current.id, { stones })} />
             <MonsterGearDropField value={current} onChange={(patch) => update(current.id, patch)} />
-            {/* ドロップ (消耗品だけ。魔石は上の欄で必ず落ちる) */}
+            {/* ドロップ (消耗品だけ。魔石は上の欄。落とすかどうかは確率 #1069) */}
             <div style={{ fontSize: '0.8em' }}>
               <span style={{ color: 'var(--color-muted)' }}>ドロップ</span>
               {current.drops.map((d, i) => (

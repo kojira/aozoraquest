@@ -183,7 +183,7 @@ export interface MonsterDef {
    *  `atk*0.9 − def*0.45` も同じ 2:1 なので、255 なら atk 127 以下の全員が 0 になる
    *  (最高の Lv50 将軍でも atk 103) = 会心のみが道。 */
   flatDef?: number;
-  /** 勝ったときに必ず落とす魔石の数の上書き (整数。D-MATERIAL-001)。省略時は mana-stones.ts の式。 */
+  /** 魔石を落としたときの数の上書き (整数。D-MATERIAL-001)。省略時は mana-stones.ts の式。落とすかどうかは確率 (#1069)。 */
   stones?: number;
   /** **ストーリー専用** (D-STORY-009)。ランダム遭遇・「このあたり多い」・tier の判定・
    *  しらべるの地方素材には出さない。ボスなど、戦闘定義 (world.story の battles) からだけ戦う敵。 */
