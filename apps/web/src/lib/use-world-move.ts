@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { WORLD_MAP_ID, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
-import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter } from '@/lib/world-server';
+import { isDiagnosisError, serverMove, worldServerEnabled, WorldServerError, type ServerEncounter } from '@/lib/world-server';
 import { recordTownArrival, saveWorldState } from '@/lib/world-state';
 import type { WorldScrollStep } from '@/lib/use-world-scroll';
 import type { BattlePhase } from '@/components/world-battle-controls';
@@ -207,8 +207,8 @@ export function useWorldMove(d: WorldMoveDeps) {
           wsRef.current = s;
           setScrollStep(null);
           setWs(s);
-          // 409 は「戦闘中」だけでなく未診断 (診断が先に必要) もあるので code で出し分ける。
-          if (e instanceof WorldServerError && e.code === 'diagnosis_required') setNotice('先に気質診断が必要だ。');
+          // 未診断の 409 (diagnosis_required) は world-server が診断の案内に切り替える (D-DIAG-GATE-001)。
+          if (isDiagnosisError(e)) setNotice(null);
           else if (e instanceof WorldServerError && e.status === 409) setNotice('戦闘中は移動できない。');
           // 施錠ゲート (#426) はサーバーの理由をそのまま出す ('そっちには進めない' だと
           // 地形のせいだと誤解する)。

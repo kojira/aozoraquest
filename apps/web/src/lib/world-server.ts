@@ -54,6 +54,27 @@ export class WorldServerError extends Error {
   }
 }
 
+/** edge が「診断が無い・職が不正」で断ったときの code (battle-resolver の readDiagnosis)。 */
+const DIAGNOSIS_CODES = new Set(['diagnosis_required', 'invalid_archetype']);
+const diagnosisListeners = new Set<() => void>();
+
+/** 診断の不足で断られた失敗か (画面は診断の案内に切り替わるので、呼び出し側は一言を出さない)。 */
+export function isDiagnosisError(e: unknown): boolean {
+  return e instanceof WorldServerError && !!e.code && DIAGNOSIS_CODES.has(e.code);
+}
+
+/** どの操作でも edge が診断の不足で断ったら呼ばれる (D-DIAG-GATE-001)。世界の画面が診断への案内に切り替える。 */
+export function onDiagnosisRequired(listener: () => void): () => void {
+  diagnosisListeners.add(listener);
+  return () => { diagnosisListeners.delete(listener); };
+}
+
+/** edge の失敗応答を WorldServerError にする。診断の不足なら、ここ 1 か所で案内へ知らせる。 */
+function edgeError(message: string, status: number, code: string | undefined): WorldServerError {
+  if (code && DIAGNOSIS_CODES.has(code)) diagnosisListeners.forEach((listener) => listener());
+  return new WorldServerError(message, status, code);
+}
+
 /** edge への 1 リクエストのタイムアウト (ms)。応答が返らずハングしても busy が永久固着しないよう、
  *  必ず fail-closed で throw させる (通信断/無応答でも報酬は付かない・クライアント権威にフォールバックしない)。 */
 const EDGE_TIMEOUT_MS = 8000;
@@ -93,7 +114,7 @@ export async function callEdge<T>(agent: Agent, lxm: string, path: string, body:
   const data = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string; reason?: string };
   if (!res.ok) {
     if (res.status === 401) tokenCache.delete(lxm); // 失効トークンを捨てて次アクションで再取得 (401 ループ回避)
-    throw new WorldServerError(data.message ?? data.reason ?? data.error ?? `edge ${res.status}`, res.status, data.error);
+    throw edgeError(data.message ?? data.reason ?? data.error ?? `edge ${res.status}`, res.status, data.error);
   }
   return data as T;
 }
@@ -444,7 +465,7 @@ async function getEdge<T>(agent: Agent, lxm: string, path: string): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     if (res.status === 401) tokenCache.delete(lxm);
-    throw new WorldServerError(data.error ?? `edge ${res.status}`, res.status, data.error);
+    throw edgeError(data.error ?? `edge ${res.status}`, res.status, data.error);
   }
   return data;
 }

@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { townAt, type DiagnosisResult } from '@aozoraquest/core';
+import { JOBS_BY_ID, townAt, type DiagnosisResult } from '@aozoraquest/core';
 import { getRecord } from '@/lib/atproto';
 import { COL } from '@/lib/collections';
 import { loadWorldState, saveWorldState } from '@/lib/world-state';
@@ -16,8 +16,14 @@ import { piecesFromServer } from '@/lib/use-world-shop';
 import type { WorldInventory } from '@/lib/use-world-inventory';
 import type { Vitals } from '@/lib/world-view';
 
-/** 初期ロードの失敗。'world' = 管理者の世界が読めない (D-PDS-READ-001)、'position' = 現在地などが読めない。 */
-export type WorldLoadErr = 'world' | 'position' | null;
+/** 初期ロードの失敗。'world' = 管理者の世界が読めない (D-PDS-READ-001)、'position' = 現在地などが読めない、
+ *  'diagnosis' = いまの名前空間に気質診断が無い・職が不正 (D-DIAG-GATE-001。edge が戦闘・店などを断るので世界を始めない)。 */
+export type WorldLoadErr = 'world' | 'position' | 'diagnosis' | null;
+
+/** edge の readDiagnosis が通る診断か (職があり、素ステがある)。 */
+function playableDiagnosis(d: DiagnosisResult | null): d is DiagnosisResult {
+  return !!d?.archetype && !!d.rpgStats && d.archetype in JOBS_BY_ID;
+}
 
 export interface WorldLoadDeps {
   sessionStatus: string;
@@ -62,8 +68,11 @@ export function useWorldLoad(d: WorldLoadDeps) {
       try {
         // Internal map/NPC definitions must exist before restoring a saved mapId.
         // Otherwise a fast state response renders village coordinates as a field.
-        await loadAuthoredWorld();
+        const [, diagnosis] = await Promise.all([loadAuthoredWorld(), getRecord<DiagnosisResult>(agent, did, COL.analysis, 'self')]);
         if (cancelled) return;
+        // 診断が無いと edge は遭遇・戦闘・店を断る。世界を始めず診断へ案内する (D-DIAG-GATE-001)。
+        if (!playableDiagnosis(diagnosis)) { setLoadErr('diagnosis'); return; }
+        setDiag(diagnosis);
         const state = await loadWorldState(agent, did);
         if (cancelled) return;
         // 冒険の初回に そらのはねを 1 個わたす (docs/19。gotStarterFeather で二重配布
@@ -161,9 +170,8 @@ export function useWorldLoad(d: WorldLoadDeps) {
       }
       // パワー残高はここで読まない (#551)。**権威 state (serverPower) が唯一の正**で、
       // client 台帳 (points) を並べて持つと、片方だけ更新される経路が生えて食い違う。
-      const [profile, d, stats, craftInv, refs] = await Promise.all([
+      const [profile, stats, craftInv, refs] = await Promise.all([
         agent.getProfile({ actor: did }).catch(() => null),
-        getRecord<DiagnosisResult>(agent, did, COL.analysis, 'self').catch(() => null),
         loadBattleStats(agent, did).catch(() => null),
         loadCraftInventory(agent, did).catch(() => ({ pieces: [], materialsSpent: {} })),
         loadGearRefs(agent, did).catch(() => ({})),
@@ -171,7 +179,6 @@ export function useWorldLoad(d: WorldLoadDeps) {
       if (cancelled) return;
       setAvatarUrl(profile?.data.avatar ?? null);
       setPlayerName(profile?.data.displayName || profile?.data.handle || '');
-      setDiag(d);
       // 在庫はサーバー gameState を正とする (#372)。やくそう=herb / しずく=sky-dew / はね=sky-feather。
       // サーバー取得失敗時のみ従来のクライアント集計 (stats+craft) にフォールバック。
       let inv: Record<string, number>;

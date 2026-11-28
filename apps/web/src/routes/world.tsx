@@ -25,7 +25,7 @@ import {
 import { useSession } from '@/lib/session';
 import { useJobXp, xpOfJob } from '@/lib/use-job-xp';
 import { saveWorldState } from '@/lib/world-state';
-import { serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter, type ServerOwnedPiece } from '@/lib/world-server';
+import { onDiagnosisRequired, serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter, type ServerOwnedPiece } from '@/lib/world-server';
 import { ShopModal } from '@/components/shop-modal';
 import { CasinoModal } from '@/components/casino-modal';
 import { useCasino } from '@/lib/use-casino';
@@ -121,6 +121,8 @@ function WorldScreen() {
   const { layerRef: scrollLayerRef, padding: scrollPadding } = useWorldScroll(ws, scrollStep);
   const [loadErr, setLoadErr] = useState<WorldLoadErr>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+  // どの操作でも edge が診断の不足で断ったら、世界を止めて診断へ案内する (D-DIAG-GATE-001)。
+  useEffect(() => onDiagnosisRequired(() => setLoadErr('diagnosis')), []);
   const [notice, setNotice] = useState<string | null>(null); // 進めない/回復などの一行メッセージ
   // 地図入手は次の歩行で消える notice に置かず、読了まで表示する。
   const [mapAcquisition, setMapAcquisition] = useState<string | null>(null);
@@ -362,6 +364,16 @@ function WorldScreen() {
         <h2>あおぞらワールド</h2>
         <p>ログインすると世界を歩けます。</p>
         <Link to="/onboarding"><button>ログイン</button></Link>
+      </div>
+    );
+  }
+  if (loadErr === 'diagnosis') {
+    return (
+      <div>
+        <h2>あおぞらワールド</h2>
+        <p>世界を歩くには、先に気質診断が必要だ。</p>
+        <p style={{ color: 'var(--color-muted)' }}>自分のページで気質を調べてから、もう一度ここに来てね。</p>
+        <Link to="/me"><button type="button">気質を調べる</button></Link>
       </div>
     );
   }
