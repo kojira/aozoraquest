@@ -150,3 +150,25 @@ describe('loadAdminWorld: monsterArt (D-MONSTER-001 PR2)', () => {
     }
   });
 });
+
+describe('loadAdminWorld: 読みは同時に始め、適用は決まった順 (D-MOVE-PERF-001)', () => {
+  afterEach(() => { setNpcs(null); });
+
+  it('すべてのレコードの読みが、どれかが返る前に始まる。適用の順は変わらない', async () => {
+    const started: AdminWorldRecordName[] = [];
+    const applied: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const done = loadAdminWorld(async (name) => {
+      started.push(name);
+      await gate;
+      if (name === 'npcs') { applied.push('npcs'); return { npcs: [NPC] }; }
+      return null;
+    }, () => {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(started).toEqual([...ADMIN_WORLD_RECORDS]);
+    release();
+    await done;
+    expect(allNpcs().map((n) => n.id)).toEqual(['elder']);
+  });
+});
