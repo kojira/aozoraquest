@@ -44,6 +44,7 @@ import { DialogueWindow } from '@/components/dialogue-window';
 import { npcDialogueLines } from '@/lib/npc-image';
 import { scenarioDialogueLines } from '@/lib/scene-dialogue';
 import { partyStatusTargets, StatusModal } from '@/components/status-modal';
+import { JobGuideBookModal } from '@/components/job-guide';
 import { WorldHud, HUD_Z } from '@/components/world-hud';
 import { WorldMenu, type WorldMenuCommand } from '@/components/world-menu';
 import { ItemsModal, InventoryModal } from '@/components/world-item-modals';
@@ -159,6 +160,7 @@ function WorldScreen() {
   // (この形の退行を実際に出した — 「パワーが たりない」が一度も出ず常に通信エラーになった)。
   const serverPowerRef = useLatestRef(serverPower);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [jobBookOpen, setJobBookOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuHint, setMenuHint] = useState(() => {
     try {
@@ -433,6 +435,7 @@ function WorldScreen() {
     { key: 'inventory', label: 'もちもの', onSelect: () => setInvOpen(true) },
     // 使えないコマンドはグレーで残さず消す (なんでも屋と同じポリシー — レビュー ★★)
     ...(statusReady ? [{ key: 'status', label: 'つよさ', onSelect: () => { setStatusOpen(true); if (talk.party.ids.length) talk.partyLoad().catch(() => {}); } } as WorldMenuCommand] : []),
+    { key: 'jobs', label: 'ジョブずかん', onSelect: () => setJobBookOpen(true) },
     ...(inTown
       ? [{ key: 'shop', label: 'なんでも屋', onSelect: shop.openShopFromMenu } as WorldMenuCommand]
       : []),
@@ -701,6 +704,7 @@ function WorldScreen() {
           onClose={() => setStatusOpen(false)}
         />
       )}
+      {jobBookOpen && <JobGuideBookModal onClose={() => setJobBookOpen(false)} />}
       {gearOpen && (
         <PartyGearModal
           archetype={archetype}

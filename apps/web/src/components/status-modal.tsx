@@ -3,6 +3,7 @@ import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, re
 import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
 import { AllyTacticSelect } from './ally-tactic-select';
+import { JobGuideModal } from './job-guide';
 import type { ServerParty } from '@/lib/world-server';
 
 /** つよさの主人公 (world.tsx が戦闘に渡すのと同じ combat)。 */
@@ -70,17 +71,19 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, onClo
   onClose: () => void;
 }) {
   const [who, setWho] = useState(initial ?? (hero ? 'hero' : allies[0]?.id ?? 'hero'));
+  // ジョブの せつめい (D-JOB-GUIDE-001)。開いている間は Escape を せつめいの窓が先に受ける。
+  const [guide, setGuide] = useState<Archetype | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || guide) return;
       if (over) e.stopPropagation();
       onClose();
     };
     window.addEventListener('keydown', onKey, over);
     return () => window.removeEventListener('keydown', onKey, over);
-  }, [onClose, over]);
+  }, [onClose, over, guide]);
   const ally = allies.find((a) => a.id === who);
   const options = [...(hero ? [{ who: 'hero', name: hero.name || 'ぼうけんしゃ' }] : []), ...allies.map((a) => ({ who: a.id, name: a.name }))];
   const whose = hero && allies.length ? { options, current: ally?.id ?? 'hero', onChange: setWho } : undefined;
@@ -97,21 +100,22 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, onClo
         </div>
         <WhosePicker whose={whose} />
         <div style={{ overflowY: 'auto' }}>
-          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} /> : hero ? <StatusSheet {...hero} trait /> : null}
+          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} onGuide={() => setGuide(ally.archetype)} /> : hero ? <StatusSheet {...hero} trait onGuide={() => setGuide(hero.archetype)} /> : null}
         </div>
       </div>
+      {guide && <JobGuideModal id={guide} onClose={() => setGuide(null)} />}
     </div>
   );
 }
 
 /** 仲間 1 人の中身。強さは戦闘と同じ partyMemberCombatant、内訳は装備なしの playerCombatant との差。 */
-function AllySheet({ ally, onMode }: { ally: AllyStatusTarget; onMode?: ((id: string, mode: AllyMode | null) => Promise<void>) | undefined }) {
+function AllySheet({ ally, onMode, onGuide }: { ally: AllyStatusTarget; onMode?: ((id: string, mode: AllyMode | null) => Promise<void>) | undefined; onGuide: () => void }) {
   const combat = partyMemberCombatant(ally, ally.level);
   const combatBase = playerCombatant(ally.archetype, ally.level, 1, ally.name);
   const tactic = onMode && ally.bond !== undefined ? <AllyTacticSelect bond={ally.bond} mode={ally.mode} onChange={(m) => onMode(ally.id, m)} /> : undefined;
   return (
     <StatusSheet name={ally.name} archetype={ally.archetype} jobLv={ally.level} jobXp={ally.xp} combat={combat} combatBase={combatBase}
-      hp={ally.hp ?? null} mp={ally.mp ?? null} gear={partyMemberGear(ally.gear, ally.level)} trait={false} star={ally.star ?? 1} bond={ally.bond} tactic={tactic} />
+      hp={ally.hp ?? null} mp={ally.mp ?? null} gear={partyMemberGear(ally.gear, ally.level)} trait={false} star={ally.star ?? 1} bond={ally.bond} tactic={tactic} onGuide={onGuide} />
   );
 }
 
