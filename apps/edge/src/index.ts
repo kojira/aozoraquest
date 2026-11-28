@@ -4,7 +4,7 @@ import { handleRequest, type Env } from './router';
 import wasmModule from './vendor/secp256k1-verify/secp256k1_verify_bg.wasm';
 import { initSecp256k1 } from './secp256k1-wasm';
 import { runCronRefresh } from './oauth-cron';
-import { ensureAuthoredWorld } from './world-authoring';
+import { authoredWorldRefresh, ensureAuthoredWorld } from './world-authoring';
 import { configureAtprotoEndpoints } from './atproto-endpoints';
 import { withRequestTiming } from './request-timing';
 
@@ -24,6 +24,8 @@ export default {
     // 読み込み中フラグがラッチされたままで **その isolate は二度と地図を読まない**
     // (workerd で実測)。結果、web は地図あり・edge は地図なしで地形の認識がずれる。
     ctx.waitUntil(ensureAuthoredWorld(env, Math.floor(Date.now() / 1000)));
+    // 読み込み済みの isolate の読み直しは待たずに返るので、終わるまでここで持たせる (D-MOVE-PERF-001)。
+    ctx.waitUntil(authoredWorldRefresh());
     // 移動と戦闘のターンは区間ごとの時間を Server-Timing で返す (D-MOVE-PERF-001)。
     if (TIMED_PATHS.has(new URL(req.url).pathname)) return withRequestTiming(() => handleRequest(req, env));
     return handleRequest(req, env);

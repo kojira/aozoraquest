@@ -116,13 +116,20 @@ export function ensureAuthoredWorld(env: WorldAuthoringEnv, now: number): Promis
 }
 
 function ensureAuthoredWorldUntimed(env: WorldAuthoringEnv, now: number): Promise<void> {
-  const nsid = adminNsidRoot(env);
-  if (inflight) return inflight;
   if (loadedAt && now - loadedAt < CACHE_TTL_SEC) return Promise.resolve();
+  // **一度読んだあとの読み直しは待たせない** (D-MOVE-PERF-001)。15 件を順に読むので 3〜5 秒かかり、
+  // 5 分ごとにその isolate の 1 歩が止まっていた (dev で実測)。読み直すあいだは前の世界のまま進み、
+  // 読み終えたら入れ替わる。読み直しは index.ts が ctx.waitUntil(authoredWorldRefresh()) で最後まで走らせる。
+  const loading = inflight ?? startLoad(env, now);
+  return loadedAt ? Promise.resolve() : loading;
+}
+
+function startLoad(env: WorldAuthoringEnv, now: number): Promise<void> {
+  const nsid = adminNsidRoot(env);
   inflight = (async () => {
     // **まず同梱の地図を入れる。** 手編集が無い / 読めない場合でも、terrainAt が
-    // 配列参照になって速いままでいられる。
-    await loadStaticWorldMap().catch(() => {});
+    // 配列参照になって速いままでいられる。読み直しでは入れない (読むあいだも前の手編集の地図で歩く)。
+    if (!loadedAt) await loadStaticWorldMap().catch(() => {});
     const pdsCids = new Map<AdminWorldRecordName, string>();
     // **DID が解決できなくても loadAdminWorld を呼ぶ** (常に throw する fetch)。monsters は KV から入る。
     const fetchRecord = await adminRecordFetch(env, nsid, pdsCids).catch((e): AdminWorldRecordFetch => {
@@ -145,6 +152,11 @@ function ensureAuthoredWorldUntimed(env: WorldAuthoringEnv, now: number): Promis
       inflight = null;
     });
   return inflight;
+}
+
+/** いま走っている読み込み (無ければすぐ終わる)。index.ts が ctx.waitUntil に載せる。 */
+export function authoredWorldRefresh(): Promise<void> {
+  return inflight ?? Promise.resolve();
 }
 
 /** テスト用: キャッシュを捨てる。 */
