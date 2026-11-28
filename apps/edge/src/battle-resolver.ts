@@ -45,6 +45,7 @@ import { assertNotOverWorn } from './party-gear';
 import { resolveDidDocument } from './service-auth';
 import { pdsEndpointFromDoc } from './oauth-metadata';
 import { getRecord, PdsError } from './pds';
+import { readGuardForTurn } from './encounter-guard-write'; import { warmDiagnosis } from './diagnosis-cache';
 import { GUARD_TTL_SEC, parseTileKey, sealEncounter, stripState, tileKey, type EncounterInfo, type Guard, type SealedMeta } from './battle-encounter';
 // 遭遇の組み立ては battle-encounter.ts に移した。既存の import 元を壊さないよう再輸出する。
 export { GUARD_TTL_SEC, sealEncounter, type EncounterInfo };
@@ -366,6 +367,7 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
   // 宿屋 (#424) は扉に入っても何もしない。泊まるかは会話で聞き、`POST /api/inn/rest` (inn-rest.ts) で払う (#766)。
 
   const nextToken = signPosition(env, { did: userDid, mapId, x: nx, y: ny, counter: counter + 1, iat: now });
+  warmDiagnosis(userDid, ns, fetchImpl); // 遭遇で待たないよう、診断を応答の後に読んでおく (D-MOVE-PERF-001)
 
   // 遭遇の封印に失敗したら、移動は通して返り値で知らせる (画面に「戦いを始められなかった」を出す。#998)。
   let encounterFailed = false;
@@ -532,7 +534,7 @@ export interface TurnResult {
  */
 export async function handleTurn(env: ResolverEnv, userDid: string, battleId: string, turn: number, command: Command, now: number, ns: string = DEFAULT_NS, skillIndex = 0, targetIndex = 0, itemId?: string, allyOrders?: unknown): Promise<TurnResult> {
   if (!VALID_COMMANDS.includes(command)) throw new ResolverError('不正なコマンド', 400);
-  const g = await readGuard<SealedMeta, BattleState>(env, userDid);
+  const g = await readGuardForTurn(env, userDid, battleId, turn); // 最初のターンは遭遇の記録の書き込みを待つ (D-MOVE-PERF-001)
   if (!g) throw new ResolverError('戦闘中でない', 409);
   const { guard, cid } = g;
   // battleId / turn 不一致 = リプレイ/やり直し → 409 (応答しない)。
@@ -579,8 +581,8 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
       throw e; // ServerWriteError(token 切れ) 等 → 上位で 503 (報酬なし)
     }
     // ここに来られるのはガードを消せた 1 リクエストだけ → 報酬を fail-closed で確定。
-    const rewardSeed = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
-    const lossSeed = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
+    const rewardSeed = (await entropyU32({ useKuda: false })).value; // 戦闘は CSPRNG (kuda を待たない。D-MOVE-PERF-001)
+    const lossSeed = (await entropyU32({ useKuda: false })).value;
     let awarded: AwardBreakdown = {};
     let finalPos = { x: 0, y: 0 };
     let finalMapId: string = WORLD_MAP_ID;
@@ -664,7 +666,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
 
   // ── 未決着: turn+1・新 pendingTurnSeed を CAS で確定してから応答 (並行二重解決/引き直しを弾く) ──
   // expiresAt も更新し、長い戦闘が move の flush 対象にならないようにする (ターンごとに寿命を延ばす)。
-  const nextPending = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
+  const nextPending = (await entropyU32({ useKuda: false })).value;
   const nowIso = new Date(now * 1000).toISOString();
   const advanced: Guard = { ...guard, turn: turn + 1, state: next, pendingTurnSeed: nextPending, expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), updatedAt: nowIso };
   try {

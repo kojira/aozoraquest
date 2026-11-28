@@ -12,9 +12,11 @@ import {
   type StoryBattleDef,
 } from '@aozoraquest/core';
 import { entropyU32 } from './kuda';
-import { readGuard, createGuard, advanceGuard, type BattleGuard } from './battle-guard';
+import type { BattleGuard } from './battle-guard';
+import { cachedDiagnosis } from './diagnosis-cache';
+import { writeEncounterGuard } from './encounter-guard-write';
 import type { GameState, PartyState } from './game-state';
-import { DEFAULT_NS, jobXpOf, readDiagnosis, type ResolverEnv } from './battle-resolver';
+import { DEFAULT_NS, jobXpOf, type ResolverEnv } from './battle-resolver';
 
 /** ガードに封印する startBattle 由来のメタ (turn では state を使うが、報酬/撃破記録用に残す)。 */
 /** 遭遇タイルのキー。**mapId を含める** — フィールドと内部の同じ座標を別のマスとして扱う。
@@ -77,20 +79,11 @@ export interface EncounterInfo {
 /** 遭遇を成立させ snapshot を封印してガードを作る。位置は**権威** (move が渡す) = tier を選べない。
  *  `monsterSeed` は tile+30分枠+秘密から決定的 (置かれた敵)。client には返さない。export はテスト用。 */
 export async function sealEncounter(env: ResolverEnv, userDid: string, state: GameState, x: number, y: number, monsterSeed: number, now: number, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch, mapId: string = WORLD_MAP_ID, story?: StoryBattleDef): Promise<EncounterInfo> {
-  // 互いに依存しない外部往復 (診断 / kuda / 既存ガード) は同時に始める。直列だと遭遇する一歩だけ
-  // 応答が数百 ms〜秒遅れ、client の次の歩行が止まって「引っかかる」。
-  // 失敗は従来の順 (診断 → kuda → ガード) で返す = 診断未実施はガードの読みに失敗しても 409。
-  const [diag, seed, guardRead] = await Promise.allSettled([
-    readDiagnosis(userDid, ns, fetchImpl),
-    entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY }),
-    readGuard<SealedMeta, BattleState>(env, userDid),
-  ]);
-  if (diag.status === 'rejected') throw diag.reason;
-  if (seed.status === 'rejected') throw seed.reason;
-  if (guardRead.status === 'rejected') throw guardRead.reason;
-  const { archetype, baseStats, handle, playerXp } = diag.value;
-  const pendingTurnSeed = seed.value.value;
-  const existing = guardRead.value;
+  // 遭遇の 1 歩で待つ外部往復を減らす (D-MOVE-PERF-001)。診断は歩いている間に読んでおいた値を使い
+  // (diagnosis-cache)、戦いの記録の読み書きは応答の後に回す (encounter-guard-write)。
+  // 乱数はその場の CSPRNG (kuda は待たない。docs/21 §4.3 で kuda は任意。カジノは kuda のまま)。
+  const { archetype, baseStats, handle, playerXp } = await cachedDiagnosis(userDid, ns, fetchImpl);
+  const pendingTurnSeed = (await entropyU32({ useKuda: false })).value;
   // 内部マップ (#424) は座標が 0〜127 のローカル系で region が常に 0 になるため、
   // 地域から tier を引くと**どの危険度を選んでも tier1 の敵しか出ない**。設定値を使う。
   const interior = mapId !== WORLD_MAP_ID ? interiorById(mapId) : undefined;
@@ -131,9 +124,8 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
       ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, rewarded,
     expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), createdAt: nowIso, updatedAt: nowIso,
   };
-  // 読んだ後に別の遭遇がガードを作った/置き換えたら InvalidSwap → 上位で 409 (二重戦闘を作らせない)。
-  if (existing) await advanceGuard(env, now, guard, existing.cid);
-  else await createGuard(env, now, guard);
+  // 既存の (孤立) ガードの読みと CAS の書き込みは encounter-guard-write が、応答の後に行う。
+  await writeEncounterGuard(env, now, guard);
   return { battleId, monsterId: battle.monsterId, state: stripState(battle), rewarded };
 }
 
