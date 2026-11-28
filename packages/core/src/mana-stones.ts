@@ -2,16 +2,17 @@
  * **属性の魔石** (D-MATERIAL-001)。素材は地・水・火・風・空の 5 種の魔石だけ。きまりはこのファイル 1 か所に置き、
  * edge (報酬・店・ひきとり)、web (店の表示)、管理画面 (敵の魔石の数)、sim が同じ関数を使う。
  *
- * - 落とす数: 1 + floor(想定Lv / 10)。ボス (patternSets がある敵) は +2、めずらしい敵 (spawnWeight < 1) は 3 倍。
+ * - 落とすか: 1 体ごとに確率 (`stoneDropChance`。基礎 STONE_RULES.dropChance に、うん・巫女の直感を
+ *   ほかのドロップと同じ dropChance の式で足す)。ボス (patternSets がある敵) は必ず落とす (#1069)。
+ * - 落としたときの数: 1 + floor(想定Lv / 10)。ボスは +2、めずらしい敵 (spawnWeight < 1) は 3 倍。
  *   敵のデータに整数の `stones` があればそれを使う。属性の無い敵は空の魔石。
- * - うん・巫女の直感: 1 体ごとに「+1 個」の確率 (min(0.95, うん × dropLukScale + 直感))。
  * - 値札 (`price.materials` はデータに魔石の個数で書く): 属性つきの装備は 3 分の 1 (切り上げ) をその属性の魔石、
  *   残りを町のテーマの魔石。町のテーマと同じ属性なら全部その属性。属性の無い品は全部町の魔石。
- * - ひきとり: 魔石 15 個でパワー 1 (SALE_TUNING)。負けたとき: なくす 1 回ぶんが魔石なら 3 個 (`lossStonesPerPick`)。
+ * - ひきとり: 魔石 15 個でパワー 1 (SALE_TUNING)。負けたとき: なくす 1 回ぶんが魔石なら 2 個 (`lossStonesPerPick`)。
  */
 import type { Element } from './elements.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
+import { dropChance } from './battle-rewards.js';
 import { MONSTERS_BY_ID, TIER_LEVEL, type MonsterDef } from './battle-monsters.js';
 
 /** 属性ごとの魔石の id (ITEMS のキー)。 */
@@ -43,12 +44,13 @@ export const STONE_RULES = {
   bossBonus: 2,
   /** めずらしい敵 (spawnWeight < 1) に掛ける数。 */
   rareMultiplier: 3,
-  /** 「+1 個」の確率の上限。 */
-  extraChanceMax: 0.95,
+  /** ボスでない敵が魔石を落とす基礎の確率 (うん 0・直感なし。#1069)。 */
+  dropChance: 0.4,
   /** 値札のうち、装備の属性の魔石で払う割合の分母 (3 なら 3 分の 1、切り上げ)。 */
   elementShareDivisor: 3,
-  /** 負けたとき、なくす 1 回ぶんが魔石だったら、この数だけなくす (旧素材 1 個 = 魔石 3 個の値打ち)。 */
-  lossStonesPerPick: 3,
+  /** 負けたとき、なくす 1 回ぶんが魔石だったら、この数だけなくす。魔石が確率で落ちるようになり値札も下げたので 3 → 2
+   *  (なくす量が値札に占める割合を前と同じくらいに保つ。#1069)。 */
+  lossStonesPerPick: 2,
 } as const;
 
 /** 魔石の id か。 */
@@ -79,9 +81,14 @@ export function formulaStonesFor(m: Pick<MonsterDef, 'level' | 'tier' | 'pattern
   return n;
 }
 
-/** その敵 1 体が必ず落とす魔石の数 (上書き `stones` があればそれ)。 */
+/** その敵 1 体が魔石を落としたときの数 (上書き `stones` があればそれ)。 */
 export function stonesFor(m: Pick<MonsterDef, 'level' | 'tier' | 'patternSets' | 'spawnWeight' | 'stones'>): number {
   return m.stones ?? formulaStonesFor(m);
+}
+
+/** その敵 1 体が魔石を落とす確率。ボスは 1 (必ず)。dropBonus = 巫女の直感。 */
+export function stoneDropChance(m: Pick<MonsterDef, 'patternSets'>, luk: number, dropBonus = 0): number {
+  return m.patternSets ? 1 : dropChance(STONE_RULES.dropChance, luk, dropBonus);
 }
 
 /** 勝ったときの魔石 (1 体ぶん)。決定的。dropBonus = 巫女の直感。 */
@@ -89,8 +96,8 @@ export function rollStoneDrops(monsterId: string, luk: number, seed: number, dro
   const def = MONSTERS_BY_ID[monsterId];
   if (!def) return [];
   const rng = createRng((seed ^ 0x6a09e667) >>> 0);
-  const extra = rng() < Math.min(STONE_RULES.extraChanceMax, luk * BATTLE_TUNING.dropLukScale + dropBonus) ? 1 : 0;
-  return Array.from({ length: stonesFor(def) + extra }, () => STONE_IDS[monsterStoneElement(def)]);
+  if (rng() >= stoneDropChance(def, luk, dropBonus)) return [];
+  return Array.from({ length: stonesFor(def) }, () => STONE_IDS[monsterStoneElement(def)]);
 }
 
 /** 値札の魔石 (魔石の id → 個数)。`count` はデータの `price.materials` (魔石の個数)。 */

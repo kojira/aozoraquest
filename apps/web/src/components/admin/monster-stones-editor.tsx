@@ -1,7 +1,8 @@
 import { ITEMS, STONE_IDS, formulaStonesFor, monsterStoneElement, type MonsterDef } from '@aozoraquest/core';
 
 /**
- * 敵エディタの「魔石」欄 (D-MATERIAL-001)。勝つと必ず落とす魔石の属性と数を見せ、数だけ整数で上書きできる。
+ * 敵エディタの「魔石」欄 (D-MATERIAL-001)。勝って魔石を落としたときの属性と数を見せ、数だけ整数で上書きできる
+ * (落とすかどうかは確率・ボスは必ず。#1069)。
  * 空欄 = 式の値 (1 + 想定Lv÷10、ボス +2、めずらしい敵 ×3)。属性は敵の属性 (無ければ空)。
  */
 export function MonsterStonesEditor({ monster, onChange }: { monster: MonsterDef; onChange: (stones: number | undefined) => void }) {

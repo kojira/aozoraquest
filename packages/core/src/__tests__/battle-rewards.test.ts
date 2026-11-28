@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { activeEquipment, activeItems, setItemOverrides, setMonsterOverrides } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
-import { STONE_IDS } from '../mana-stones.js';
+import { STONE_IDS, STONE_RULES } from '../mana-stones.js';
 import {
   BATTLE_TUNING,
   rollDefeatLoss,
@@ -22,11 +22,11 @@ describe('rollDefeatLoss (敗北時の素材ドロップ)', () => {
     expect(rollDefeatLoss({}, 5, 1)).toEqual([]);
   });
 
-  it('手持ちがあれば必ず 1 個以上、lossMax 回 (魔石は 1 回 3 個) 以下。落ちるのは手持ちにある物だけで個数を超えない', () => {
+  it('手持ちがあれば必ず 1 個以上、lossMax 回 (魔石は 1 回 lossStonesPerPick 個) 以下。落ちるのは手持ちにある物だけで個数を超えない', () => {
     for (let seed = 0; seed < 200; seed++) {
       const lost = rollDefeatLoss(inv, 20, seed);
       expect(lost.length).toBeGreaterThanOrEqual(1);
-      expect(lost.length).toBeLessThanOrEqual(BATTLE_TUNING.lossMax * 3);
+      expect(lost.length).toBeLessThanOrEqual(BATTLE_TUNING.lossMax * STONE_RULES.lossStonesPerPick);
       const counts: Record<string, number> = {};
       for (const id of lost) counts[id] = (counts[id] ?? 0) + 1;
       for (const [id, n] of Object.entries(counts)) {
