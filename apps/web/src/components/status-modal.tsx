@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type JobGuideId, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
 import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
 import { AllyTacticSelect } from './ally-tactic-select';
@@ -72,7 +72,7 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, onClo
 }) {
   const [who, setWho] = useState(initial ?? (hero ? 'hero' : allies[0]?.id ?? 'hero'));
   // ジョブの せつめい (D-JOB-GUIDE-001)。開いている間は Escape を せつめいの窓が先に受ける。
-  const [guide, setGuide] = useState<Archetype | null>(null);
+  const [guide, setGuide] = useState<JobGuideId | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeBtnRef.current?.focus();
