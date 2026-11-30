@@ -36,6 +36,7 @@ import type { Archetype } from './types.js';
 import { isStoryEffectList, MAX_STORY_EFFECTS, type StoryEffect } from './story-effect.js';
 import { characterTokenIssue } from './character-data.js';
 import { allNpcs } from './npc-data.js';
+import { STORY_SCENE_RE } from './dialogue-data.js';
 
 export class ScenarioError extends Error {}
 
@@ -61,6 +62,9 @@ export interface ScenarioEvent {
   /** お知らせを話す NPC の id (#907。目を覚ました鳥が自分で話す)。省略で地の文。notice が必要。
    *  会話データの行 (SceneLine.npcId) と同じ名前・同じ出し方。 */
   npcId?: string;
+  /** 流す会話の場面 (world.dialogue の `story.<name>`。D-HOMURA-SHOW-001)。話者・演出つきの数行。
+   *  場面があればお知らせの代わりにそれを流す (場面が無ければお知らせ)。 */
+  scene?: string;
 }
 
 export interface ScenarioRecord {
@@ -138,6 +142,7 @@ export function validateScenario(list: readonly ScenarioEvent[] | null): void {
       if (e.notice === undefined) throw new ScenarioError(`${where}: 話す NPC にはお知らせが必要`);
       if (!allNpcs().some((n) => n.id === e.npcId)) throw new ScenarioError(`${where}: 話す NPC が存在しない (${String(e.npcId)})`);
     }
+    if (e.scene !== undefined && (typeof e.scene !== 'string' || !STORY_SCENE_RE.test(e.scene))) throw new ScenarioError(`${where}: 場面の名前が不正 (story.<名前>)`);
     // **自分が立てるフラグを自分の条件にしない** (一度発火したら二度と成立しない
     // イベントになり、書いた人の意図とほぼ確実に食い違う)。
     for (const c of e.when) {

@@ -48,6 +48,7 @@ function characterTexts(): Array<{ from: string; texts: string[] }> {
   for (const q of gameQuests()) out.push({ from: `クエスト「${q.id}」`, texts: [q.title, ...q.intro, ...q.done, ...(q.progress ?? []), ...(q.objective.kind === 'talk' ? [q.objective.line] : [])] });
   for (const e of scenarioEvents()) if (e.notice) out.push({ from: `シナリオ「${e.id}」`, texts: [e.notice] });
   for (const s of currentDialogue().scenes) out.push({ from: `会話の場面「${s.id}」`, texts: s.lines.flatMap((l) => [l.text, l.speaker ?? '']) });
+  for (const b of storyBattles()) if (b.lines?.length) out.push({ from: `ストーリー戦「${b.id}」`, texts: b.lines.map((l) => l.text) });
   for (const it of activeItems()) out.push({ from: `アイテム「${it.id}」`, texts: [it.name] });
   for (const m of MONSTERS) out.push({ from: `モンスター「${m.id}」`, texts: [m.name, m.intro ?? ''] });
   for (const m of allInteriors()) out.push({ from: `内部マップ「${m.id}」`, texts: [m.name, m.inn?.name ?? '', m.shop?.name ?? ''] });

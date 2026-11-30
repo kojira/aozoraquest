@@ -55,6 +55,11 @@ export interface NpcDef {
    *
    * 「橋を直したら村人の話が変わる」を、NPC を作り直さずに書けるようにする。
    */
+  /**
+   * **立ち去ったあと** (D-HOMURA-SHOW-001)。どれかが立っていたら、地図には本人でなく跡 (すす) を描く。
+   * マスは塞いだまま・話すと跡の地の文 (altLines で書く)。見えない壁を作らないため、消さずに跡にする。
+   */
+  hideFlags?: string[];
   altLines?: Array<{
     /** すべて立っていること。 */
     flags?: string[];
@@ -115,6 +120,19 @@ export function parseNpcLine(raw: string): { expression?: string; effects?: Stor
     text = text.slice(m[0].length);
   }
   return { ...(expression !== undefined ? { expression } : {}), ...(effects.length ? { effects } : {}), text };
+}
+
+/**
+ * **地の文の行** (D-HOMURA-SHOW-001)。タグを外した本文が全体で 1 つの全角かっこ「（…）」なら、
+ * 話者の名前・絵・声を付けない (状況の説明を NPC の発言にしない)。「（小さな声で）……ようこそ」は発言のまま。
+ */
+export function isNarrationLine(raw: string): boolean {
+  return /^（[^（）]*）$/.test(parseNpcLine(raw).text.trim());
+}
+
+/** 立ち去ったあとか (hideFlags のどれかが立っている)。 */
+export function npcGone(npc: Pick<NpcDef, 'hideFlags'>, flags: readonly string[]): boolean {
+  return (npc.hideFlags ?? []).some((f) => flags.includes(f));
 }
 
 /** 台詞が保存できるか (空・長すぎ・演出タグの不正)。理由の文、問題なければ null。 */
@@ -194,6 +212,9 @@ export function validateNpcs(list: readonly NpcDef[] | null): void {
       const issue = npcLineIssue(l);
       if (issue) throw new NpcDataError(`${where}: セリフが不正 (${issue})`);
     }
+    if (n.hideFlags !== undefined && (!Array.isArray(n.hideFlags) || n.hideFlags.length === 0 || !n.hideFlags.every(isFlagName))) {
+      throw new NpcDataError(`${where}: 立ち去るフラグが不正`);
+    }
     for (const alt of n.altLines ?? []) {
       if (!alt || !Array.isArray(alt.lines) || alt.lines.length === 0) throw new NpcDataError(`${where}: フラグ別セリフが空`);
       for (const l of alt.lines) {
@@ -218,7 +239,7 @@ export function validateNpcs(list: readonly NpcDef[] | null): void {
 export function setNpcs(list: readonly NpcDef[] | null): void {
   validateNpcs(list);
   const next = list ?? [];
-  npcList = next.map((n) => ({ ...n, lines: [...n.lines], ...(n.altLines ? { altLines: n.altLines.map((a) => ({ ...a, lines: [...a.lines], ...(a.items ? { items: a.items.map((r) => ({ ...r })) } : {}) })) } : {}) }));
+  npcList = next.map((n) => ({ ...n, lines: [...n.lines], ...(n.hideFlags ? { hideFlags: [...n.hideFlags] } : {}), ...(n.altLines ? { altLines: n.altLines.map((a) => ({ ...a, lines: [...a.lines], ...(a.items ? { items: a.items.map((r) => ({ ...r })) } : {}) })) } : {}) }));
   byKey = new Map(npcList.map((n) => [key(mapOf(n), n.x, n.y), n]));
 }
 

@@ -10,7 +10,7 @@
 import { describe, it, expect, afterEach, afterAll, beforeAll } from 'vitest';
 import { p256 } from '@noble/curves/p256';
 import { base64urlnopad } from '@scure/base';
-import { starterTownShop, setShopOverrides, worldOverlay, townShopStock, MONSTERS, setGameQuests, setNpcs, setScenario, allNpcs, activeEquipment, activeItems, setItemOverrides, type EquipmentDef, type GameQuestDef, type PartyRecruit } from '@aozoraquest/core';
+import { starterTownShop, setShopOverrides, worldOverlay, townShopStock, MONSTERS, setGameQuests, setNpcs, setScenario, setDialogue, allNpcs, activeEquipment, activeItems, setItemOverrides, type EquipmentDef, type GameQuestDef, type PartyRecruit } from '@aozoraquest/core';
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
 import { handleQuestAccept, handleQuestComplete, GameQuestError } from '../src/game-quest';
 import { applyBattleOutcome } from '../src/battle-reward';
@@ -329,6 +329,20 @@ describe('シナリオ連動 (#545)', () => {
     const r = advanceScenario(stateAt({ questsDone: ['q-defeat'] }));
     expect(r?.messages).toEqual([{ text: '目を覚ました' }, { text: 'よく寝た', npcId: 'homura-bird' }]);
     setScenario(null); setNpcs(before);
+  });
+
+  it('advanceScenario は場面 (scene) の行を話者・演出つきで並べる。場面が無ければお知らせ (D-HOMURA-SHOW-001)', () => {
+    const REQ = ['opening.prologue', 'opening.rescue', 'opening.invitation', 'opening.handoff', 'opening.blessing', 'guild.first', 'guild.return', 'inn.ask', 'inn.thanks', 'inn.decline', 'shop.tutorial'];
+    setDialogue({ scenes: [...REQ.map((id) => ({ id, lines: [{ text: 'x' }] })), { id: 'story.arrive', lines: [
+      { text: 'ごう……', effects: [{ kind: 'show', art: 'monster:xr', motion: 'descend' }, { kind: 'shake' }] }, { npcId: 'homura-bird', text: 'くるぞ' }, { speaker: '？？？', text: 'どけ' }] }] });
+    setScenario([
+      { id: 'e1', title: 'a', when: [{ kind: 'questDone', questId: 'q-defeat' }], setFlags: ['ch1'], notice: 'よる', scene: 'story.arrive' },
+      { id: 'e2', title: 'b', when: [{ kind: 'questDone', questId: 'q-defeat' }], setFlags: ['ch2'], notice: 'ふつう', scene: 'story.none' },
+    ]);
+    const r = advanceScenario(stateAt({ questsDone: ['q-defeat'] }));
+    expect(r?.messages).toEqual([
+      { text: 'ごう……', effects: [{ kind: 'show', art: 'monster:xr', motion: 'descend' }, { kind: 'shake' }] }, { text: 'くるぞ', npcId: 'homura-bird' }, { text: 'どけ', speaker: '？？？' }, { text: 'ふつう' }]);
+    setScenario(null); setDialogue(null);
   });
 
   it('既にフラグが立っていれば同じお知らせを二度出さない', async () => {

@@ -569,7 +569,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     // fail-closed)。この順序 (消費確定 → 報酬) が §4.1 の「CAS で先に確定 → その後 resolve/確定」。
     // next.outcome は上の `!== 'ongoing'` で BattleDecision に絞り込み済み (キャスト不要 = 網羅を型で保証)。
     const decision: BattleDecision = next.outcome;
-    // 台本負け (scripted): 素材・パワーは動かさず、その場に残り HP/MP 1 で続ける。
+    // 台本負け (scripted): 素材・パワーは動かさず、その場に残り、全員全快で起きあがる (助けられた。D-HOMURA-SHOW-001)。
     const scriptedLoss = decision === 'lose' && guard.state.story?.scripted === true;
     // 本編のボス (逃げられないストーリー戦) に負けても素材・パワーは減らさない。前ぶれを覚えて挑みなおす戦いなので (D-ENDGAME-001)。
     // 台本負けと違い、最後の街へは戻る。
@@ -648,9 +648,9 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
         //
         // これは連戦数を大きく伸ばす (実測: tier1 で 9.1 → 46.7 戦)。#536 で連戦数から
         // 決めた monsterStatFloor と JOB_LEVEL_PACE は引き直しが要る (#547)。
-        carryHp: scriptedLoss ? 1 : decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.hp,
-        carryMp: scriptedLoss ? 1 : decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.mp,
-        party: decision === 'lose' && !scriptedLoss ? healedParty(settled.party) : r.awarded.leveledUp ? restedParty(partyAfterBattle(settled.party, guard.sealed.party ?? [], next, [])) : partyAfterBattle(settled.party, guard.sealed.party ?? [], next, (r.awarded.allyLeveledUp ?? []).map((a) => a.id)),
+        carryHp: decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.hp,
+        carryMp: decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.mp,
+        party: decision === 'lose' ? healedParty(settled.party) : r.awarded.leveledUp ? restedParty(partyAfterBattle(settled.party, guard.sealed.party ?? [], next, [])) : partyAfterBattle(settled.party, guard.sealed.party ?? [], next, (r.awarded.allyLeveledUp ?? []).map((a) => a.id)),
         defeated,
         defeatedWindow: window,
       };

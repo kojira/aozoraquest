@@ -16,7 +16,7 @@ describe('validateScenario: effects', () => {
     expect(scenarioEvents()[0]!.effects).toEqual([{ kind: 'tint', color: 'red' }, { kind: 'flash', color: 'white' }, { kind: 'fade', to: 'black' }, { kind: 'silhouette', show: true }]);
   });
   it('未知の kind を拒否する', () => {
-    expect(bad({ effects: [{ kind: 'shake' }] })).toThrow(/演出が不正/);
+    expect(bad({ effects: [{ kind: 'quake' }] })).toThrow(/演出が不正/);
   });
   it('列挙外の色・余分なキー (任意画像) を拒否する', () => {
     expect(bad({ effects: [{ kind: 'tint', color: 'blue' }] })).toThrow(/演出が不正/);
