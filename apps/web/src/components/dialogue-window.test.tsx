@@ -237,6 +237,41 @@ describe('DialogueWindow: 演出層', () => {
   });
 });
 
+/** 場面の絵 (show) が出ているあいだは、マップのドット絵を拡大した代わりの絵を重ねない (D-STORY-X-002)。 */
+describe('DialogueWindow: 場面の絵と話者の絵', () => {
+  const SHOW = { kind: 'show' as const, art: 'monster:mask-1', motion: 'appear' as const };
+  const sprite = { src: '/mask-sprite.webp', name: '仮面', mapSprite: { frames: 2 as const } };
+  const advanceTo = (n: number) => { const s = screen.getAllByRole('dialog')[0]!; for (let i = 0; i < n * 2; i++) fireEvent.click(s); };
+
+  it('絵が出ている行では、話者のドット絵の代わりの絵を出さない', () => {
+    render(<DialogueWindow anchor="map" onDone={() => {}} lines={[
+      { text: '（黒い仮面の男が立っている。）', effects: [SHOW] },
+      { speaker: '仮面', text: 'におうな。', portrait: sprite },
+    ]} />);
+    advanceTo(1);
+    expect(screen.getAllByText('仮面').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('img', { name: '仮面の会話イラスト' })).toBeNull();
+  });
+
+  it('絵を消した行・絵の無い会話では、ドット絵の代わりの絵をこれまでどおり出す', () => {
+    render(<DialogueWindow anchor="map" onDone={() => {}} lines={[
+      { text: '（黒い仮面の男が立っている。）', effects: [SHOW] },
+      { speaker: '仮面', text: 'さらばだ。', portrait: sprite, effects: [{ kind: 'hide' as const }] },
+    ]} />);
+    advanceTo(1);
+    expect(screen.getByRole('img', { name: '仮面の会話イラスト' }).getAttribute('data-map-sprite')).toBe('true');
+  });
+
+  it('会話イラスト (ドット絵でない絵) は、絵が出ていても出す', () => {
+    render(<DialogueWindow anchor="map" onDone={() => {}} lines={[
+      { text: '（黒い影が、最後の一撃を放とうとしている。）', effects: [SHOW] },
+      { speaker: 'ほむら', text: 'やめろおおっ！', portrait: { src: '/homura.webp', name: 'ほむら' } },
+    ]} />);
+    advanceTo(1);
+    expect(screen.getByRole('img', { name: 'ほむらの会話イラスト' }).getAttribute('src')).toBe('/homura.webp');
+  });
+});
+
 describe('DialogueWindow: NPC 台詞の演出タグ (E2)', () => {
   it('タグつきの行を出すと演出層が暗転し、タグの文字は出ない', () => {
     const lines = npcDialogueLines({ id: 'x', name: '兄' }, ['……', '[fx:fade-black]さようなら']);

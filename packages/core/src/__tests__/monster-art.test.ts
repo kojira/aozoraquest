@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearMonsterArts, MonsterArtError, monsterArtDataUri, monsterArtSvg, setMonsterArts } from '../index.js';
+import { clearMonsterArts, MonsterArtError, monsterArtDataUri, monsterArtIsDark, monsterArtSvg, setMonsterArts } from '../index.js';
 
 /**
  * **モンスターの絵は管理者 PDS の monsterArt レコードだけが正** (D-MONSTER-001 PR2)。
@@ -84,5 +84,23 @@ describe('monsterArtDataUri', () => {
 
   it('絵が無ければ null', () => {
     expect(monsterArtDataUri('slime', undefined)).toBeNull();
+  });
+});
+
+describe('monsterArtIsDark (D-STORY-X-002)', () => {
+  afterEach(() => clearMonsterArts());
+
+  it('体の色 (tint の差し込み口の既定色・tint) が暗いときだけ true', () => {
+    setMonsterArts([{ id: 'x-shadow', svg: '<g><path fill="{{tint|#16151d}}"/><path fill="#9cc9f0"/></g>' }, { id: 'slime', svg: SLIME }]);
+    expect(monsterArtIsDark('x-shadow', undefined)).toBe(true);
+    expect(monsterArtIsDark('x-shadow', '#e0e0f0')).toBe(false);
+    expect(monsterArtIsDark('slime', undefined)).toBe(false);
+    expect(monsterArtIsDark('slime', '#3c3c48')).toBe(false); // くろい鬼くらいは沈まない
+    expect(monsterArtIsDark('dragon', undefined)).toBe(false);
+  });
+
+  it('差し込み口の無い絵は、いちばん多い塗りの色で決める', () => {
+    setMonsterArts([{ id: 'rock', svg: '<g><path fill="#111111"/><path fill="#111111"/><path fill="#ffffff"/></g>' }]);
+    expect(monsterArtIsDark('rock', undefined)).toBe(true);
   });
 });
