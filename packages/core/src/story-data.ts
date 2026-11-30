@@ -277,7 +277,8 @@ export function flagsAfterStoryBattle(battle: Pick<StoryBattleDef, 'winFlag' | '
   return [...flags, add].slice(-MAX_FLAGS);
 }
 
-/** その戦闘をいま始められるか: 条件のフラグがそろい、まだ勝っていない。 */
+/** その戦闘をいま始められるか: 条件のフラグがそろい、まだ勝っていない。台本負けは負けたあとも閉じる (一度きり。D-STORY-X-001)。 */
 export function storyBattleOpen(def: StoryBattleDef, requireFlags: readonly string[] | undefined, flags: readonly string[]): boolean {
+  if (def.scripted && def.loseFlag && flags.includes(def.loseFlag)) return false;
   return !flags.includes(def.winFlag) && (requireFlags ?? []).every((f) => flags.includes(f));
 }

@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  resolveTurn, resolveTurnMulti, setMonsterOverrides, setStory, startBattle, validateStory, StoryDataError,
+  resolveTurn, resolveTurnMulti, setMonsterOverrides, setStory, startBattle, storyBattleOpen, validateStory, StoryDataError,
   type MonsterDef, type StoryBattleDef,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
@@ -80,5 +80,11 @@ describe('台本負けのストーリー戦 (scripted)', () => {
       def({ lines: [{ turn: 0, text: 'x' }] }), def({ lines: [{ turn: 2, text: '' }] }), def({ lines: [{ turn: 2, text: 'あ'.repeat(121) }] })];
     expect(() => validateStory({ battles: [def({ lines: [{ turn: 2, text: '（ほのおが ゆれた。）' }] })] })).not.toThrow();
     for (const b of bad) expect(() => validateStory({ battles: [b] })).toThrow(StoryDataError);
+  });
+  it('台本負けは一度きり: 負けたら (loseFlag) もう始まらない。ふつうのボスは負けても挑みなおせる (D-STORY-X-001)', () => {
+    expect(storyBattleOpen(def(), ['letter'], ['letter'])).toBe(true);
+    expect(storyBattleOpen(def(), ['letter'], ['letter', 'lost-x'])).toBe(false);
+    expect(storyBattleOpen(def(), ['letter'], ['letter', 'beat-x'])).toBe(false);
+    expect(storyBattleOpen(def({ scripted: false }), undefined, ['lost-x'])).toBe(true);
   });
 });
