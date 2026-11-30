@@ -1,4 +1,4 @@
-import { allNpcs, parseNpcLine, sceneLines, type DialogueSceneId, type DialogueVars, type NpcDef, type SceneLine } from '@aozoraquest/core';
+import { allNpcs, isNarrationLine, parseNpcLine, sceneLines, type DialogueSceneId, type DialogueVars, type NpcDef, type SceneLine } from '@aozoraquest/core';
 import type { DialogueLine } from './dialogue';
 import type { ScenarioMessage } from './world-server';
 import { npcDialogueLines, npcImageUrl } from './npc-image';
@@ -13,7 +13,7 @@ export type HereSpeaker = (raw: string) => DialogueLine;
 /** NPC が話す行。表情画像が無ければ通常の会話イラスト (行ごとに付ける。窓全体の絵は使わない)。 */
 export function npcSceneLine(npc: NpcDef, raw: string): DialogueLine {
   const line = npcDialogueLines(npc, [raw])[0]!;
-  if (line.portrait || !npc.portraitImage) return line;
+  if (!line.speaker || line.portrait || !npc.portraitImage) return line; // 地の文には絵を付けない
   return { ...line, portrait: { src: npcImageUrl(npc.id, 'portrait', npc.portraitImage), name: npc.name } };
 }
 
@@ -22,7 +22,9 @@ export const hereName = (name: string): HereSpeaker => (raw) => ({ speaker: name
 
 export function sceneDialogueLine(line: SceneLine, here?: HereSpeaker, npcs: readonly NpcDef[] = allNpcs()): DialogueLine {
   const npc = line.npcId !== undefined ? npcs.find((n) => n.id === line.npcId) : undefined;
-  const base: DialogueLine = npc ? npcSceneLine(npc, line.text)
+  // 全体が（…）の行は、話者の欄があっても地の文 (D-HOMURA-SHOW-001)。
+  const base: DialogueLine = isNarrationLine(line.text) ? { text: parseNpcLine(line.text).text }
+    : npc ? npcSceneLine(npc, line.text)
     : line.here && here ? here(line.text)
     : line.speaker ? { speaker: line.speaker, text: parseNpcLine(line.text).text }
     : { text: parseNpcLine(line.text).text };
@@ -41,10 +43,12 @@ export function sceneDialogue(id: DialogueSceneId, opts: { vars?: DialogueVars; 
 export function scenarioDialogueLines(messages: readonly ScenarioMessage[], npcs: readonly NpcDef[] = allNpcs()): DialogueLine[] {
   return messages.map((m) => {
     const npc = m.npcId !== undefined ? npcs.find((n) => n.id === m.npcId) : undefined;
-    if (!npc) return { text: m.text, ...(m.effects ? { effects: m.effects } : {}) };
+    const fx = m.effects ? { effects: m.effects } : {};
+    // 名前だけの話者 (場面の speaker。D-HOMURA-SHOW-001)。地の文の行は名前を付けない。
+    if (!npc) return { text: m.text, ...(m.speaker && !isNarrationLine(m.text) ? { speaker: m.speaker } : {}), ...fx };
     const line = npcSceneLine(npc, m.text);
-    const sprite = !line.portrait && npc.spriteImage
+    const sprite = line.speaker && !line.portrait && npc.spriteImage
       ? { portrait: { src: npcImageUrl(npc.id, 'sprite', npc.spriteImage), name: npc.name, mapSprite: { frames: npc.spriteImage.width === npc.spriteImage.height * 2 ? 2 as const : 1 as const } } } : {};
-    return { ...line, ...sprite, ...(m.effects ? { effects: m.effects } : {}) };
+    return { ...line, ...sprite, ...fx };
   });
 }
