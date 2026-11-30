@@ -27,3 +27,25 @@ describe('transientStoryEffects', () => {
     expect(transientStoryEffects(LINES[3], true)).toEqual([]);
   });
 });
+
+describe('絵の演出 (show / hide / shake。D-HOMURA-SHOW-001)', () => {
+  const SHOW: DialogueLine[] = [
+    { text: 'ごう……', effects: [{ kind: 'show', art: 'monster:x-rocket', motion: 'descend' }, { kind: 'shake' }] },
+    { text: 'まだいる' },
+    { text: 'とびさった', effects: [{ kind: 'show', art: 'monster:x-rocket', motion: 'fly-away' }] },
+    { text: 'しずか' },
+    { text: 'とり', effects: [{ kind: 'show', art: 'npc:homura-bird', motion: 'rise' }] },
+    { text: 'きえた', effects: [{ kind: 'hide' }] },
+  ];
+  it('出した絵は次の行も残り、飛び去りはその行だけ、hide で消える', () => {
+    expect(storyEffectState(SHOW, 1).shown).toEqual({ art: 'monster:x-rocket', motion: 'descend', at: 0 });
+    expect(storyEffectState(SHOW, 2).shown).toEqual({ art: 'monster:x-rocket', motion: 'fly-away', at: 2 });
+    expect(storyEffectState(SHOW, 3).shown).toBeUndefined();
+    expect(storyEffectState(SHOW, 4).shown).toEqual({ art: 'npc:homura-bird', motion: 'rise', at: 4 });
+    expect(storyEffectState(SHOW, 5).shown).toBeUndefined();
+  });
+  it('ゆれは一過性 (reduced-motion では出さない)', () => {
+    expect(transientStoryEffects(SHOW[0], false)).toEqual([{ kind: 'shake' }]);
+    expect(transientStoryEffects(SHOW[0], true)).toEqual([]);
+  });
+});

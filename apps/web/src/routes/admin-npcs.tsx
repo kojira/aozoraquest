@@ -87,12 +87,12 @@ export function AdminNpcs() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const update = useCallback((id: string, patch: Omit<Partial<NpcDef>, 'spritePreset' | 'spriteImage' | 'portraitImage' | 'guildReception'> & { spritePreset?: NpcDef['spritePreset']; spriteImage?: NpcDef['spriteImage']; portraitImage?: NpcDef['portraitImage']; guildReception?: NpcDef['guildReception'] }) => {
+  const update = useCallback((id: string, patch: Omit<Partial<NpcDef>, 'spritePreset' | 'spriteImage' | 'portraitImage' | 'guildReception' | 'hideFlags'> & { spritePreset?: NpcDef['spritePreset']; spriteImage?: NpcDef['spriteImage']; portraitImage?: NpcDef['portraitImage']; guildReception?: NpcDef['guildReception']; hideFlags?: NpcDef['hideFlags'] | undefined }) => {
     if (saving) return;
     setList((xs) => xs.map((n) => {
       if (n.id !== id) return n;
       const next = { ...n, ...patch } as NpcDef;
-      for (const key of ['spritePreset', 'spriteImage', 'portraitImage', 'expressionImages', 'guildReception'] as const) if (next[key] === undefined) delete next[key];
+      for (const key of ['spritePreset', 'spriteImage', 'portraitImage', 'expressionImages', 'guildReception', 'hideFlags'] as const) if (next[key] === undefined) delete next[key];
       if (next.mapId === WORLD_MAP_ID) delete next.mapId;
       return next;
     }));
@@ -294,6 +294,11 @@ export function AdminNpcs() {
             {field('なまえ', <input value={current.name} onChange={(e) => update(current.id, { name: e.target.value })} />)}
             <CharacterPreview text={current.name} />
             <CharacterIdList />
+            {/* 立ち去ったあと (D-HOMURA-SHOW-001): フラグが立つと、地図には本人でなくすすの跡を描く */}
+            <label style={{ fontSize: '0.8em' }}>立ち去るフラグ（空白区切り。どれかが立つと跡になる）
+              <input value={(current.hideFlags ?? []).join(' ')} style={{ marginLeft: '0.4em', width: '14em', fontFamily: 'ui-monospace, monospace' }}
+                onChange={(e) => { const hideFlags = e.target.value.split(/\s+/).filter(Boolean); update(current.id, { hideFlags: hideFlags.length ? hideFlags : undefined }); }} />
+            </label>
             <label style={{ fontSize: '0.8em' }}><input type="checkbox" checked={current.guildReception === true} onChange={(e) => update(current.id, { guildReception: e.target.checked ? true : undefined })} /> ギルドの受付（扉のマスに置くと建物入口として描き、扉の前から会話）</label>
             <div>
               <p style={{ fontSize: '0.8em' }}>見た目（選んでから「保存」で反映）</p>

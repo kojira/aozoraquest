@@ -1,7 +1,7 @@
 import { SHORE_NEIGHBORS, shoreGroundKey, shoreMaskAt, usesStandardShore } from '@/lib/shore-autotile';
 import { NpcSprite } from '@/components/npc-sprite';
 import { MonsterSvg } from '@/components/monster-svg';
-import { MONSTERS_BY_ID, WORLD_MAP_ID, casinoSpots, fieldMonsters, interiorById, interiorPartAt, interiorTerrainAt, mappedPartAt, npcsOn, storyBattleById, storyBattleOpen, terrainAt, tileArtFor, tileDetailAt, wrap } from '@aozoraquest/core';
+import { MONSTERS_BY_ID, WORLD_MAP_ID, casinoSpots, fieldMonsters, interiorById, interiorPartAt, interiorTerrainAt, mappedPartAt, npcsOn, npcGone, storyBattleById, storyBattleOpen, terrainAt, tileArtFor, tileDetailAt, wrap } from '@aozoraquest/core';
 import { PLAINS_VARIANTS, TERRAIN_TILES, fallbackTile, pixelPart, pixelTile, renderArt, shoreTile } from '@/components/world-tiles';
 import { isFutabaGuild } from '@/lib/futaba-guild';
 import { HALF, TILE, VIEW } from '@/lib/world-view';
@@ -79,7 +79,10 @@ export function WorldMapLayer({ at, scrollPadding, flags, opened = [] }: { at: {
     if (vx < -scrollPadding || vy < -scrollPadding || vx >= VIEW + scrollPadding || vy >= VIEW + scrollPadding) continue;
     npcSprites.push(
       <g key={`npc-${n.id}`} transform={`translate(${vx * TILE},${vy * TILE})`}>
-        {isFutabaGuild(n)
+        {npcGone(n, flags)
+          // 立ち去ったあと (D-HOMURA-SHOW-001): 本人は描かず、すすの跡だけ。マスは塞いだまま、話すと跡の地の文。
+          ? <SootMark id={n.id} />
+          : isFutabaGuild(n)
           ? <text x={TILE / 2} y={-TILE / 3} textAnchor="middle" fontSize={TILE * 0.42} fill="white" stroke="#202030" strokeWidth={2} paintOrder="stroke">ギルド</text>
           : <NpcSprite npc={n} />}
       </g>,
@@ -115,4 +118,14 @@ export function WorldMapLayer({ at, scrollPadding, flags, opened = [] }: { at: {
   }
 
   return <>{tiles}{spotMarks}{placedSprites}{npcSprites}</>;
+}
+
+/** 立ち去った NPC の跡 (黒いすすの染み)。 */
+function SootMark({ id }: { id: string }) {
+  return <g data-npc-gone={id} opacity={0.8}>
+    <ellipse cx={16} cy={22} rx={11} ry={5} fill="#14141c" opacity={0.55} />
+    <ellipse cx={13} cy={21} rx={5} ry={2.5} fill="#05050a" opacity={0.7} />
+    <circle cx={21} cy={20} r={1.6} fill="#05050a" opacity={0.6} />
+    <circle cx={9} cy={24} r={1.1} fill="#05050a" opacity={0.5} />
+  </g>;
 }

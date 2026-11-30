@@ -30,3 +30,12 @@ describe('scenarioDialogueLines', () => {
     expect(scenarioDialogueLines([{ text: 'よく寝た', npcId: 'gone' }], [bird()])).toEqual([{ text: 'よく寝た' }]);
   });
 });
+
+/** 場面の行 (D-HOMURA-SHOW-001): 名前だけの話者を出し、（…）の行は地の文にする。 */
+describe('scenarioDialogueLines (場面)', () => {
+  it('speaker は名前だけ、（…）の行は NPC の行でも地の文', () => {
+    expect(scenarioDialogueLines([{ text: 'どけ', speaker: '？？？' }], [bird()])).toEqual([{ speaker: '？？？', text: 'どけ' }]);
+    expect(scenarioDialogueLines([{ text: '（ほのおが ふきあがった！）', npcId: 'homura-bird', effects: [{ kind: 'shake' }] }], [bird()]))
+      .toEqual([{ text: '（ほのおが ふきあがった！）', effects: [{ kind: 'shake' }] }]);
+  });
+});
