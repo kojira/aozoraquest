@@ -1,6 +1,24 @@
-import { monsterArtDataUri, monsterArtFor, tileArtColorAt, type MonsterSpecies } from '@aozoraquest/core';
+import { dominantColor, isDarkBodyColor, monsterArtDataUri, monsterArtFor, monsterArtIsDark, tileArtColorAt, type MonsterSpecies, type TileArt } from '@aozoraquest/core';
 
 const SHADOW = { display: 'block', filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))' } as const;
+/**
+ * 体の暗い絵 (黒い影・黒い仮面など) は、暗い背景 (戦い・場面の暗転) に沈んで見えない (D-STORY-X-002)。
+ * 明るい青白のふちと淡い光で輪郭を出す。暗いかどうかは絵の体の色から決める (データに印は持たない)。
+ */
+const DARK_GLOW = { display: 'block', filter: 'drop-shadow(0 0 1.5px rgba(214,228,255,0.95)) drop-shadow(0 0 7px rgba(140,175,255,0.55)) drop-shadow(0 4px 6px rgba(0,0,0,0.35))' } as const;
+const darkDots = new WeakMap<TileArt, boolean>();
+/** ドット絵の体の色 = いちばん多い画素の色 (透明を除く)。絵ごとに一度だけ数える。 */
+function dotArtIsDark(art: TileArt): boolean {
+  let dark = darkDots.get(art);
+  if (dark === undefined) {
+    const colors = [...art.pixels].map((i) => art.palette[i] ?? '').filter((c) => c !== '');
+    const top = dominantColor(colors);
+    dark = top !== undefined && isDarkBodyColor(top);
+    darkDots.set(art, dark);
+  }
+  return dark;
+}
+const look = (dark: boolean) => (dark ? { style: DARK_GLOW, 'data-dark-art': 'true' } : { style: SHADOW });
 
 /**
  * モンスターの絵。**ドット絵 (tileArt `monster:<id>`) → monsterArt レコードの絵 → 「?」** の順に選ぶ
@@ -28,14 +46,14 @@ export function MonsterSvg({ species, size = 160, tint, monsterId, dot = true }:
       }
     }
     return (
-      <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden style={SHADOW}>
+      <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden {...look(dotArtIsDark(art))}>
         <g shapeRendering="crispEdges">{rects}</g>
       </svg>
     );
   }
   const uri = monsterArtDataUri(species, tint);
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden style={SHADOW}>
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden {...look(uri !== null && monsterArtIsDark(species, tint))}>
       {uri ? <image href={uri} width="100" height="100" /> : UNKNOWN}
     </svg>
   );

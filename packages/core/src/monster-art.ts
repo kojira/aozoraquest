@@ -34,11 +34,14 @@ const FORBIDDEN: ReadonlyArray<[RegExp, string]> = [
 ];
 
 const arts = new Map<string, string>();
+/** 絵・tint ごとの「体が暗いか」(monsterArtIsDark)。絵を差し替えたら捨てる。 */
+const darkCache = new Map<string, boolean>();
 
 /** 全部の絵を検証して差し替える。**壊れた 1 枚で全体を落とす** (前の値を残す)。 */
 export function setMonsterArts(list: readonly MonsterArtDef[]): void {
   const next = validateMonsterArts(list);
   arts.clear();
+  darkCache.clear();
   for (const [id, svg] of next) arts.set(id, svg);
 }
 
@@ -58,6 +61,7 @@ export function validateMonsterArts(list: readonly MonsterArtDef[]): ReadonlyMap
 /** 0 枚に戻す (テストの後片付け)。 */
 export function clearMonsterArts(): void {
   arts.clear();
+  darkCache.clear();
 }
 
 function validateSvg(id: string, svg: unknown): void {
@@ -94,6 +98,48 @@ export function monsterArtSvg(species: string, tint: string | undefined): string
     return t ? im[1]! : im[2]!;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${filled}</svg>`;
+}
+
+/** 体の色の相対輝度 (sRGB → 線形の重み和。0 = 黒、1 = 白)。 */
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+}
+
+/**
+ * 体の色が暗く、暗い背景 (戦い・暗転) に沈むか (D-STORY-X-002)。黒い影・黒い仮面・黒いロケットが入り、
+ * くろい鬼 (#3c3c48) は入らない。web はこれで明るいふちの光を足す (データに印は持たない)。
+ */
+export function isDarkBodyColor(hex: string): boolean {
+  return HEX.test(hex) && luminance(hex) < 0.03;
+}
+
+/** いちばん多い色 (ドット絵・差し込み口の無い絵の「体の色」)。 */
+export function dominantColor(colors: Iterable<string>): string | undefined {
+  const count = new Map<string, number>();
+  for (const c of colors) count.set(c, (count.get(c) ?? 0) + 1);
+  let top: string | undefined; let n = 0;
+  for (const [c, k] of count) if (k > n) { top = c; n = k; }
+  return top;
+}
+
+/**
+ * 絵の体が暗いか。体の色 = 塗りの `{{tint|…}}` (tint ?? 既定色)、差し込み口が無い絵はいちばん多い塗りの色。
+ * 絵ごと・tint ごとに一度だけ計算する (絵を差し替えると数え直す)。絵が無ければ false。
+ */
+export function monsterArtIsDark(species: string, tint: string | undefined): boolean {
+  const t = tint && HEX.test(tint) ? tint : undefined;
+  const key = `${species}|${t ?? ''}`;
+  const hit = darkCache.get(key);
+  if (hit !== undefined) return hit;
+  const body = arts.get(species);
+  if (body === undefined) return false;
+  const slot = /fill="\{\{tint\|(#[0-9a-f]{6})\}\}"/i.exec(body);
+  const color = slot ? t ?? slot[1]! : dominantColor([...monsterArtSvg(species, t)!.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]!.toLowerCase()));
+  const dark = color !== undefined && isDarkBodyColor(color);
+  darkCache.set(key, dark);
+  return dark;
 }
 
 /** `<image href>` に渡す data URI (`#` / `%` / `"` を必ず逃がす)。絵が無ければ null。 */
