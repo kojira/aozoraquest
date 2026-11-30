@@ -11,7 +11,8 @@ import { createRng, turnRng } from './battle-rng.js';
 import { skillMpCostOf, skillsForJob, mpTraitFires } from './battle-job-skills.js';
 import { type Combatant } from './battle-combatant.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
-import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents } from './battle-state.js';
+import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
+import { withCharacterNames } from './character-data.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
@@ -217,7 +218,9 @@ export function resolveTurnMulti(
   order.sort((a, b) => Number(!isAlly(a) && actsLast(MONSTERS_BY_ID[a.monsterId ?? state.monsterId], a)) - Number(!isAlly(b) && actsLast(MONSTERS_BY_ID[b.monsterId ?? state.monsterId], b)));
 
   // 主人公が倒れたら負け (D-PARTY-001)。コマンドとやくそうを持つのは主人公だけなので、仲間だけ残っても続けない。
-  const heroDown = () => player.hp <= 0;
+  // 台本負け (scripted) は仲間まで全員倒れて決着する (主人公だけ倒れても仲間は戦い続ける。D-HOMURA-SHOW-001)。
+  const heroDown = () => (state.story?.scripted ? allies.every((a) => a.hp <= 0) : player.hp <= 0);
+  const partyDown = heroDown;
   const enemiesDown = () => enemies.every((e) => e.hp <= 0);
   // 主人公のねらう敵は、ターンの頭 (コマンドを選んだとき) に生きていた敵の targetIndex 番目。
   // 先に動いた仲間がほかの敵を倒すと「生きている敵の何番目か」がずれるので、動く時点の番号へ数えなおす。
@@ -313,6 +316,7 @@ export function resolveTurnMulti(
       tickStatuses(c, { rng, events, actor: isAlly(c) ? 'player' : 'monster' });
     }
     for (const e of enemies) { const d = MONSTERS_BY_ID[e.monsterId ?? state.monsterId]; if (d?.patternSets?.length) patternEndOfTurn(e, d, rng, events); }
+    if (!partyDown()) pushStoryBattleLines(state, events, withCharacterNames);
   }
   // 見切り/余韻の後始末
   for (const c of [...allies, ...enemies]) c.parrying = false;

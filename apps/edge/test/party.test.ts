@@ -137,12 +137,12 @@ describe('パーティ (D-PARTY-001)', () => {
       expect(pack.state.enemies!.map((e) => e.maxHp)).toEqual(soloPack.state.enemies!.map((e) => e.maxHp));
     });
 
-    it('台本負け (scripted) では allies は主人公だけ', async () => {
+    it('台本負け (scripted) にも仲間が加わる (全員倒れて負ける。D-HOMURA-SHOW-001)', async () => {
       const env = await makeEnv();
       const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-x'));
-      expect(enc.state.allies ?? [enc.state.player]).toHaveLength(1);
+      expect(enc.state.allies).toHaveLength(2);
     });
 
     it('targetIndex=1 で 2 体目に当たる', async () => {

@@ -14,7 +14,9 @@
  */
 import { MONSTERS_BY_ID } from './battle.js';
 import { WORLD_MAP_ID } from './map-id.js';
-import type { NpcDef } from './npc-data.js';
+import { MAX_NPC_LINE, type NpcDef } from './npc-data.js';
+import { characterTokenIssue } from './character-data.js';
+import type { StoryBattleLine } from './battle-state.js';
 import type { GameQuestDef } from './quest-data.js';
 import { isFlagName, MAX_FLAGS, scenarioEvents, type ScenarioEvent } from './scenario.js';
 import { townAt } from './world.js';
@@ -38,10 +40,15 @@ export interface StoryBattleDef {
   loseFlag?: string;
   /** false なら「にげる」を出さない・受け付けない。省略 = true。 */
   canFlee?: boolean;
-  /** 台本負け。主人公の HP は 1 で止まり、倒れる手前か 3 ターン目の終わりで lose になる。
-   *  素材・パワーは減らず、その場に残る (edge)。loseFlag 必須・敵は 1 体だけ。 */
+  /** 台本負け。仲間も出て、全員が倒れたら lose (勝てば winFlag)。負けても素材・パワーは減らず、
+   *  その場で全員が起きあがる (edge)。loseFlag 必須・敵は 1 体だけ。 */
   scripted?: boolean;
+  /** ターンの終わりに出す地の文 (そばの人物の声など。D-HOMURA-SHOW-001)。 */
+  lines?: StoryBattleLine[];
 }
+
+/** ストーリー戦の地の文の上限。 */
+export const MAX_STORY_BATTLE_LINES = 8;
 
 /** 固定モンスター: マップのマスに居て、踏むと戦闘になる。 */
 export interface FieldMonsterDef {
@@ -128,6 +135,15 @@ function validateBattles(list: readonly StoryBattleDef[]): void {
     if (b.canFlee !== undefined && typeof b.canFlee !== 'boolean') throw new StoryDataError(`${b.id}: canFlee が真偽値でない`);
     if (b.scripted !== undefined && typeof b.scripted !== 'boolean') throw new StoryDataError(`${b.id}: scripted が真偽値でない`);
     if (b.scripted && (b.loseFlag === undefined || b.count !== 1)) throw new StoryDataError(`${b.id}: 台本負けは loseFlag 必須・敵は 1 体`);
+    if (b.lines !== undefined) {
+      if (!Array.isArray(b.lines) || b.lines.length > MAX_STORY_BATTLE_LINES) throw new StoryDataError(`${b.id}: 地の文は ${MAX_STORY_BATTLE_LINES} 行まで`);
+      for (const l of b.lines) {
+        if (!l || !Number.isInteger(l.turn) || l.turn < 1 || l.turn > 30) throw new StoryDataError(`${b.id}: 地の文のターンは 1〜30`);
+        if (typeof l.text !== 'string' || l.text.trim() === '' || l.text.length > MAX_NPC_LINE) throw new StoryDataError(`${b.id}: 地の文が不正 (空 or ${MAX_NPC_LINE} 文字超)`);
+        const issue = characterTokenIssue(l.text);
+        if (issue) throw new StoryDataError(`${b.id}: 地の文の${issue}`);
+      }
+    }
   }
 }
 

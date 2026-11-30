@@ -10,7 +10,8 @@ import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
 import { type JobSkill, skillMpCostOf, mpTraitFires } from './battle-job-skills.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
-import { type Command, type TurnEvent, type BattleState, hpRecordingEvents } from './battle-state.js';
+import { type Command, type TurnEvent, type BattleState, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
+import { withCharacterNames } from './character-data.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
@@ -50,9 +51,6 @@ function playerSkillAction(state: BattleState, skill: JobSkill, rng: () => numbe
  * (CSPRNG/kuda) を注入し「先読み・引き直し」を封じるための薄い口。省略時は従来どおり
  * `turnRng(seed, turn)` = 完全決定的 (試練/テストは seed 方式のまま不変)。
  */
-/** 台本負けのストーリー戦が終わるターン。 */
-const SCRIPTED_LOSS_TURNS = 3;
-
 export function resolveTurn(prev: BattleState, command: Command, turnSeed?: number, skillIndex = 0, itemId?: string): BattleState {
   if (prev.outcome !== 'ongoing') return prev;
 
@@ -256,6 +254,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
     tickStatuses(state.monster, { rng, events, actor: 'monster' });
     const pDef = MONSTERS_BY_ID[state.monsterId];
     if (pDef?.patternSets?.length) patternEndOfTurn(state.monster, pDef, rng, events);
+    pushStoryBattleLines(state, events, withCharacterNames);
   }
 
   // 見切りは 1 ターン限り (発動しなかったら解除)。ぼうぎょの余韻 (focus) は 1 減衰。
@@ -266,11 +265,6 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   // 勝敗判定 (敵の逃走 = monster-fled で既に決着している場合は上書きしない)
   if (state.outcome !== 'ongoing') { /* monster-fled 等: 確定済み */ }
   else if (state.monster.hp === 0) state.outcome = 'win';
-  else if (state.story?.scripted && (state.player.hp === 0 || state.turn >= SCRIPTED_LOSS_TURNS)) {
-    // 台本負け: 倒れきらず HP 1 で膝をつく。強くて倒れなくても 3 ターン目で終わる。
-    state.player.hp = Math.max(1, state.player.hp);
-    state.outcome = 'lose';
-  }
   else if (state.player.hp === 0) state.outcome = 'lose';
 
   state.lastEvents = [...events];

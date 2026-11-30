@@ -1,6 +1,6 @@
 /**
  * 台本負けのストーリー戦 (scripted) の edge 権威。
- * - 負けても素材・パワーは減らず、街へ戻らずその場に残る。HP/MP は 1 で残る
+ * - 負けても素材・パワーは減らず、街へ戻らずその場に残る。全員全快で起きあがる (助けられた。D-HOMURA-SHOW-001)
  * - loseFlag が立ち、それに続くシナリオのお知らせが返る
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ describe('台本負けのストーリー戦 (scripted)', () => {
   afterAll(() => { setScenario(null); setStory(null); setMonsterOverrides(TEST_MONSTERS); });
   afterEach(() => { globalThis.fetch = orig; });
 
-  it('負けても素材・パワーは減らず、その場 (内部マップ) に残る。HP/MP は 1。loseFlag とお知らせが返る', async () => {
+  it('負けても素材・パワーは減らず、その場 (内部マップ) に残る。全員全快で起きあがる。loseFlag とお知らせが返る', async () => {
     const env = await makeEnv();
     const before = GS({ power: 50, materials: { 'stone-water': 5, 'stone-wind': 3 }, mapId: 'nest', x: 4, y: 5, lastTown: { x: 320, y: 448 } });
     const m = pds(before);
@@ -79,7 +79,7 @@ describe('台本負けのストーリー戦 (scripted)', () => {
     expect(gs.power).toBe(50);
     expect(gs.materials).toEqual({ 'stone-water': 5, 'stone-wind': 3 });
     expect({ mapId: gs.mapId, x: gs.x, y: gs.y }).toEqual({ mapId: 'nest', x: 4, y: 5 });
-    expect({ hp: gs.carryHp, mp: gs.carryMp }).toEqual({ hp: 1, mp: 1 });
+    expect({ hp: gs.carryHp, mp: gs.carryMp }).toEqual({ hp: undefined, mp: undefined });
     expect(gs.flags).toEqual(['lost-x', 'x-spared']);
     expect(m.hasGuard()).toBe(false);
   });

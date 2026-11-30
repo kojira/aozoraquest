@@ -98,6 +98,7 @@ export function characterTextsInRecord(name: AdminWorldRecordName, value: unknow
     case 'quests': return rows('quests').flatMap((q) => [...str(q.title), ...strs(q.intro), ...strs(q.done), ...strs(q.progress), ...field(q.objective, 'line')]);
     case 'scenario': return rows('events').flatMap((e) => str(e.notice));
     case 'dialogue': return rows('scenes').flatMap((s) => (Array.isArray(s.lines) ? s.lines.flatMap((l) => [...field(l, 'text'), ...field(l, 'speaker')]) : []));
+    case 'story': return rows('battles').flatMap((b) => (Array.isArray(b.lines) ? b.lines.flatMap((l) => field(l, 'text')) : []));
     case 'items': return rows('items').flatMap((it) => str(it.name));
     case 'monsters': return rows('monsters').flatMap((m) => [...str(m.name), ...str(m.intro)]);
     case 'interiors': return rows('interiors').flatMap((m) => [...str(m.name), ...field(m.inn, 'name'), ...field(m.shop, 'name')]);

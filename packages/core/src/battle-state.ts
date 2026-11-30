@@ -22,6 +22,17 @@ export type Command = 'attack' | 'guard' | 'skill' | 'herb' | 'tonic' | 'flee' |
 
 export type BattleOutcome = 'ongoing' | 'win' | 'lose' | 'fled' | 'monster-fled';
 
+/** 戦闘に載るストーリー戦の設定 (D-STORY-009)。 */
+export interface StoryBattleState { canFlee: boolean; scripted?: boolean; lines?: StoryBattleLine[] }
+/** ストーリー戦の地の文: turn ターン目の終わりに text を出す (D-HOMURA-SHOW-001)。 */
+export interface StoryBattleLine { turn: number; text: string }
+
+/** そのターンの終わりのストーリーの地の文を events に積む (1 人戦と群れの両方が呼ぶ)。 */
+export function pushStoryBattleLines(state: Pick<BattleState, 'story' | 'turn' | 'outcome'>, events: TurnEvent[], names: (t: string) => string): void {
+  if (state.outcome !== 'ongoing') return;
+  for (const l of state.story?.lines ?? []) if (l.turn === state.turn) events.push({ actor: 'monster', text: names(l.text) });
+}
+
 export interface TurnEvent {
   /** 誰の行動か */
   actor: 'player' | 'monster';
@@ -74,8 +85,9 @@ export interface BattleState {
   /** 直近ターンのイベント列 (UI 演出用。全履歴は保持しない = 状態を軽く保つ) */
   lastEvents: TurnEvent[];
   /** ストーリー戦 (D-STORY-009)。敵は逃げない。canFlee=false なら「にげる」を受け付けない。
-   *  scripted = 台本負け (HP は 1 で止まり、倒れる手前か 3 ターン目の終わりで lose)。 */
-  story?: { canFlee: boolean; scripted?: boolean };
+   *  scripted = 台本負け (負けて話が進む。勝敗の決まり方はふつうと同じ。負けても何も失わない: edge)。
+   *  lines = そのターンの終わりに出す地の文 (D-HOMURA-SHOW-001)。 */
+  story?: StoryBattleState;
   /** ほかの人から受けた回復 (味方の位置ごと。戻った HP ÷ 最大 HP の合計)。決着できずなに足す (D-PARTY-004)。 */
   healReceived?: number[];
   /** 仲間ごとの さくせん／めいれい (allies と同じ並び。[0] の主人公は空。D-PARTY-004)。封印の時点の値。無い＝おまかせ。 */
@@ -160,7 +172,7 @@ export function startBattle(
      *  各追加敵は同 tier から別 seed で抽選し monsterId を保持。allies=[player]・enemies=[主敵, …追加] を設定。 */
     extraEnemies?: number;
     /** ストーリー戦 (D-STORY-009)。BattleState.story にそのまま載る。 */
-    story?: { canFlee: boolean; scripted?: boolean };
+    story?: StoryBattleState;
     /** 群れを使う (D-PARTY-001)。tier 抽選の主敵から encounterGroupSize で数を決め、追加の敵も同じ tier から選ぶ
      *  (fleer・レアは入れない)。monsterId 固定や extraEnemies を渡したときは使わない。
      *  partySize = この戦闘に出る人数 (主人公を含む。D-PARTY-005: 人数が多いほど群れが大きい)。 */
@@ -217,6 +229,6 @@ export function startBattle(
     ...(gains.traitName ? { mpTraitName: gains.traitName } : {}),
     ...(gains.chance !== undefined ? { mpTraitChance: mpTraitChanceOf(gains.chance, player.luk)! } : {}),
     lastEvents: [],
-    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}) } } : {}),
+    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}), ...(extras.story.lines?.length ? { lines: extras.story.lines.map((l) => ({ ...l })) } : {}) } } : {}),
   };
 }
