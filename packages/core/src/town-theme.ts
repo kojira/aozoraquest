@@ -9,7 +9,7 @@
 import type { Element } from './elements.js';
 import { type MonsterDef, type Tier, randomPool } from './battle-monsters.js';
 import { shopOverrideAt, type ShopExchangeEntry } from './shop-data.js';
-import { regionAffinity, worldOverlay, type Town } from './world.js';
+import { bandForRegion, regionAffinity, worldOverlay, type Town } from './world.js';
 import { STONE_IDS, monsterStoneElement } from './mana-stones.js';
 
 function townInRegion(region: number): Town | undefined {
@@ -18,7 +18,7 @@ function townInRegion(region: number): Town | undefined {
 
 /** 場所のハッシュで決まる、今までの「よく出る敵」。 */
 function hashedFavored(tier: Tier, region: number): MonsterDef | undefined {
-  const pool = randomPool(tier);
+  const pool = randomPool(tier, bandForRegion(region));
   if (pool.length === 0) return undefined;
   const a = regionAffinity(region);
   return pool[((a % pool.length) + pool.length) % pool.length];
@@ -33,7 +33,7 @@ export function townThemeOverride(town: Pick<Town, 'x' | 'y'>): Element | undefi
 export function regionFavoredMonster(tier: Tier, region: number): MonsterDef | undefined {
   const town = townInRegion(region);
   const over = town ? shopOverrideAt(town.x, town.y) : undefined;
-  const pool = randomPool(tier);
+  const pool = randomPool(tier, bandForRegion(region));
   const usable = (m: MonsterDef) => (m.spawnWeight ?? 1) >= 1;
   const pinned = over?.favoredMonsterId ? pool.find((m) => m.id === over.favoredMonsterId && usable(m)) : undefined;
   if (pinned) return pinned;
@@ -47,7 +47,7 @@ export function regionFavoredMonster(tier: Tier, region: number): MonsterDef | u
  */
 export function regionFavorAffinity(tier: Tier, region: number): number {
   const fav = regionFavoredMonster(tier, region);
-  const i = fav ? randomPool(tier).indexOf(fav) : -1;
+  const i = fav ? randomPool(tier, bandForRegion(region)).indexOf(fav) : -1;
   return i >= 0 ? i : regionAffinity(region);
 }
 

@@ -5,7 +5,7 @@
 
 import { type StatArray } from './types.js';
 import { type Element } from './elements.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
+import { BATTLE_TUNING, monsterTierScaleFor } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
 import { type Combatant, makeCombatant, monsterStats } from './battle-combatant.js';
 import { withCharacterNames } from './character-data.js';
@@ -188,6 +188,9 @@ export interface MonsterDef {
   /** **ストーリー専用** (D-STORY-009)。ランダム遭遇・「このあたり多い」・tier の判定・
    *  しらべるの地方素材には出さない。ボスなど、戦闘定義 (world.story の battles) からだけ戦う敵。 */
   storyOnly?: boolean;
+  /** **tier1 の中の早い帯** (D-BALANCE-003。1 = ふたばのまわり、2 = ほむら、3 = こだま。`bandForRegion`)。
+   *  ここに書いた帯の地方にだけ出る。省略はどの帯にも出る。tier1 の敵だけが持てる。 */
+  bands?: readonly number[];
 }
 
 /**
@@ -350,7 +353,12 @@ function monsterLevelOf(def: MonsterDef): number {
 
 function monsterLevelFactor(def: MonsterDef): number {
   const t = BATTLE_TUNING;
-  return (t.statBase + t.statGrow * (monsterLevelOf(def) - 1)) * TIER_STRENGTH[def.tier] * MONSTER_POWER;
+  return (t.statBase + t.statGrow * (monsterLevelOf(def) - 1)) * TIER_STRENGTH[def.tier] * MONSTER_POWER * roadScale(def).stat;
+}
+
+/** 道の敵の tier ごとの倍率 (BATTLE_TUNING.monsterTierScale)。ストーリーの敵 (storyOnly) は 1 体ずつ level で決めるので掛けない。 */
+function roadScale(def: MonsterDef): { stat: number; hp: number } {
+  return def.storyOnly ? { stat: 1, hp: 1 } : monsterTierScaleFor(def.tier);
 }
 
 /** モンスターの HP。`def.hp` は職の vit と同じ **たいりょく相当の生値** として扱い、
@@ -363,7 +371,7 @@ function monsterMaxHp(def: MonsterDef): number {
   // hp 省略時に stats[1] (まもり **比率**) を「たいりょく生値」として流用すると、メタル系の
   // ような極端な比率 (240) で HP が暴発する。現状は全モンスターが hp を明示しており到達
   // しない (「全モンスターが hp を持つ」テストで固定) が、安全側の既定値に倒しておく。
-  return Math.max(1, Math.round(t.hpBase + (def.hp ?? MONSTER_DEFAULT_VIT) * g * t.hpVitScale));
+  return Math.max(1, Math.round(t.hpBase + (def.hp ?? MONSTER_DEFAULT_VIT) * g * t.hpVitScale * roadScale(def).hp));
 }
 
 /** `MonsterDef.hp` 省略時の たいりょく 既定値。tier1 の敵 (5〜14) の下限側に合わせた控えめな値。 */
@@ -378,10 +386,16 @@ const FOCUS_SHARE = 0.45;
 /** focus の敵をあわせた割合の上限。ほかの敵も出つづける (同じ地方で討伐依頼を 2 つ受けたら 4 割ずつ)。 */
 const FOCUS_TOTAL_MAX = 0.8;
 
-/** 討伐依頼で出やすくできる敵か。レア (spawnWeight<1) と逃げる敵 (fleer) は今の出にくさのまま。 */
+/** 討伐依頼で出やすくできる敵か。逃げる敵 (fleer) は討伐依頼の的にできない (quest-data の検証) ので外す。
+ *  めずらしい敵 (spawnWeight<1) も依頼を受けている間は出やすくなる (D-BALANCE-003: 依頼の敵は必ず見つかる)。 */
 function focusable(def: MonsterDef): boolean {
+  return !isFleer(def);
+}
+
+/** 逃げる敵 (能力 'fleer') か。 */
+export function isFleer(def: MonsterDef): boolean {
   const abilities = def.abilities ?? (def.ability ? [def.ability] : []);
-  return (def.spawnWeight ?? 1) >= 1 && !abilities.includes('fleer');
+  return abilities.includes('fleer');
 }
 
 /** focus の敵の重みを、それぞれ FOCUS_SHARE (合計 FOCUS_TOTAL_MAX まで) になるまで上げる。もとの重みより下げない。 */
@@ -395,14 +409,18 @@ function withFocus(pool: readonly MonsterDef[], weights: number[], focus: readon
   return weights.map((w, i) => (hit[i] ? Math.max(w, target) : w));
 }
 
-/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。 */
-export function randomPool(tier: Tier): MonsterDef[] {
-  return MONSTERS.filter((m) => m.tier === tier && !m.storyOnly);
+/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。band (tier1 の早い帯。`bandForRegion`) を渡すと、その帯に出る敵だけ。
+ *  0 は帯なし。帯に 1 体もいなければ tier 全体 (データの検証で各帯 3 体以上にしてある)。 */
+export function randomPool(tier: Tier, band = 0): MonsterDef[] {
+  const all = MONSTERS.filter((m) => m.tier === tier && !m.storyOnly);
+  if (band <= 0) return all;
+  const inBand = all.filter((m) => !m.bands || m.bands.includes(band));
+  return inBand.length > 0 ? inBand : all;
 }
 
-/** その tier で affinity が最も出やすくするモンスター (地域相性の「○○が多い」導線用)。 */
-export function favoredMonsterFor(tier: Tier, affinity: number): MonsterDef | undefined {
-  const pool = randomPool(tier);
+/** その tier (と帯) で affinity が最も出やすくするモンスター (地域相性の「○○が多い」導線用)。 */
+export function favoredMonsterFor(tier: Tier, affinity: number, band = 0): MonsterDef | undefined {
+  const pool = randomPool(tier, band);
   if (pool.length === 0) return undefined; // モンスター未読込 (0 体)。名前のヒントを出さない
   return pool[((affinity % pool.length) + pool.length) % pool.length];
 }
@@ -426,10 +444,12 @@ export function summonMonster(
   only?: (def: MonsterDef) => boolean,
   /** 受注中の討伐依頼の敵 id (questEncounterFocus)。プールにいる敵だけ出やすくなる (D-EARLY-001)。 */
   focus?: readonly string[],
+  /** tier1 の早い帯 (bandForRegion。0 = 帯なし)。 */
+  band = 0,
 ): { def: MonsterDef; combatant: Combatant } {
-  let pool = randomPool(tier);
+  let pool = randomPool(tier, band);
   // よく出る敵は、しぼる前のプールで決める (「よく出る敵」の表示・主の敵と同じ敵)。しぼって外れたら相性の重みなし。
-  const favoredId = affinity === undefined ? undefined : favoredMonsterFor(tier, affinity)?.id;
+  const favoredId = affinity === undefined ? undefined : favoredMonsterFor(tier, affinity, band)?.id;
   // しぼって空なら、しぼらないプールのまま (下の帯に繰り下げない)。
   if (only && pool.some(only)) pool = pool.filter(only);
   // **プールが空でも落とさない。** 落とすと edge の handleMove が 500 になり、

@@ -214,7 +214,9 @@ describe('守護者 確定キット (#456。壁役・def基準)', () => {
     // **防具が要る。** まもりは防具が主役という設計 (#518: defBase/defGrow を意図的に抑えている)
     // なので、Lv3・装備なしだと守護者でも def 2 しかなく、def 基準の技が 0 ダメージになる。
     // 「固さで殴る」技が「まず固くなってから」効くのは設計として正しい。
-    const s = startBattle('guardian', 3, 8, '守', 1, 5, 0, undefined, { equipIds: ['ar-cloth'] });
+    // 相手は遅い敵 (しろヒカリダケ) に決める。D-BALANCE-003 で tier1 の敵ごとの すばやさ が出るようになり、
+    // 速いコウモリには かわされることがある (それは技の性質ではなく敵の個性)。
+    const s = startBattle('guardian', 3, 8, '守', 1, 5, 0, undefined, { equipIds: ['ar-cloth'], monsterId: 'pale-shroom' });
     const idx = s.playerSkills.findIndex((sk) => sk.name === '盾殴り');
     const before = s.monster.hp;
     const next: BattleState = resolveTurn(s, 'skill', 999, idx);

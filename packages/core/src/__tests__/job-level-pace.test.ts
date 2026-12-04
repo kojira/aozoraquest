@@ -131,8 +131,11 @@ describe('職ごとのレベル曲線 (#536)', () => {
     // 許容はそのぶん広めに取る (順序と桁が合っていれば導出は再現できる)。
     // BASIS は tier1 の下駄 4.3 のときに測った値。D-BALANCE-002 で tier1 の下駄を 10 にしたが、
     // XP 曲線 (JOB_LEVEL_PACE) は動かさないと決めたので、測ったときの下駄に戻して突き合わせる。
+    // D-BALANCE-003 で tier1 に倍率 (monsterTierScale) を足したので、それも測ったときの 1 倍に戻す。
     const floor = BATTLE_TUNING.monsterStatFloor;
+    const scale = BATTLE_TUNING.monsterTierScale;
     (BATTLE_TUNING as { monsterStatFloor: Readonly<Record<number, number>> }).monsterStatFloor = { 1: 4.3 };
+    (BATTLE_TUNING as { monsterTierScale: Readonly<Record<number, { stat: number; hp: number }>> }).monsterTierScale = {};
     const measured: Record<string, number> = {};
     try {
     for (const j of JOBS) {
@@ -158,7 +161,10 @@ describe('職ごとのレベル曲線 (#536)', () => {
       }
       measured[j.id] = total / TRIALS;
     }
-    } finally { (BATTLE_TUNING as { monsterStatFloor: Readonly<Record<number, number>> }).monsterStatFloor = floor; }
+    } finally {
+      (BATTLE_TUNING as { monsterStatFloor: Readonly<Record<number, number>> }).monsterStatFloor = floor;
+      (BATTLE_TUNING as { monsterTierScale: Readonly<Record<number, { stat: number; hp: number }>> }).monsterTierScale = scale;
+    }
     // 順序が一致していること。**隣接の入れ替わりは試行数を落としたぶんのばらつきで
     // 普通に起きる**ので、順位そのものではなく「BASIS が 1.5 倍以上離れている組」だけを見る。
     // (sage 5.6 と miko 5.7 のような僅差は入れ替わってよい。mage 4.2 と guardian 12.9 が
