@@ -97,7 +97,7 @@ describe('つよさ の冒険者ランク (D-RANK-001)', () => {
     const panel = screen.getByRole('region', { name: '冒険者ランク' });
     expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rankDone(3).length - rankDone(2).length - 1} 依頼）`);
     expect([...panel.querySelectorAll('[data-slot]')].map((e) => e.getAttribute('data-slot'))).toEqual(['empty', 'locked', 'locked']);
-    expect(panel.textContent).toContain('ランク3で ひらく');
+    expect(panel.querySelector('[data-slot=locked]')?.getAttribute('aria-label')).toBe('ランク3で ひらく');
   });
 });
 

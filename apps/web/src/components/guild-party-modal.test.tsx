@@ -42,8 +42,8 @@ describe('GuildPartyModal の冒険者ランク (D-RANK-001)', () => {
     await open({ ids: [m.id], members: [m] }, rank2);
     const panel = region('冒険者ランク');
     expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rank3.length - rank2.length} 依頼）`);
-    const slots = [...screen.getByRole('list', { name: 'なかまの枠' }).querySelectorAll('[data-slot]')].map((e) => [e.getAttribute('data-slot'), e.textContent]);
-    expect(slots).toEqual([['filled', 'なかま'], ['locked', '🔒ランク3で ひらく'], ['locked', '🔒ランク4で ひらく']]);
+    const slots = [...screen.getByRole('list', { name: 'なかまの枠' }).querySelectorAll('[data-slot]')].map((e) => [e.getAttribute('data-slot'), e.getAttribute('aria-label'), e.textContent]);
+    expect(slots).toEqual([['filled', 'なかま', 'なかま'], ['locked', 'ランク3で ひらく', '🔒ランク3'], ['locked', 'ランク4で ひらく', '🔒ランク4']]);
     expect(region('いまの パーティ').textContent).toContain('いまの パーティ（1/1）・ランク3で もう ひとり');
   });
 });

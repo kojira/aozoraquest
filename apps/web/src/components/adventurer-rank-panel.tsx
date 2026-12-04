@@ -14,13 +14,13 @@ export function AdventurerRankPanel({ questsDone, members }: { questsDone: reado
       <div><strong>{rankLine(questsDone)}</strong> <span style={muted}>{r.title}</span></div>
       <div role="list" aria-label="なかまの枠" style={{ display: 'flex', gap: 4, marginTop: 3 }}>
         {partySlots(questsDone, members).map((s, i) => (
-          <span key={i} role="listitem" data-slot={s.kind}
-            style={{ flex: '1 1 0', textAlign: 'center', padding: '2px 0', borderRadius: 3, fontSize: '0.9em', border: `1px ${s.kind === 'empty' ? 'dashed' : 'solid'} rgba(255,255,255,0.5)`, ...(s.kind === 'locked' ? { ...muted, opacity: 0.8 } : {}), ...(s.kind === 'filled' ? { background: 'rgba(126,224,143,0.18)' } : {}) }}>
-            {s.kind === 'locked' ? '🔒' : ''}{slotText(s)}
+          <span key={i} role="listitem" data-slot={s.kind} aria-label={slotText(s)}
+            style={{ flex: '1 1 0', minWidth: 0, whiteSpace: 'nowrap', textAlign: 'center', padding: '2px 0', borderRadius: 3, fontSize: '0.9em', border: `1px ${s.kind === 'empty' ? 'dashed' : 'solid'} rgba(255,255,255,0.5)`, ...(s.kind === 'locked' ? { ...muted, opacity: 0.8 } : {}), ...(s.kind === 'filled' ? { background: 'rgba(126,224,143,0.18)' } : {}) }}>
+            {s.kind === 'locked' ? `🔒ランク${s.rank}` : slotText(s)}
           </span>
         ))}
       </div>
-      <div style={{ ...muted, fontSize: '0.9em', marginTop: 2 }}>ギルドの依頼を こなすと ランクが あがるよ。</div>
+      <div style={{ ...muted, fontSize: '0.9em', marginTop: 2 }}>🔒の枠は そのランクで ひらく。ギルドの依頼を こなすと ランクが あがるよ。</div>
     </section>
   );
 }
