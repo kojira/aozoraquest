@@ -8,7 +8,7 @@
  */
 import type { Element } from './elements.js';
 import { type MonsterDef, type Tier, randomPool } from './battle-monsters.js';
-import { shopOverrideAt, type ShopExchangeEntry } from './shop-data.js';
+import { copyExchangeEntry, shopOverrideAt, type ShopExchangeEntry } from './shop-data.js';
 import { bandForRegion, regionAffinity, worldOverlay, type Town } from './world.js';
 import { STONE_IDS, monsterStoneElement } from './mana-stones.js';
 
@@ -61,5 +61,5 @@ export function townTheme(town: Pick<Town, 'x' | 'y' | 'region'>, tier: Tier): E
 
 /** その町の魔石の交換 (品と町の魔石の数)。データが無ければ空。 */
 export function townExchange(town: Pick<Town, 'x' | 'y' | 'region'>, tier: Tier): { stoneId: string; entries: ShopExchangeEntry[] } {
-  return { stoneId: STONE_IDS[townTheme(town, tier)], entries: (shopOverrideAt(town.x, town.y)?.exchange ?? []).map((e) => ({ ...e })) };
+  return { stoneId: STONE_IDS[townTheme(town, tier)], entries: (shopOverrideAt(town.x, town.y)?.exchange ?? []).map(copyExchangeEntry) };
 }

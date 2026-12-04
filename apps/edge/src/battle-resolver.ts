@@ -590,7 +590,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     const window = enemyWindow(now);
     const written = await readModifyWrite(env, userDid, (cur: GameState): GameState => {
       // 戦闘中に消費したやくそう/しずく/どうぐを materials に反映してから報酬 (ドロップ/ロス) を適用。
-      // 在庫 = 戦闘前の在庫 − 使った数。持ち込み数 (上限あり) で上書きすると残りが消える (#731)。
+      // 在庫 = 戦闘前の在庫 − 使った数。持ち込み数で上書きしない (#731)。
       const consumedMaterials = materialsAfterBattleUse(cur.materials, next);
       const r = scriptedLoss || bossLoss ? { next: { ...cur, materials: consumedMaterials }, awarded: {} } : applyBattleOutcome({ ...cur, materials: consumedMaterials }, {
         outcome: decision, monsterId: next.monsterId, archetype: guard.sealed.archetype,

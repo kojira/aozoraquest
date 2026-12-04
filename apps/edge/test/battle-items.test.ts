@@ -68,13 +68,13 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
   beforeEach(() => setItemOverrides({ items: [...activeItems(), NEMURI], equipment: [...activeEquipment()] }));
   afterEach(() => { globalThis.fetch = orig; setItemOverrides(null); });
 
-  it('封印に手持ちの戦闘用どうぐが写る (種類ごと 2 個まで・素材は写らない)', async () => {
+  it('封印に手持ちの戦闘用どうぐが 持っている数だけ写る (上限なし。D-CARRY-001・素材は写らない)', async () => {
     const gs = GS({ materials: { 'nemuri-kona': 5, herb: 3, 'stone-water': 2 } });
     const m = pdsMock(gs);
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(await makeEnv(), USER, gs, 5, 5, 12345, NOW);
-    expect(guardOf(m.store)!.state.battleItems).toEqual({ 'nemuri-kona': 2 });
-    expect((enc.state as { battleItems?: unknown }).battleItems).toEqual({ 'nemuri-kona': 2 });
+    expect(guardOf(m.store)!.state.battleItems).toEqual({ 'nemuri-kona': 5 });
+    expect((enc.state as { battleItems?: unknown }).battleItems).toEqual({ 'nemuri-kona': 5 });
   });
 
   it('持っていない itemId は 400 no_item で、ターンは進まない', async () => {
@@ -97,7 +97,7 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
       const env = await makeEnv();
       const enc = await sealEncounter(env, USER, gs, 5, 5, 12345, NOW);
       let last = await handleTurn(env, USER, enc.battleId, 0, 'item', NOW, undefined, 0, 0, 'nemuri-kona');
-      expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 1)');
+      expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 2)');
       for (let t = 1; t < 60 && last.outcome === 'ongoing'; t++) last = await handleTurn(env, USER, enc.battleId, t, 'attack', NOW);
       expect(last.outcome).not.toBe('ongoing');
       const lost = (last.awarded?.materialsLost ?? []).filter((x) => x === 'nemuri-kona').length;

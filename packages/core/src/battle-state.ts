@@ -6,7 +6,6 @@
 import { type Archetype, type StatArray } from './types.js';
 import { type GearSelection } from './equipment.js';
 import { type CombatSides } from './combat-target.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
 import { type JobSkill, skillForJob, skillsForJob, mpGainsFor, mpTraitChanceOf } from './battle-job-skills.js';
 import type { HeroClass } from './novice.js';
@@ -138,7 +137,7 @@ export function hpRecordingEvents(sides: () => CombatSides): TurnEvent[] {
   return events;
 }
 
-/** バトル開始状態を作る。herbs = 持ち込むやくそう数 (0〜herbCarryMax)。 */
+/** バトル開始状態を作る。herbs = 持ち込むやくそう数 (持っている数。上限なし。D-CARRY-001)。 */
 export function startBattle(
   archetype: HeroClass,
   jobLevel: number,
@@ -151,7 +150,7 @@ export function startBattle(
    *  HP/MP が戦闘をまたいで持続する。docs/19)。未指定は全快で開始 (試練)。 */
   carry?: { hp?: number; mp?: number },
   extras?: {
-    /** 持ち込むそらのしずく (MP 回復薬) 数 (0〜tonicCarryMax)。 */
+    /** 持ち込むそらのしずく (MP 回復薬) 数 (持っている数)。 */
     tonics?: number;
     /** プレイヤーの基底ステータス (プロフィールの rpgStats)。未指定はジョブ基準値。 */
     baseStats?: StatArray;
@@ -179,7 +178,7 @@ export function startBattle(
      *  (fleer・レアは入れない)。monsterId 固定や extraEnemies を渡したときは使わない。
      *  partySize = この戦闘に出る人数 (主人公を含む。D-PARTY-005: 人数が多いほど群れが大きい)。 */
     group?: { partySize: number };
-    /** 持ち込む戦闘用のどうぐ (id → 数)。種類ごとに battleItemCarryMax まで (D-ITEM-001)。 */
+    /** 持ち込む戦闘用のどうぐ (id → 数)。持っている数だけ (D-ITEM-001・D-CARRY-001)。 */
     battleItems?: Readonly<Record<string, number>>;
   },
 ): BattleState {
@@ -221,9 +220,9 @@ export function startBattle(
     playerSkill: skillForJob(archetype),
     playerSkills: skillsForJob(archetype, jobLevel),
     outcome: 'ongoing',
-    herbs: Math.max(0, Math.min(BATTLE_TUNING.herbCarryMax, Math.floor(herbs))),
+    herbs: Math.max(0, Math.floor(herbs)),
     herbsUsed: 0,
-    tonics: Math.max(0, Math.min(BATTLE_TUNING.tonicCarryMax, Math.floor(extras?.tonics ?? 0))),
+    tonics: Math.max(0, Math.floor(extras?.tonics ?? 0)),
     tonicsUsed: 0,
     ...(extras?.battleItems ? { battleItems: carriedBattleItems(extras.battleItems), battleItemsUsed: {} } : {}),
     mpAttackGain: gains.attackGain,

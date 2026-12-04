@@ -16,7 +16,6 @@
 import '../packages/core/src/__tests__/helpers/monster-setup.js'; // モンスターはコードに無い (D-MONSTER-001)。テスト用 fixture を入れる
 import {
   ARCHETYPES,
-  BATTLE_TUNING,
   JOBS_BY_ID,
   createRng,
   runAutoBattle,
@@ -78,8 +77,9 @@ function simulateJob(job: Archetype, stats?: StatArray): JobResult {
     while (kills < KILL_TARGET && battles < MAX_BATTLES) {
       battles++;
       const seed = Math.floor(rng() * 0xffffffff) >>> 0;
-      const carryHerbs = Math.min(BATTLE_TUNING.herbCarryMax, invHerb);
-      const carryTonics = Math.min(BATTLE_TUNING.tonicCarryMax, invTonic);
+      // 持ちこむ数に上限は無い (D-CARRY-001): 手持ちを全部持って出る。
+      const carryHerbs = invHerb;
+      const carryTonics = invTonic;
       const carry: { hp?: number; mp?: number } = {};
       if (hp !== undefined) carry.hp = hp;
       if (mp !== undefined) carry.mp = mp;

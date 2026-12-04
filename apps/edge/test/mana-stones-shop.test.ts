@@ -107,6 +107,34 @@ describe('魔石で払う店 (D-MATERIAL-001)', () => {
   });
 });
 
+describe('やくそうの調合 (交換の品を どうぐで払う。D-CARRY-001)', () => {
+  const orig = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = orig; setShopOverrides(null); setItemOverrides(null); });
+  const DANGO = { id: 'herb-dango', name: 'やくそうだんご', battle: { effects: [{ kind: 'heal' as const, amount: 25 }] } };
+  const setupMix = () => {
+    setItemOverrides({ items: [...Object.entries(ITEMS).map(([id, v]) => ({ id, ...v })), DANGO], equipment: [...EQUIPMENT] });
+    setShopOverrides([{ x: TOWN.x, y: TOWN.y, theme: 'water', exchange: [{ itemId: DANGO.id, cost: { herb: 4 } }] }]);
+  };
+
+  it('やくそう 4 を ちょうど引いて だんご 1 をわたす (魔石もパワーも減らない)', async () => {
+    setupMix();
+    const m = statefulPds(stateAt({ herb: 9, 'stone-water': 5 }));
+    globalThis.fetch = m.fn;
+    const r = await shopExchange(await makeEnv(), DID, { id: DANGO.id, rkey: 'm1' }, NOW);
+    expect(r.materials).toEqual({ herb: 5, 'stone-water': 5, 'herb-dango': 1 });
+    expect(r.power).toBe(100);
+    expect((m.store.get(rkeyForDid(DID))!.value as GameState).materials).toEqual({ herb: 5, 'stone-water': 5, 'herb-dango': 1 });
+  });
+
+  it('やくそうが 4 より少なければ断り、手持ちは変わらない', async () => {
+    setupMix();
+    const m = statefulPds(stateAt({ herb: 3, 'stone-water': 50 }));
+    globalThis.fetch = m.fn;
+    await expect(shopExchange(await makeEnv(), DID, { id: DANGO.id, rkey: 'm2' }, NOW)).rejects.toMatchObject({ code: 'no_material' });
+    expect((m.store.get(rkeyForDid(DID))!.value as GameState).materials).toEqual({ herb: 3, 'stone-water': 50 });
+  });
+});
+
 describe('旧素材と、町のテーマの遭遇', () => {
   afterEach(() => setShopOverrides(null));
 

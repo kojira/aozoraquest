@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  BATTLE_TUNING,
   ITEMS,
   activeEquipment,
   activeItems,
@@ -79,10 +78,9 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
     expect(texts(s2)).toContain('やくそうを もっていない!');
   });
 
-  it('種類ごとに battleItemCarryMax まで持ちこめ、戦闘で使えない品は持ちこまない', () => {
+  it('持っている数だけ持ちこめ (上限なし。D-CARRY-001)、戦闘で使えない品は持ちこまない', () => {
     const s = solo({ 'nemuri-kona': 9, 'kemuri-dama': 1, herb: 5 });
-    expect(BATTLE_TUNING.battleItemCarryMax).toBe(2);
-    expect(s.battleItems).toEqual({ 'nemuri-kona': 2, 'kemuri-dama': 1 });
+    expect(s.battleItems).toEqual({ 'nemuri-kona': 9, 'kemuri-dama': 1 });
     expect(battleItemsFrom({ 'nemuri-kona': 9, herb: 3, 'stone-water': 4 })).toEqual({ 'nemuri-kona': 9 });
   });
 

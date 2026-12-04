@@ -315,6 +315,20 @@ describe('店のラインナップ上書き (#422)', () => {
     expect(core.shopOverrides()).toEqual([]);
   });
 
+  it('交換の品は 魔石 (stones) か どうぐ (cost) のどちらかで払う。どうぐの id・数・同じ品は保存で弾く (D-CARRY-001)', () => {
+    const t = core.worldOverlay().towns[0]!;
+    const at = (exchange: unknown) => () => core.setShopOverrides([{ x: t.x, y: t.y, exchange } as never]);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 4 } }])).not.toThrow();
+    expect(core.townExchange(t, 1).entries).toEqual([{ itemId: 'sky-dew', cost: { herb: 4 } }]);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 4 }, stones: 2 }])).toThrow(/stones か cost/);
+    expect(at([{ itemId: 'sky-dew' }])).toThrow(/stones か cost/);
+    expect(at([{ itemId: 'sky-dew', cost: {} }])).toThrow(/空/);
+    expect(at([{ itemId: 'sky-dew', cost: { zzz: 4 } }])).toThrow(/存在しない/);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 0 } }])).toThrow(/1〜99/);
+    expect(at([{ itemId: 'herb', cost: { herb: 4 } }])).toThrow(/同じ/);
+    core.setShopOverrides(null);
+  });
+
   it('サーバー権威と同じ経路で効く (shopCraft が見る stock が変わる)', () => {
     // shopAt → townShopStock なので、上書きすれば「買える品」自体が変わる。
     // ここでは core レベルで stock の一致だけ固定する (edge の結合は shop.test が担う)。

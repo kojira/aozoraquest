@@ -7,7 +7,6 @@
 import { EFFECT_HANDLERS, SKILLS, effectTarget, type SkillEffect } from './skills.js';
 import { downed, resolveTargets, type CombatSides, type SkillTarget } from './combat-target.js';
 import { itemTargetsDownAlly } from './revive.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
 import { ITEMS } from './battle-monsters.js';
 import { type TurnEvent, type BattleState } from './battle-state.js';
 import { doAttack, doMagic } from './battle-attack.js';
@@ -18,18 +17,18 @@ export function isBattleItem(id: string): boolean {
   return !!ITEMS[id]?.battle;
 }
 
-/** 手持ち (materials) から、戦闘で使えるどうぐの個数だけを写す (封印用)。上限は startBattle が切る。 */
+/** 手持ち (materials) から、戦闘で使えるどうぐの個数だけを写す (封印用)。持っている数をそのまま (D-CARRY-001)。 */
 export function battleItemsFrom(materials: Readonly<Record<string, number>>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [id, n] of Object.entries(materials)) if (n > 0 && isBattleItem(id)) out[id] = n;
   return out;
 }
 
-/** startBattle 用: 種類ごとに battleItemCarryMax までに切る (0 以下・戦闘で使えない品は落とす)。 */
+/** startBattle 用: 0 以下・戦闘で使えない品を落とす (数は持っている数のまま。D-CARRY-001)。 */
 export function carriedBattleItems(items: Readonly<Record<string, number>> | undefined): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [id, n] of Object.entries(items ?? {})) {
-    const c = Math.max(0, Math.min(BATTLE_TUNING.battleItemCarryMax, Math.floor(n)));
+    const c = Math.max(0, Math.floor(n));
     if (c > 0 && isBattleItem(id)) out[id] = c;
   }
   return out;
