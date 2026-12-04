@@ -2,7 +2,9 @@
 /** 右上の現在地。見えない職のふつうのフィールドでは枠ごと出さない (意味のない「フィールド」を出さない)。 */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { favoredMonsterFor } from '@aozoraquest/core';
+import { ADVENTURER_RANKS, favoredMonsterFor, setGameQuests, setNpcs } from '@aozoraquest/core';
+import { hudRankLabel } from '@/lib/adventurer-rank-view';
+import { guildQuests, rankDone } from '@/lib/adventurer-rank-test-quests';
 import { fieldLocationLabel, seesFieldDanger } from '@/lib/world-view';
 import { WorldHud } from './world-hud';
 
@@ -28,5 +30,18 @@ describe('WorldHud 右上の現在地', () => {
     const name = favoredMonsterFor(3, 0)?.name;
     expect(name).toBeTruthy();
     expect(hudAt('sage', false)?.textContent).toBe(`危険 / ${name}`);
+  });
+});
+
+describe('WorldHud の冒険者ランク (D-RANK-001)', () => {
+  afterEach(() => { setGameQuests(null); setNpcs(null); });
+  it('HP/MP の下に いつも「ランクN・あとM」を出す。いちばん上なら あと は出さない', () => {
+    setNpcs([{ id: 'g', name: 'うけつけ', x: 1, y: 1, lines: ['やあ'], guildReception: true }]);
+    setGameQuests(guildQuests('g'));
+    render(<WorldHud hp={10} maxHp={10} mp={5} maxMp={5} locationLabel={null} rankLabel={hudRankLabel([])} />);
+    expect(document.querySelector('[data-hud-rank]')?.textContent).toBe(`ランク1・あと${rankDone(2).length}`);
+    cleanup();
+    render(<WorldHud hp={10} maxHp={10} mp={5} maxMp={5} locationLabel={null} rankLabel={hudRankLabel(rankDone(ADVENTURER_RANKS.length))} />);
+    expect(document.querySelector('[data-hud-rank]')?.textContent).toBe(`ランク${ADVENTURER_RANKS.length}`);
   });
 });

@@ -4,6 +4,7 @@ import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
 import { AllyTacticSelect } from './ally-tactic-select';
 import { JobGuideModal } from './job-guide';
+import { AdventurerRankPanel } from './adventurer-rank-panel';
 import type { ServerParty } from '@/lib/world-server';
 
 /** つよさの主人公 (world.tsx が戦闘に渡すのと同じ combat)。 */
@@ -60,8 +61,10 @@ export function partyStatusTargets(party: ServerParty, jobLevel: number): AllySt
  * なかま・ギルドの窓からは、名前を押した仲間を選んだ状態で開く。仲間の値は戦闘と同じ partyMemberCombatant (着ている装備込み)。
  * over: ほかの窓の上に重ねて開く。Escape は先に (capture で) 受けてこの窓だけを閉じ、窓は不透明 (下の一覧を透かさない)。
  */
-export function StatusModal({ hero, allies, initial, over = false, onMode, onClose }: {
+export function StatusModal({ hero, allies, initial, over = false, onMode, rank, onClose }: {
   hero?: HeroStatus | undefined;
+  /** 主人公の冒険者ランクと いまの なかまの数 (D-RANK-001)。主人公を見ているときに出す。 */
+  rank?: { questsDone: readonly string[]; members: number } | undefined;
   allies: readonly AllyStatusTarget[];
   /** はじめに出す人 ('hero' か 仲間の id)。無ければ主人公 (主人公がいなければ最初の仲間)。 */
   initial?: string | undefined;
@@ -100,7 +103,7 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, onClo
         </div>
         <WhosePicker whose={whose} />
         <div style={{ overflowY: 'auto' }}>
-          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} onGuide={() => setGuide(ally.archetype)} /> : hero ? <StatusSheet {...hero} trait onGuide={() => setGuide(hero.archetype)} /> : null}
+          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} onGuide={() => setGuide(ally.archetype)} /> : hero ? <>{rank && <AdventurerRankPanel questsDone={rank.questsDone} members={rank.members} />}<StatusSheet {...hero} trait onGuide={() => setGuide(hero.archetype)} /></> : null}
         </div>
       </div>
       {guide && <JobGuideModal id={guide} onClose={() => setGuide(null)} />}

@@ -7,6 +7,8 @@ import { PARTY_LINES } from '@/lib/party-lines';
 import { AllyNameButton, StatusModal } from './status-modal';
 import { JobGuideButton, JobGuideModal } from './job-guide';
 import { FaceIcon } from './avatar';
+import { AdventurerRankPanel } from './adventurer-rank-panel';
+import { partyCountLine } from '@/lib/adventurer-rank-view';
 
 export { PARTY_LINES };
 
@@ -20,6 +22,7 @@ const newRkey = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) =>
  * はずす・いれかえるときは 1 回だけ確かめる (はずした仲間とは もう会えない)。
  * パワーを払って、今日の候補を引き直せる (§10)。パワーが足りなければボタンを押せない。
  * Lv の足りない人は「Lv N から」と「パワー◯で くわえる」(§14)。パワーが足りなければ押せない。払ったら残りのパワーを出しなおす。
+ * 上に冒険者ランクと なかまの枠 (ランク N で ひらく) を出す (D-RANK-001)。
  */
 export function GuildPartyModal({ guild, jobLevel, load, save, candidates, reroll, onClose }: {
   guild: NpcDef;
@@ -115,8 +118,9 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
         )}
         {data && offer && (
           <>
+            <AdventurerRankPanel questsDone={data.questsDone} members={ids.length} />
             <section aria-label="いまの パーティ" style={{ marginBottom: '0.6em' }}>
-              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>いまの パーティ（{ids.length}/{Math.max(cap, 0)}）</div>
+              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>{partyCountLine(data.questsDone, ids.length)}</div>
               <PartyMemberList party={data.party} jobLevel={jobLevel} right={(r) => swapIn
                 ? <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.map((id) => (id === r.id ? swapIn.id : id)), said: PARTY_LINES.joined(swapIn.name), pay: overLevelPower(swapIn.minLevel, jobLevel) > 0 })}>{r.name}と いれかえる</button>
                 : <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.filter((id) => id !== r.id), said: PARTY_LINES.left(r.name), pay: false })}>{r.name}を はずす</button>} />

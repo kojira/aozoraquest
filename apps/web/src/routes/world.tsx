@@ -67,6 +67,7 @@ import { useLatestRef } from '@/lib/use-latest-ref';
 import { useWorldKeyboardWalk } from '@/lib/use-world-keyboard-walk';
 import { useWorldInventory } from '@/lib/use-world-inventory';
 import { useNpcQuestTalk } from '@/lib/use-npc-quest-talk';
+import { hudRankLabel, rankLine } from '@/lib/adventurer-rank-view';
 import { useInnTalk } from '@/lib/use-inn-talk';
 import { piecesFromServer, shopTownAt, useWorldShop } from '@/lib/use-world-shop';
 import { useMarket } from '@/lib/use-market';
@@ -521,6 +522,7 @@ function WorldScreen() {
               maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
+              rankLabel={hudRankLabel(quest.done)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
               maxMp={hudBattleState ? hudBattleState.player.maxMp : combat.maxMp}
               locationLabel={
@@ -597,7 +599,8 @@ function WorldScreen() {
               conversationStep={npcTalk}
               anchor="map"
               // 先頭の表情タグは外し、登録済みの表情画像だけ行ごとに出す (D-DIALOGUE-005)。
-              lines={[...(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines)), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
+              // 受付のメニューには冒険者ランクの目安を添える (D-RANK-001)。
+              lines={[...(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines)), ...(npcTalk.guild === 'menu' ? [{ text: rankLine(quest.done) }] : []), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
               portrait={npcTalkPortrait(npcTalk.npc)}
               // 依頼は「うけますか？」に はい と答えたときだけ受注する (#659)。いいえ は閉じるだけで、
               // また話せば聞ける。受注もサーバーが正。
@@ -714,6 +717,7 @@ function WorldScreen() {
         <StatusModal
           hero={{ name: playerName, avatarUrl, archetype, jobLv: jobLevelFromXp(hereJobXp ?? 0, archetype), jobXp: hereJobXp ?? 0, combat, combatBase, hp: curHp, mp: curMp, gear: resolvedGear?.selection ?? {} }}
           allies={partyStatusTargets(talk.party, jobLevelFromXp(hereJobXp ?? 0, archetype))}
+          rank={{ questsDone: quest.done, members: talk.party.ids.length }}
           onMode={savePartyMode}
           onClose={() => setStatusOpen(false)}
         />

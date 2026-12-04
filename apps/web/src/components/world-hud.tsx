@@ -52,6 +52,7 @@ export function WorldHud({
   zIndex = HUD_Z,
   hitKey,
   jobLabel,
+  rankLabel,
 }: {
   hp: number;
   maxHp: number;
@@ -70,6 +71,8 @@ export function WorldHud({
   hitKey?: string | undefined;
   /** HP の上に出す職の名前。見習い (D-DIAG-GATE-001) のときだけ渡す (診断ずみの人の HUD は変えない)。 */
   jobLabel?: string | undefined;
+  /** 冒険者ランクと つぎまでの数 (「ランク2・あと3」。D-RANK-001)。いつも見える目安。 */
+  rankLabel?: string | undefined;
 }) {
   const hpRatio = maxHp > 0 ? hp / maxHp : 0;
   const panel: React.CSSProperties = {
@@ -96,6 +99,7 @@ export function WorldHud({
             </span>
           </div>
         )}
+        {rankLabel && <div data-hud-rank style={{ fontSize: 10, color: '#f5e6a8', textShadow: TEXT_SHADOW, lineHeight: 1.2 }}>{rankLabel}</div>}
       </div>
       {/* 右上: 現在地。いちばん右は 🔊/🔇 (SoundMuteButton) の場所なので、その左に置く */}
       {locationLabel !== null && <div
