@@ -7,6 +7,7 @@ import {
   summonMonster,
   startBattle,
   resolveTurn,
+  materialsAfterBattleUse,
   MONSTERS,
   MONSTERS_BY_ID,
   type BattleState,
@@ -282,9 +283,17 @@ describe('resolveTurn', () => {
     expect(s1.herbsUsed).toBe(0);
   });
 
-  it('持ち込みやくそうは herbCarryMax でクランプ', () => {
-    const s = startBattle('warrior', 1, 1, '戦士', 1, 1, 99);
-    expect(s.herbs).toBe(BATTLE_TUNING.herbCarryMax);
+  it('持ちこむ数に上限は無い: やくそう 10 で始めた戦闘は 10 こ使え、決着で手持ちから 10 引く (D-CARRY-001)', () => {
+    let s = startBattle('warrior', 30, 30, '戦士', 1, 1, 10, undefined, { tonics: 7 });
+    expect(s.herbs).toBe(10);
+    expect(s.tonics).toBe(7);
+    for (let i = 0; i < 10; i++) {
+      s = { ...s, player: { ...s.player, hp: s.player.maxHp - 40 }, monster: { ...s.monster, hp: s.monster.maxHp } };
+      s = resolveTurn(s, 'herb');
+    }
+    expect(s.herbsUsed).toBe(10);
+    expect(s.herbs).toBe(0);
+    expect(materialsAfterBattleUse({ herb: 12, 'sky-dew': 7 }, s)).toEqual({ herb: 2, 'sky-dew': 7 });
   });
 
   it('そらのしずく: MP を回復し、残数と使用数が更新される。切れたらフォールバック', () => {
@@ -459,7 +468,7 @@ describe('resolveTurn', () => {
     let withHerb = 0;
     let guardOnlyWins = 0;
     for (let seed = 0; seed < 200; seed++) {
-      let s = startBattle('warrior', 5, 8, '戦士', 3, seed, BATTLE_TUNING.herbCarryMax);
+      let s = startBattle('warrior', 5, 8, '戦士', 3, seed, 3);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) s = resolveTurn(s, reactiveHerb(s));
       if (s.outcome === 'win') withHerb++;
       let g = startBattle('warrior', 5, 8, '戦士', 3, seed);

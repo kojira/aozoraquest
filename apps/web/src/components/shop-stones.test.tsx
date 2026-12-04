@@ -3,6 +3,7 @@
  * 店の画面の魔石 (D-MATERIAL-001)。プレイヤーに見える振る舞い:
  * - 属性つきの装備の値札は「パワー + その属性の魔石 + 町の魔石」と分けて出る。足りないと押せない。
  * - 町の「魔石の交換」の段に、品と町の魔石の数が出て、「こうかん」で onExchange。
+ * - やくそうで払う品 (調合。D-CARRY-001) は「やくそう ×4」と出て、やくそうが足りないと押せない。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -45,6 +46,18 @@ describe('店の画面の魔石 (D-MATERIAL-001)', () => {
     expect(onExchange).toHaveBeenCalledWith('herb');
     cleanup();
     view({ 'stone-water': 3, 'stone-fire': 50 });
+    expect((screen.getByRole('button', { name: 'こうかん' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('やくそうの調合: 「やくそう ×4」と出て、やくそうが 4 あれば押せる。3 では押せない (D-CARRY-001)', () => {
+    setItemOverrides({ items: [...Object.entries(ITEMS).map(([id, v]) => ({ id, ...v })), { id: 'herb-dango', name: 'やくそうだんご', battle: { effects: [{ kind: 'heal', amount: 25 }] } }], equipment: [...EQUIPMENT] });
+    setShopOverrides([{ x: town.x, y: town.y, theme: 'water', exchange: [{ itemId: 'herb-dango', cost: { herb: 4 } }] }]);
+    const onExchange = view({ herb: 4 });
+    expect(screen.getByText('やくそう ×4')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'こうかん' }));
+    expect(onExchange).toHaveBeenCalledWith('herb-dango');
+    cleanup();
+    view({ herb: 3, 'stone-water': 50 });
     expect((screen.getByRole('button', { name: 'こうかん' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

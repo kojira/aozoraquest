@@ -3,9 +3,9 @@
  * 実行: pnpm exec tsx scripts/sim-gear-impact.ts
  */
 import '../packages/core/src/__tests__/helpers/monster-setup.js'; // モンスターはコードに無い (D-MONSTER-001)。テスト用 fixture を入れる
-import { BATTLE_TUNING, resolveTurn, startBattle, type Archetype, type BattleState, type Command } from '../packages/core/src/index.js';
+import { resolveTurn, startBattle, type Archetype, type BattleState, type Command } from '../packages/core/src/index.js';
 const play = (job: Archetype, jobLv: number, plLv: number, tier: 1|2|3, seed: number, equip: string[]) => {
-  let s = startBattle(job, jobLv, plLv, 'x', tier, seed, BATTLE_TUNING.herbCarryMax, undefined, { equipIds: equip });
+  let s = startBattle(job, jobLv, plLv, 'x', tier, seed, 3, undefined, { equipIds: equip });
   const isParry = s.playerSkill.kind === 'parry';
   for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
     const p = s.player;

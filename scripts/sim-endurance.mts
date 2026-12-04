@@ -30,13 +30,14 @@ const core = (await import(`${tree}/packages/core/src/index.js`)) as typeof impo
 const { TEST_MONSTERS } = await import(`${resolve(here, '..')}/packages/core/src/__tests__/helpers/monster-fixture.js`) as typeof import('../packages/core/src/__tests__/helpers/monster-fixture.js');
 core.setMonsterOverrides(TEST_MONSTERS); // モンスターはコードに無い (D-MONSTER-001)。テスト用 fixture を入れる
 
-const { startBattle, runAutoBattle, JOBS, BATTLE_TUNING } = core;
+const { startBattle, runAutoBattle, JOBS } = core;
 const TIER = Number(process.env.TIER ?? 1);
 const LV = Number(process.env.LV ?? 1);
 const TRIALS = Number(process.env.TRIALS ?? 30);
 const CAP = Number(process.env.CAP ?? 200);
 const GEAR = process.env.GEAR ? process.env.GEAR.split(',') : undefined;
-const herbMax = BATTLE_TUNING.herbCarryMax ?? 2;
+/** 街を出るときの やくそう (持ちこむ数に上限は無い。D-CARRY-001)。 */
+const herbMax = Number(process.env.HERBS ?? 3);
 
 const rows: Array<[string, number]> = [];
 for (const job of JOBS) {

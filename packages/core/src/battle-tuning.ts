@@ -206,23 +206,17 @@ export const BATTLE_TUNING = {
   mpGuardGain: 0,
   /** ぼうぎょの翌ターン回避ボーナス (身構えて相手の動きを読む)。 */
   guardFocusDodge: 0.15,
-  /** やくそう: 使うとこの量の HP を回復 (1 ターン消費。決まった量。D-REVIVE-001)。持ち込み上限 herbCarryMax。
-   *  もとは最大 HP の 3 割 (0.4/3 個では tier3 が 97% で作業化した #270/#283/#301)。割合だと Lv が上がるほど
-   *  回復しすぎるので、量にした。回復の量はどうぐごとに itemHealAmount (revive.ts) が返す。 */
+  /** やくそう: 使うとこの量の HP を回復 (1 ターン消費。決まった量。D-REVIVE-001)。
+   *  もとは最大 HP の 3 割 (割合だと Lv が上がるほど回復しすぎ、tier3 が作業化した #270)。量にしたので、
+   *  戦闘に持ちこむ数の上限は無い (持っている数だけ使える。D-CARRY-001)。回復の量はどうぐごとに itemHealAmount (revive.ts)。 */
   herbHealAmount: 10,
-  /** 量にしたあとは 3 個にしても tier1〜4 の 1 戦の勝率は変わらない (sim: t2 Lv11 g2 1 人 87.4→88.0%、t3 62→64%、t4 66→67%。D-REVIVE-001)。
-   *  量の回復は Lv が上がるほど効きが小さくなるので、#270 の「作業化」は起きない。戦闘のどうぐ (battleItemCarryMax) は 2 のまま。 */
-  herbCarryMax: 3,
   /** 回復の量の幅 (D-HEAL-RANGE-001): どうぐ・とくぎ・起こしたときの HP は もとの量 × (1 ± healSpread) の整数。全回復は幅なし。 */
   healSpread: 0.15,
   /** 回復の幅で上のほうが出やすくなる うん の効き (u^(1/(1 + luk × healLukScale)))。幅は超えない。
    *  平均の倍率: うん 0 で 1.00、60 で 1.08、100 で 1.10 (0.85 + 0.3 × k/(k+1)、k = 1 + luk × healLukScale)。 */
   healLukScale: 0.035,
-  /** そらのしずく (MP 回復薬): maxMp のこの割合を回復。持ち込み上限 tonicCarryMax。 */
+  /** そらのしずく (MP 回復薬): maxMp のこの割合を回復。 */
   tonicMpRatio: 0.5,
-  tonicCarryMax: 2,
-  /** 戦闘用のどうぐ (D-ITEM-001): 1 戦に種類ごとこの数まで持ち込める (やくそうと同じ上限)。 */
-  battleItemCarryMax: 2,
   /** にげる: 成功率 = clamp(fleeBase + (自agi − 敵agi) * fleeAgiScale, min, max)。
    *  失敗するとターンを失い敵の攻撃を受ける。成功してもパワーは返さない。 */
   fleeBase: 0.5,

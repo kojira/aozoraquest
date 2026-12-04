@@ -5,14 +5,14 @@
  */
 import { readFileSync } from 'node:fs';
 import '../packages/core/src/__tests__/helpers/monster-setup.js'; // モンスターはコードに無い (D-MONSTER-001)。テスト用 fixture を入れる
-import { decodeMonstersFromRecord, setMonsterOverrides, ARCHETYPES, BATTLE_TUNING, NOVICE_ID, resolveTurn, skillMpCostOf, startBattle, type Command, type HeroClass } from '../packages/core/src/index.js';
+import { decodeMonstersFromRecord, setMonsterOverrides, ARCHETYPES, NOVICE_ID, resolveTurn, skillMpCostOf, startBattle, type Command, type HeroClass } from '../packages/core/src/index.js';
 
 // dev の実データの敵 (sim-party-lib と同じ読み方)。
 if (process.env.MONSTERS_JSON) setMonsterOverrides(decodeMonstersFromRecord(JSON.parse(readFileSync(process.env.MONSTERS_JSON, 'utf8')).value.monsters));
 
 const play = (job: HeroClass, lv: number, seed: number, first = false): string => {
   // first = ふたばの近くの最初の戦い (sky-slime 固定)。チュートリアルで手に入る ナイフ + ぬののふく を着る。
-  let s = startBattle(job, lv, 1, 'x', 1, seed, BATTLE_TUNING.herbCarryMax, undefined, { tonics: BATTLE_TUNING.tonicCarryMax, ...(first ? { monsterId: 'sky-slime', equipIds: ['wp-knife', 'ar-cloth'] } : {}) });
+  let s = startBattle(job, lv, 1, 'x', 1, seed, 3, undefined, { tonics: 2, ...(first ? { monsterId: 'sky-slime', equipIds: ['wp-knife', 'ar-cloth'] } : {}) });
   const hasSkill = s.playerSkills.length > 0;
   for (let i = 0; i < 80 && s.outcome === 'ongoing'; i++) {
     const p = s.player;

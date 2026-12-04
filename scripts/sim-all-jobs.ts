@@ -4,10 +4,10 @@
  * 実行: pnpm exec tsx scripts/sim-all-jobs.ts
  */
 import '../packages/core/src/__tests__/helpers/monster-setup.js'; // モンスターはコードに無い (D-MONSTER-001)。テスト用 fixture を入れる
-import { ARCHETYPES, BATTLE_TUNING, EQUIPMENT_BY_ID, canEquip, resolveTurn, skillMpCostOf, startBattle, type Archetype, type Command } from '../packages/core/src/index.js';
+import { ARCHETYPES, EQUIPMENT_BY_ID, canEquip, resolveTurn, skillMpCostOf, startBattle, type Archetype, type Command } from '../packages/core/src/index.js';
 
 const play = (job: Archetype, jobLv: number, plLv: number, tier: 1 | 2 | 3, seed: number, equip: string[]): string => {
-  let s = startBattle(job, jobLv, plLv, 'x', tier, seed, BATTLE_TUNING.herbCarryMax, undefined, { tonics: BATTLE_TUNING.tonicCarryMax, equipIds: equip });
+  let s = startBattle(job, jobLv, plLv, 'x', tier, seed, 3, undefined, { tonics: 2, equipIds: equip });
   const isParry = s.playerSkill.kind === 'parry';
   for (let i = 0; i < 80 && s.outcome === 'ongoing'; i++) {
     const p = s.player;

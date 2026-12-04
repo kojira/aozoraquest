@@ -53,11 +53,23 @@ export interface ShopOverride {
   keeper?: ShopKeeper;
 }
 
-/** 魔石の交換の 1 品。どうぐ (ITEMS) か装備 (EQUIPMENT) のどちらか 1 つと、町の魔石の数。 */
-export type ShopExchangeEntry = ({ itemId: string; equipmentId?: undefined } | { equipmentId: string; itemId?: undefined }) & { stones: number };
+/** 魔石の交換の 1 品。どうぐ (ITEMS) か装備 (EQUIPMENT) のどちらか 1 つと、払うもの。
+ *  払うものは 町の魔石の数 (stones) か、どうぐ (cost: id → 数。やくそうの調合など。D-CARRY-001) のどちらか 1 つ。 */
+export type ShopExchangeEntry = ({ itemId: string; equipmentId?: undefined } | { equipmentId: string; itemId?: undefined })
+  & ({ stones: number; cost?: undefined } | { cost: Readonly<Record<string, number>>; stones?: undefined });
+
+/** 交換の 1 品の写し (cost の中身も写す)。 */
+export function copyExchangeEntry(e: ShopExchangeEntry): ShopExchangeEntry {
+  return (e.cost ? { ...e, cost: { ...e.cost } } : { ...e }) as ShopExchangeEntry;
+}
+
+/** 交換 1 回で払うもの (id → 数)。stones なら町の魔石、cost ならそのどうぐ。 */
+export function exchangeCostOf(entry: ShopExchangeEntry, stoneId: string): Record<string, number> {
+  return entry.cost ? { ...entry.cost } : { [stoneId]: entry.stones };
+}
 
 /** 1 店の交換の品の数の上限。 */
-export const MAX_SHOP_EXCHANGE = 4;
+export const MAX_SHOP_EXCHANGE = 6;
 
 /** セリフの最大長。長文は DQ の窓に収まらず、情報量の美意識にも反する。 */
 export const MAX_KEEPER_LINE = 60;
@@ -139,7 +151,7 @@ export function setShopOverrides(list: readonly ShopOverride[] | null): void {
       ...s,
       equipment: s.equipment ? [...s.equipment] : undefined,
       consumables: s.consumables ? [...s.consumables] : undefined,
-      exchange: s.exchange ? s.exchange.map((e) => ({ ...e })) : undefined,
+      exchange: s.exchange ? s.exchange.map(copyExchangeEntry) : undefined,
     } as ShopOverride);
   }
   overrides = next;
@@ -162,7 +174,18 @@ function exchangeIssueOf(list: readonly ShopExchangeEntry[] | undefined): string
   const seen = new Set<string>();
   for (const e of list) {
     if (!e || typeof e !== 'object') return '形が不正';
-    if (!Number.isInteger(e.stones) || e.stones < 1 || e.stones > 99) return `魔石の数は 1〜99 の整数 (${String(e.stones)})`;
+    const hasCost = e.cost !== undefined;
+    if (hasCost === (e.stones !== undefined)) return 'stones か cost のどちらか 1 つ';
+    if (hasCost) {
+      const entries: Array<[string, unknown]> = e.cost && typeof e.cost === 'object' ? Object.entries(e.cost) : [];
+      if (entries.length === 0) return '払うどうぐ (cost) が空';
+      for (const [id, n] of entries) {
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 99) return `払うどうぐの数は 1〜99 の整数 (${id}: ${String(n)})`;
+        if (!ITEMS[id]) return `払うどうぐの id が存在しない (${id})`;
+        if (ITEMS[id]!.key) return `だいじなものは払えない (${id})`;
+        if (id === e.itemId) return `払うどうぐと 受けとる品が同じ (${id})`;
+      }
+    } else if (!Number.isInteger(e.stones) || e.stones! < 1 || e.stones! > 99) return `魔石の数は 1〜99 の整数 (${String(e.stones)})`;
     const hasItem = typeof e.itemId === 'string';
     const hasEquip = typeof e.equipmentId === 'string';
     if (hasItem === hasEquip) return 'itemId か equipmentId のどちらか 1 つ';
