@@ -18,15 +18,16 @@ export interface AdventurerRankDef {
   title: string;
 }
 
-/** ランクのしきい。ランク 2〜4 で なかまの枠が 1 つずつ ひらく。
- *  ふたばのギルドの依頼 (4 件) で 2、こだまの杜まで (16 件) の 6〜7 割で 3、いしだたみの宿場まで (32 件) の 6〜7 割で 4。 */
+/** ランクのしきい。ランク 2〜4 で なかまの枠が 1 つずつ ひらく。本編の道の街のギルドの依頼を全部こなすと
+ *  ふたば 4・ほむら 9・こだま 14・どんぐり 18・かすみ 22・いしだたみ 27 件なので、2 は ふたば、3 は こだま (7 割で こだまの終わり)、
+ *  4 は いしだたみのあたり (8 割で いしだたみの終わり)。5・6 は呼び名だけ (6 は寄り道の街の依頼も要る)。 */
 export const ADVENTURER_RANKS: readonly AdventurerRankDef[] = [
   { rank: 1, guildQuests: 0, title: 'みならい冒険者' },
   { rank: 2, guildQuests: 2, title: 'かけだし冒険者' },
   { rank: 3, guildQuests: 10, title: '一人前の冒険者' },
-  { rank: 4, guildQuests: 20, title: 'うできき冒険者' },
+  { rank: 4, guildQuests: 22, title: 'うできき冒険者' },
   { rank: 5, guildQuests: 32, title: '熟練の冒険者' },
-  { rank: 6, guildQuests: 48, title: 'あおぞらの勇者' },
+  { rank: 6, guildQuests: 46, title: 'あおぞらの勇者' },
 ];
 
 /** 主人公を含めた人数の上限。 */

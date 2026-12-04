@@ -54,6 +54,6 @@ describe('冒険者ランク', () => {
 
   it('いつも見える目安の文', () => {
     expect(adventurerRankLine({ rank: 2, title: 'かけだし冒険者', done: 5, toNext: 3 })).toBe('冒険者ランク 2（つぎまで あと 3 依頼）');
-    expect(adventurerRankLine({ rank: 6, title: 'あおぞらの勇者', done: 48, toNext: null })).toBe('冒険者ランク 6');
+    expect(adventurerRankLine({ rank: 6, title: 'あおぞらの勇者', done: 46, toNext: null })).toBe('冒険者ランク 6');
   });
 });
