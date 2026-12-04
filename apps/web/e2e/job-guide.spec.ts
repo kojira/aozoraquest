@@ -52,7 +52,8 @@ test('つよさ: 主人公と仲間の ジョブの せつめい (390px)', async
   await guide.getByRole('button', { name: 'とじる' }).click();
   await page.getByRole('radio', { name: 'ミオ' }).click();
   await page.getByRole('button', { name: 'ミオの ジョブの せつめい' }).click();
-  await expect(guide).toContainText('倒れた仲間を起こせる');
+  await expect(guide).toContainText('仲間みんなを 回復し、支える');
+  await expect(guide).not.toContainText('目覚めの祈り');
   await expectNoOverflow(page);
   await shot(page, 'status-ally-guide.png');
 });
@@ -70,6 +71,7 @@ test('ギルド: 候補の「？」(390px)', async ({ page }) => {
   await shot(page, 'guild-candidates.png');
   await q.click();
   await expect(page.getByRole('dialog', { name: 'ジョブの せつめい' })).toContainText('すばやく動き');
+  await expect(page.getByRole('dialog', { name: 'ジョブの せつめい' })).not.toContainText('そうび');
   await expectNoOverflow(page);
   await shot(page, 'guild-guide.png');
 });
