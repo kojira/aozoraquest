@@ -1,7 +1,8 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { BATTLE_TUNING, ITEMS, SEARCH_TUNING, regionOf, regionsAround, townAt, worldOverlay } from '@aozoraquest/core';
-import { serverItem, serverSearch, serverTeleport, WorldServerError, type ScenarioMessage } from '@/lib/world-server';
+import { serverItem, serverSearch, serverTeleport, WorldServerError, type ScenarioMessage, type ServerParty } from '@/lib/world-server';
+import { restedParty } from '@/lib/use-field-heal';
 import { placedSearchFreeAt, placedStateText, placedTakenText } from '@/lib/placed-search-text';
 import { piecesFromServer } from '@/lib/use-world-shop';
 import type { CraftedPiece } from '@/lib/crafting';
@@ -14,7 +15,7 @@ import { soundPlayer } from '@/lib/sound/sound-player';
  * フィールドで使う どうぐ (やくそう/そらのしずく/そらのはね) と しらべる、
  * そらのはね帰還のワイプ進行。消費と在庫はサーバーが確定し、応答で表示を同期する。
  */
-export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower, setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked, setCraftedPieces }: {
+export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower, setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked, setCraftedPieces, setParty }: {
   agent: Agent | null;
   did: string | null;
   combat: { maxHp: number; maxMp: number } | null;
@@ -38,6 +39,8 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
   fieldItemBlocked: () => boolean;
   /** 宝箱から装備が出たら所持個体を応答で更新する (D-CHEST-001)。 */
   setCraftedPieces: Dispatch<SetStateAction<CraftedPiece[]>>;
+  /** そらのはねで街に着いたら 仲間も休ませる (HUD の仲間の数字。D-HUD-PARTY-001)。 */
+  setParty: Dispatch<SetStateAction<ServerParty>>;
 }) {
   const { herbStock, setHerbStock, tonicStock, setTonicStock, featherStock, setFeatherStock, materialsRef, setMaterialsView, applyServerMaterials, subtractMaterial, openedRef } = inventory;
   /** そらのはね帰還のワイプ待ち (cover 完了時に onCoverDone がテレポートを実行する) */
@@ -81,6 +84,7 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
             setWs(wsRef.current);
             // そらのはね消費はサーバー確定 → 在庫を応答で同期。
             setFeatherStock(res.materials['sky-feather'] ?? 0);
+            setParty(restedParty);
             materialsRef.current = res.materials;
             setMaterialsView({ ...res.materials });
           })
@@ -91,7 +95,7 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
     }
     // エンカウントは serverMove が既に封印済み (battle は準備完了) なので覆い切ったら開くだけ。
     setWipe('reveal');
-  }, [scheduleSave, agent, materialsRef, moveBusyRef, setFeatherStock, setMaterialsView, setNotice, setWipe, setWs, tokenRef, wsRef]);
+  }, [scheduleSave, agent, materialsRef, moveBusyRef, setFeatherStock, setMaterialsView, setNotice, setParty, setWipe, setWs, tokenRef, wsRef]);
   const onRevealDone = useCallback(() => setWipe(null), [setWipe]);
   // hold タイムアウト (通常は到達しない。serverMove は遭遇 state を同期で返すので hold に入らない)。
   // 保険としてマップに開き直す。

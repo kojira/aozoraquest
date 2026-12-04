@@ -30,12 +30,13 @@ function setup() {
   let ws: Vitals | null = WS;
   const notices: Array<string | null> = [];
   const setServerPower = vi.fn();
+  const setParty = vi.fn();
   const hook = renderHook(() => {
     const inventory = useWorldInventory();
     const b = useWorldBattle({
       agent: {} as Agent, setQuest: () => {}, flagsRef: { current: [] }, pendingNoticesRef: { current: [] }, flushScenarioNotices: () => {},
       tokenRef: { current: undefined }, setWs: (f) => { ws = typeof f === 'function' ? f(ws) : f; }, setNotice: (n) => { notices.push(n); },
-      scheduleSave: () => {}, inventory, setServerPower, archetypeRef: { current: null }, didRef: { current: null }, onPieces: () => {},
+      scheduleSave: () => {}, inventory, setServerPower, archetypeRef: { current: null }, didRef: { current: null }, onPieces: () => {}, setParty,
     });
     return { inventory, b };
   });
@@ -44,7 +45,7 @@ function setup() {
     hook.result.current.b.battleRef.current = battle;
     hook.result.current.b.setBattle(battle);
   });
-  return { hook, start, notices, setServerPower, ws: () => ws };
+  return { hook, start, notices, setServerPower, setParty, ws: () => ws };
 }
 
 describe('戦闘の読み直し (#1006)', () => {
@@ -76,11 +77,12 @@ describe('戦闘の読み直し (#1006)', () => {
   });
 
   it('戦闘が無ければ (決着ずみ) 閉じて、権威 state の HP・位置・在庫・パワーを写す。報酬は足さない', async () => {
-    const { hook, start, notices, setServerPower, ws } = setup();
+    const { hook, start, notices, setServerPower, setParty, ws } = setup();
     await start(5);
     turn.mockRejectedValueOnce(new WorldServerError('戦闘中でない', 409, 'battle_error'));
     current.mockResolvedValue({ battle: null });
-    state.mockResolvedValue({ state: { x: 7, y: 8, carryHp: 11, materials: { herb: 2 }, power: 4, activeQuests: [] }, initialized: true, token: 'tk' });
+    const party = { ids: ['g:1'], hp: { 'g:1': 3 } };
+    state.mockResolvedValue({ state: { x: 7, y: 8, carryHp: 11, materials: { herb: 2 }, power: 4, activeQuests: [], party }, initialized: true, token: 'tk' });
     await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
     await waitFor(() => expect(state).toHaveBeenCalledOnce());
     await waitFor(() => expect(hook.result.current.inventory.herbStock).toBe(2));
@@ -88,7 +90,19 @@ describe('戦闘の読み直し (#1006)', () => {
     expect(notices).toContain(BATTLE_ALREADY_OVER);
     expect(ws()).toMatchObject({ x: 7, y: 8, hp: 11, mp: null });
     expect(setServerPower).toHaveBeenCalledWith(4);
+    expect(setParty).toHaveBeenCalledWith(party); // HUD の仲間の数字も権威 state に (D-HUD-PARTY-001)
     expect(hook.result.current.b.battleRef.current).toBeNull();
+  });
+
+  it('決着の応答の party を、決着をタップしたときに world の party へ写す (HUD の仲間の数字。D-HUD-PARTY-001)', async () => {
+    const { hook, start, setParty } = setup();
+    await start(2);
+    const party = { ids: ['g:1'], hp: { 'g:1': 0 }, mp: { 'g:1': 2 } };
+    turn.mockResolvedValueOnce({ state: { ...bs(3), outcome: 'win' }, events: [], outcome: 'win', awarded: {}, materials: {}, carryHp: 20, party });
+    await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
+    expect(setParty).not.toHaveBeenCalled(); // メッセージを読み終えるまでは前のまま
+    await act(async () => { await hook.result.current.b.onMessageAdvance(); });
+    expect(setParty).toHaveBeenCalledWith(party);
   });
 
   // 遭遇の記録が書けなかった (D-MOVE-PERF-002): ターン 0 のまま記録が無いのは「終わっていた」ではない。

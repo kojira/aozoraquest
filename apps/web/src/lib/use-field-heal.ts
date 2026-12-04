@@ -17,6 +17,14 @@ export function fieldMembers(hero: Combatant | null, heroJob: { archetype: HeroC
   return [{ id: 'hero', c: h }, ...partyDefsOf(party, recruitById, heroJob.level).map((d) => ({ id: d.id, c: partyMemberCombatant(d, heroJob.level, carry) }))];
 }
 
+/** 休んだ party (宿屋・街・そらのはね)。edge の restedParty と同じ決まり: 生きている仲間は全快 (hp/mp を消す)、倒れた仲間 (HP 0) は倒れたまま (D-REVIVE-001)。
+ *  これらの応答は party を返さないので、HUD の仲間の数字 (D-HUD-PARTY-001) をここで合わせる。 */
+export function restedParty(party: ServerParty): ServerParty {
+  const { hp: _hp, mp: _mp, ...rest } = party;
+  const down = Object.fromEntries(Object.entries(party.hp ?? {}).filter(([id, v]) => v <= 0 && party.ids.includes(id)));
+  return { ...rest, ids: [...party.ids], ...(Object.keys(down).length ? { hp: down } : {}) };
+}
+
 /**
  * フィールドの回復 (D-PARTY-003): 回復のとくぎ と、やくそう・しずくを仲間に。確かめと書き込みはサーバー (応答で表示を合わせる)。
  * 主人公だけのやくそう・しずくは今までどおり useWorldFieldItems。
