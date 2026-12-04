@@ -33,7 +33,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   reroll: (rkey: string) => Promise<ServerPartyCandidates>;
   onClose: () => void;
 }) {
-  const [data, setData] = useState<{ party: ServerParty; flags: string[] } | null>(null);
+  const [data, setData] = useState<{ party: ServerParty; questsDone: string[] } | null>(null);
   const [offer, setOffer] = useState<ServerPartyCandidates | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const [swapIn, setSwapIn] = useState<RecruitCandidate | null>(null);
@@ -91,7 +91,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   // 今のデータに無い id (admin で消した冒険者) は数えず、送らない (edge も同じく落とす)。
   const members = data ? partyDefsOf(data.party, recruitById, jobLevel) : [];
   const ids = members.map((m) => m.id);
-  const cap = data ? partyCapacity(data.flags) - 1 : 0;
+  const cap = data ? partyCapacity(data.questsDone) - 1 : 0;
   const offered = (offer?.candidates ?? []).filter((c) => !ids.includes(c.id));
   const canReroll = !!offer && offer.power >= offer.rerollPower;
   const add = (c: RecruitCandidate) => {

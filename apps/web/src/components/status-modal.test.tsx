@@ -90,7 +90,7 @@ describe('AllyStatusModal (#893)', () => {
   it('メニューの「なかま」で名前を押すと、partyCombatants と同じ 5 つの値・とくぎ・つぎの Lv までが出る。Escape は つよさだけを閉じる', async () => {
     const party: ServerParty = { ids: [MIO.id], members: [MIO], hp: { [MIO.id]: 7 } };
     const onClose = vi.fn();
-    render(<PartyModal jobLevel={3} load={async () => ({ party, flags: [] })} onClose={onClose} />);
+    render(<PartyModal jobLevel={3} load={async () => ({ party, questsDone: [] })} onClose={onClose} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ミオの つよさ' }));
     const box = detail('ミオ');
@@ -111,7 +111,7 @@ describe('AllyStatusModal (#893)', () => {
   });
 
   it('ギルドの候補は、名前を押すと 入ったときの Lv で開く。けいけんちは出さず、くわえるボタンは そのまま', async () => {
-    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, flags: ['futaba_letter_done'] })} save={vi.fn()}
+    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, questsDone: [] })} save={vi.fn()}
       candidates={async () => ({ day: '2026-11-05', candidates: [SORA], power: 3, rerollPower: 5 })} reroll={vi.fn()} onClose={vi.fn()} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ソラの つよさ' }));
