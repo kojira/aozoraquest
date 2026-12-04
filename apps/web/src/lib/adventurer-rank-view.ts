@@ -57,3 +57,10 @@ export function partyLockedLines(questsDone: readonly string[]): string[] {
   const r = adventurerRank(questsDone);
   return [`なかまを つれて いけるのは 冒険者ランク 2 から。ギルドの依頼を あと ${r.toNext ?? 0} こ こなしてね。`];
 }
+
+/** 会話の最後の行の後ろに ランクの目安を添える (受付のメニュー。行を足すと選択肢までの送りが増えるので同じ行に。rank が null なら そのまま)。 */
+export function withRankOnLast<T extends { text: string }>(lines: readonly T[], rank: string | null): T[] {
+  if (!rank || lines.length === 0) return [...lines];
+  const last = lines[lines.length - 1]!;
+  return [...lines.slice(0, -1), { ...last, text: `${last.text}　${rank}` }];
+}

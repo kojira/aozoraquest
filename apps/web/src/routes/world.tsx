@@ -67,7 +67,7 @@ import { useLatestRef } from '@/lib/use-latest-ref';
 import { useWorldKeyboardWalk } from '@/lib/use-world-keyboard-walk';
 import { useWorldInventory } from '@/lib/use-world-inventory';
 import { useNpcQuestTalk } from '@/lib/use-npc-quest-talk';
-import { hudRankLabel, rankLine } from '@/lib/adventurer-rank-view';
+import { hudRankLabel, rankLine, withRankOnLast } from '@/lib/adventurer-rank-view';
 import { useInnTalk } from '@/lib/use-inn-talk';
 import { piecesFromServer, shopTownAt, useWorldShop } from '@/lib/use-world-shop';
 import { useMarket } from '@/lib/use-market';
@@ -599,8 +599,8 @@ function WorldScreen() {
               conversationStep={npcTalk}
               anchor="map"
               // 先頭の表情タグは外し、登録済みの表情画像だけ行ごとに出す (D-DIALOGUE-005)。
-              // 受付のメニューには冒険者ランクの目安を添える (D-RANK-001)。
-              lines={[...(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines)), ...(npcTalk.guild === 'menu' ? [{ text: rankLine(quest.done) }] : []), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
+              // 受付のメニューは最後の行に冒険者ランクの目安を添える (行を足すと選択肢までの送りが 1 回増える。D-RANK-001)。
+              lines={[...withRankOnLast(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines), npcTalk.guild === 'menu' ? rankLine(quest.done) : null), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
               portrait={npcTalkPortrait(npcTalk.npc)}
               // 依頼は「うけますか？」に はい と答えたときだけ受注する (#659)。いいえ は閉じるだけで、
               // また話せば聞ける。受注もサーバーが正。
