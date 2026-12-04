@@ -14,14 +14,14 @@ import { handleQuestComplete } from '../src/game-quest';
 import { handlePartySet } from '../src/party-route';
 import { partyWithBattleBond } from '../src/party-bond';
 import { handleFieldSkill, handleItem } from '../src/field-heal';
-import { GS, guildRoom, LETTER, makeEnv, near, NOW, pds, RECEPTION, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'),
   mon('weak', { storyOnly: true, tier: 2, hp: 1, stats: [1, 1, 1, 1, 1] }),
   mon('slow', { storyOnly: true, tier: 2, hp: 9999, stats: [1, 999, 1, 1, 1] }),
   mon('brute', { storyOnly: true, tier: 3, level: 99, hp: 9999, stats: [999, 999, 999, 1, 1] })];
-const CH2 = [LETTER, 'yuuhi_feather_done'];
+const CH2 = rankDone(3);
 
 async function settle(env: ResolverEnv, battleId: string, command: 'attack' | 'guard' | 'flee') {
   for (let turn = 0; turn < 300; turn++) {
@@ -49,7 +49,7 @@ describe('きずな (D-PARTY-004)', () => {
       ],
     });
     const q = (id: string) => ({ id, title: id, npcId: 'npc-q', intro: ['たのむ'], done: ['ありがとう'], objective: { kind: 'collect' as const, itemId: 'herb', count: 1 } });
-    setGameQuests([q('q-main'), q('q-side')]);
+    setGameQuests([...GUILD_QUESTS, q('q-main'), q('q-side')]);
     setScenario([{ id: 'e-main', title: '章', when: [{ kind: 'questDone', questId: 'q-main' }], setFlags: ['ch-main'] }]);
   });
   afterAll(() => { setScenario(null); setGameQuests(null); setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); });
@@ -57,7 +57,7 @@ describe('きずな (D-PARTY-004)', () => {
 
   async function battle(story: string, command: 'attack' | 'guard' | 'flee', party = { ids: ['r-1', 'r-2'], hp: { 'r-2': 0 } } as NonNullable<ReturnType<typeof GS>['party']>) {
     const env = await makeEnv();
-    const m = pds(GS({ flags: CH2, party }));
+    const m = pds(GS({ questsDone: CH2, party }));
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById(story));
     const r = await settle(env, enc.battleId, command);
@@ -166,7 +166,7 @@ describe('きずな (D-PARTY-004)', () => {
 
   it('パーティから外すと その人の bond・bondHeal が消える', async () => {
     const env = await makeEnv();
-    const m = pds(GS({ flags: CH2, party: { ids: ['r-1', 'r-2'], bond: { 'r-1': 30, 'r-2': 70 }, bondHeal: { 'r-1': 100, 'r-2': 200 } } }));
+    const m = pds(GS({ questsDone: CH2, party: { ids: ['r-1', 'r-2'], bond: { 'r-1': 30, 'r-2': 70 }, bondHeal: { 'r-1': 100, 'r-2': 200 } } }));
     globalThis.fetch = m.fn;
     await handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW);
     expect(m.gs().party).toMatchObject({ ids: ['r-1'], bond: { 'r-1': 30 }, bondHeal: { 'r-1': 100 } });

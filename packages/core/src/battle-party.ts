@@ -17,23 +17,12 @@ import { skillTargetsDownAlly } from './revive.js';
 import type { RecruitDef } from './recruits.js';
 import type { GearSelection } from './equipment.js';
 
-/** 入れられる人数 (主人公を含む) が増える章の終わりのフラグ。どれも無ければ 1 人。 */
-export const PARTY_SIZE_FLAGS: ReadonlyArray<readonly [flag: string, size: number]> = [
-  ['futaba_letter_done', 2],
-  ['yuuhi_feather_done', 3],
-  ['soyogi_feather_done', 4],
-];
 /** からだが空の仲間に自動で着せる防具と、着せはじめる Lv (D-PARTY-004 §9: 最初の Lv1 から)。 */
 export const PARTY_ARMOR = { id: 'ar-cloth', fromLevel: 1 } as const;
 /** 全体回復を使う目安 (味方の誰かがこの割合を下回ったら)。 */
 const PARTY_HEAL_BELOW = 0.5;
 /** さくせん ごとの回復の目安 (D-PARTY-004 §1)。ガンガン・じゅもんせつやく は 25%、いのちだいじに は 65%。 */
 const TACTIC_HEAL_BELOW: Record<Exclude<AllyMode, 'manual'>, number> = { gangan: 0.25, inochi: 0.65, jumon: 0.25 };
-
-/** 主人公を含めた、いま入れられる人数。 */
-export function partyCapacity(flags: readonly string[]): number {
-  return PARTY_SIZE_FLAGS.reduce((n, [flag, size]) => (flags.includes(flag) ? Math.max(n, size) : n), 1);
-}
 
 /** 持ちこしの HP/MP (仲間の id ごと)。値が無い仲間は全快。 */
 export interface PartyCarry {

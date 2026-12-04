@@ -54,7 +54,7 @@ describe('ジョブの せつめい (D-JOB-GUIDE-001)', () => {
   });
 
   it('ギルド: 候補の「？」で その候補の職の せつめい', async () => {
-    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, flags: ['futaba_letter_done'] })} save={vi.fn()}
+    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, questsDone: [] })} save={vi.fn()}
       candidates={async () => ({ day: '2026-11-05', candidates: [SORA], power: 3, rerollPower: 5 })} reroll={vi.fn()} onClose={vi.fn()} />);
     await act(async () => {});
     const q = screen.getByRole('button', { name: 'ソラの ジョブの せつめい' });

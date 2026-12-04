@@ -6,6 +6,7 @@ import { WorldServerError } from './world-server';
 import { guildReception } from './npc-talk';
 import { PARTY_LINES } from './party-lines';
 import { useNpcQuestTalk } from './use-npc-quest-talk';
+import { guildQuests, rankDone } from './adventurer-rank-test-quests';
 
 const accept = vi.hoisted(() => vi.fn());
 const complete = vi.hoisted(() => vi.fn());
@@ -44,32 +45,31 @@ describe('useNpcQuestTalk ギルドの「依頼を見る」', () => {
   });
 });
 
-describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001)', () => {
+describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001 / D-RANK-001)', () => {
   const GUILD: NpcDef = { ...DESK, guildReception: true };
-  const flagsRef = { current: [] as string[] };
   const renderWith = () => renderHook(() => useNpcQuestTalk({
-    agent: null, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef, materialsRef: { current: {} },
+    agent: null, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
     applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
   }));
-  beforeEach(() => { setNpcs([GUILD]); setStory({ recruits: [{ id: 'r', name: 'カイト', archetype: 'warrior', guild: 'desk', line: 'よろしく。' }] }); });
-  afterEach(() => { setStory(null); setNpcs(null); flagsRef.current = []; });
+  beforeEach(() => { setNpcs([GUILD]); setGameQuests(guildQuests(GUILD.id)); setStory({ recruits: [{ id: 'r', name: 'カイト', archetype: 'warrior', guild: 'desk', line: 'よろしく。' }] }); });
+  afterEach(() => { setStory(null); setGameQuests(null); setNpcs(null); });
   const labels = (r: ReturnType<typeof renderWith>['result']) => r.current.npcChoices?.map(c => c.label);
 
-  it('第1章の終わり (futaba_letter_done) から出る。ガチャ (D-PARTY-002) では名前つきの冒険者がいなくても毎日来るので出る', () => {
+  it('冒険者ランク 2 (ギルドの依頼を報告した数) から出る。ガチャ (D-PARTY-002) では名前つきの冒険者がいなくても毎日来るので出る', () => {
     const { result } = renderWith();
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
     expect(labels(result)).not.toContain('なかまを さがす');
-    flagsRef.current = ['futaba_letter_done'];
+    act(() => result.current.setQuest({ activeQuests: [], done: rankDone(2) }));
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
-    expect(labels(result)).toEqual(['依頼を見る', '報告する', 'なかまを さがす', '話す', 'やめる']);
+    expect(labels(result)).toContain('なかまを さがす');
     setStory({ recruits: [] });
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
     expect(labels(result)).toContain('なかまを さがす');
   });
 
   it('選ぶと guild: party の段になる (編成画面を開く)', () => {
-    flagsRef.current = ['futaba_letter_done'];
     const { result } = renderWith();
+    act(() => result.current.setQuest({ activeQuests: [], done: rankDone(2) }));
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
     act(() => { void result.current.npcChoices!.find(c => c.label === 'なかまを さがす')!.onSelect(); });
     expect(result.current.npcTalk?.guild).toBe('party');

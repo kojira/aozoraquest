@@ -7,13 +7,13 @@
  * - targetIndex は handleTurn まで届き、2 体目に当たる
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { setInteriors, setMonsterOverrides, setNpcs, setStory, storyBattleById, townAt, worldOverlay, wrap, type MonsterDef } from '@aozoraquest/core';
+import { setInteriors, setMonsterOverrides, setNpcs, setStory, storyBattleById, townAt, worldOverlay, wrap, type MonsterDef, setGameQuests } from '@aozoraquest/core';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { handleMove, handleTeleport, handleTurn, sealEncounter, type ResolverEnv } from '../src/battle-resolver';
 import { handlePartySet } from '../src/party-route';
 import { handleInnRest } from '../src/inn-rest';
 import { signPosition } from '../src/world-token';
-import { GS, guildRoom, LETTER, makeEnv, near, far, NOW, pds, RECEPTION, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, far, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'),
@@ -35,6 +35,7 @@ describe('パーティ (D-PARTY-001)', () => {
     setMonsterOverrides(MONS);
     setInteriors([guildRoom()], []);
     setNpcs([RECEPTION]);
+    setGameQuests(GUILD_QUESTS);
     setStory({
       battles: [
         { id: 'b-boss', monsterId: 'boss', count: 1, winFlag: 'beat-boss' },
@@ -51,7 +52,7 @@ describe('パーティ (D-PARTY-001)', () => {
       ],
     });
   });
-  afterAll(() => { setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); });
+  afterAll(() => { setGameQuests(null); setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); });
   afterEach(() => { globalThis.fetch = orig; });
 
   describe('POST /api/party', () => {
@@ -59,7 +60,7 @@ describe('パーティ (D-PARTY-001)', () => {
     // ここは「もう入れている人」の扱い (残せる・外すと持ちこしが消える・人数) を見る。
     it('外した仲間の持ちこしは消える', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER, 'yuuhi_feather_done'], party: { ids: ['r-2', 'r-1'], hp: { 'r-2': 3, 'r-1': 2 }, mp: { 'r-2': 1 } } }));
+      const m = pds(GS({ questsDone: rankDone(3), party: { ids: ['r-2', 'r-1'], hp: { 'r-2': 3, 'r-1': 2 }, mp: { 'r-2': 1 } } }));
       globalThis.fetch = m.fn;
       const r = await handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW);
       expect(r.party).toMatchObject({ ids: ['r-1'], hp: { 'r-1': 2 } });
@@ -68,23 +69,39 @@ describe('パーティ (D-PARTY-001)', () => {
 
     it('受付のそばでなければ 403', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
+      const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] } }));
       globalThis.fetch = m.fn;
       await expect(handlePartySet(env, USER, 'g-bluesky', [], far(env), NOW)).rejects.toMatchObject({ status: 403 });
       expect(m.gs().party).toEqual({ ids: ['r-1'] });
     });
 
-    it('入れられる人数を超えると 400 (章の人数を超える)。まだ組めなければ party_locked', async () => {
+    it('入れられる人数は冒険者ランクで決まり、超えると 400 party_full。ランク 1 なら party_locked (D-RANK-001)', async () => {
       const env = await makeEnv();
-      globalThis.fetch = pds(GS({ flags: [LETTER], party: { ids: ['r-1', 'r-2'] } })).fn;
-      await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2'], near(env), NOW)).rejects.toMatchObject({ status: 400, code: 'party_full' });
-      globalThis.fetch = pds(GS({ flags: [], party: { ids: ['r-1'] } })).fn;
+      globalThis.fetch = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1', 'r-2'] } })).fn;
+      await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2'], near(env), NOW)).rejects.toMatchObject({ status: 400, code: 'party_full', message: expect.stringContaining('冒険者ランク 3') });
+      const three = pds(GS({ questsDone: rankDone(3), party: { ids: ['r-1', 'r-2'] } }));
+      globalThis.fetch = three.fn;
+      await handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2'], near(env), NOW);
+      expect(three.gs().party?.ids).toEqual(['r-1', 'r-2']);
+      globalThis.fetch = pds(GS({ questsDone: rankDone(3), party: { ids: ['r-1', 'r-2', 'r-3'] } })).fn;
+      await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2', 'r-3'], near(env), NOW)).rejects.toMatchObject({ status: 400, code: 'party_full' });
+      // ランクのしきいの 1 つ手前 (ギルドの依頼 1 つ足りない) は、まだ 2 人。
+      globalThis.fetch = pds(GS({ questsDone: rankDone(3).slice(1), party: { ids: ['r-1', 'r-2'] } })).fn;
+      await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2'], near(env), NOW)).rejects.toMatchObject({ code: 'party_full' });
+      // ランクより多く入っていても (前のきまりで入れた人)、はずすだけなら通す。
+      const over = pds(GS({ questsDone: [], party: { ids: ['r-1', 'r-2'] } }));
+      globalThis.fetch = over.fn;
+      await handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW);
+      await handlePartySet(env, USER, 'g-bluesky', [], near(env), NOW);
+      expect(over.gs().party?.ids ?? []).toEqual([]);
+      // 本編のフラグ (章の終わり) やギルドの依頼でない依頼をいくら済ませても、ランク 1 のまま組めない。
+      globalThis.fetch = pds(GS({ flags: ['futaba_letter_done', 'yuuhi_feather_done', 'soyogi_feather_done'], questsDone: ['not-a-guild-quest'], party: { ids: ['r-1'] } })).fn;
       await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW)).rejects.toMatchObject({ status: 400, code: 'party_locked' });
     });
 
     it('もう入れている人は、紹介の条件や minLevel が合わなくても残せる', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER, 'yuuhi_feather_done'], party: { ids: ['r-late', 'r-high'] } }));
+      const m = pds(GS({ questsDone: rankDone(3), party: { ids: ['r-late', 'r-high'] } }));
       globalThis.fetch = m.fn;
       await handlePartySet(env, USER, 'g-bluesky', ['r-late', 'r-high'], near(env), NOW);
       expect(m.gs().party?.ids).toEqual(['r-late', 'r-high']);
@@ -93,7 +110,7 @@ describe('パーティ (D-PARTY-001)', () => {
     it('知らない id (admin のデータから消えた冒険者) が state に残っていても、外せて、その id は消える', async () => {
       const env = await makeEnv();
       const stale = { ids: ['gone', 'r-1'], hp: { gone: 3, 'r-1': 2 } };
-      const m = pds(GS({ flags: [LETTER], party: stale }));
+      const m = pds(GS({ questsDone: rankDone(2), party: stale }));
       globalThis.fetch = m.fn;
       const r = await handlePartySet(env, USER, 'g-bluesky', ['gone', 'r-1'], near(env), NOW);
       expect(r.party.ids).toEqual(['r-1']);
@@ -104,7 +121,7 @@ describe('パーティ (D-PARTY-001)', () => {
   describe('戦闘', () => {
     it('仲間がいると敵 1 体でも multi で解く (allies に仲間が並ぶ)', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
+      const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
       expect(enc.state.allies).toHaveLength(2);
@@ -115,7 +132,7 @@ describe('パーティ (D-PARTY-001)', () => {
 
     it('倒れた仲間 (HP 0 の持ちこし) は出ない', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'], hp: { 'r-1': 0 } } }));
+      const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'], hp: { 'r-1': 0 } } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
       expect(enc.state.allies ?? [enc.state.player]).toHaveLength(1);
@@ -126,7 +143,7 @@ describe('パーティ (D-PARTY-001)', () => {
       const solo = pds(GS());
       globalThis.fetch = solo.fn;
       const one = await sealEncounter(env, USER, solo.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
-      const duo = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
+      const duo = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] } }));
       globalThis.fetch = duo.fn;
       const two = await sealEncounter(env, USER, duo.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
       expect(two.state.allies).toHaveLength(2);
@@ -139,7 +156,7 @@ describe('パーティ (D-PARTY-001)', () => {
 
     it('台本負け (scripted) にも仲間が加わる (全員倒れて負ける。D-HOMURA-SHOW-001)', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
+      const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-x'));
       expect(enc.state.allies).toHaveLength(2);
@@ -159,7 +176,7 @@ describe('パーティ (D-PARTY-001)', () => {
 
     it('敵 1 体でも、やくそうの targetIndex=1 は仲間に届く (D-PARTY-003)', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], materials: { herb: 1 }, party: { ids: ['r-1'], hp: { 'r-1': 2 } } }));
+      const m = pds(GS({ questsDone: rankDone(2), materials: { herb: 1 }, party: { ids: ['r-1'], hp: { 'r-1': 2 } } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
       const r = await handleTurn(env, USER, enc.battleId, 0, 'herb', NOW, undefined, 0, 1);
@@ -168,7 +185,7 @@ describe('パーティ (D-PARTY-001)', () => {
 
     it('決着で仲間の HP/MP を持ちこす (満タンの仲間は書かない)', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER], party: { ids: ['r-1'] } }));
+      const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] } }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
       const r = await fight(env, enc.battleId, 'attack');
@@ -215,6 +232,8 @@ describe('パーティ (D-PARTY-001)', () => {
 
 describe('群れ (D-PARTY-001 P4)', () => {
   const orig = globalThis.fetch;
+  beforeAll(() => { setNpcs([RECEPTION]); setGameQuests(GUILD_QUESTS); });
+  afterAll(() => { setGameQuests(null); setNpcs(null); });
   afterEach(() => { globalThis.fetch = orig; setStory(null); });
   /** フィールドで群れになる seed を探す (encounterGroupSize と同じ判定)。 */
   const groupSeed = async (x: number, y: number) => {
@@ -227,15 +246,15 @@ describe('群れ (D-PARTY-001 P4)', () => {
   };
   const far = () => { const s = worldOverlay().spawn; return { x: wrap(s.x + 40), y: s.y }; };
 
-  it('futaba_letter_done の後だけ群れが出る (前は今のまま 1 体)', async () => {
+  it('冒険者ランク 2 (パーティを組める) から群れが出る (前は今のまま 1 体)', async () => {
     const env = await makeEnv();
     const { x, y } = far();
     const seed = await groupSeed(x, y);
     globalThis.fetch = pds(GS()).fn;
     const before = await sealEncounter(env, USER, GS(), x, y, seed, NOW);
     expect(before.state.enemies ?? [before.state.monster]).toHaveLength(1);
-    globalThis.fetch = pds(GS({ flags: [LETTER] })).fn;
-    const after = await sealEncounter(env, USER, GS({ flags: [LETTER] }), x, y, seed, NOW);
+    globalThis.fetch = pds(GS({ questsDone: rankDone(2) })).fn;
+    const after = await sealEncounter(env, USER, GS({ questsDone: rankDone(2) }), x, y, seed, NOW);
     expect(after.state.enemies!.length).toBeGreaterThan(1);
   });
 
@@ -245,37 +264,50 @@ describe('群れ (D-PARTY-001 P4)', () => {
     const { x, y } = far();
     const tier = tierForRegion(regionOf(x, y));
     setStory({ battles: [], recruits: ['warrior', 'miko', 'mage'].map((archetype, i) => ({ id: `r-${i + 1}`, name: `n${i}`, archetype: archetype as 'warrior', guild: 'g-bluesky', line: 'よろしく。' })) });
-    const flags = [LETTER, 'yuuhi_feather_done', 'soyogi_feather_done'];
+    const done = rankDone(4);
     const full = { ids: ['r-1', 'r-2', 'r-3'] };
     const oneDown = { ids: ['r-1', 'r-2', 'r-3'], hp: { 'r-3': 0 } };
     let differ = 0;
     for (let seed = 1; seed < 400; seed++) {
       for (const [party, size] of [[full, 4], [oneDown, 3], [undefined, 1]] as const) {
-        globalThis.fetch = pds(GS({ flags, ...(party ? { party } : {}) })).fn;
-        const r = await sealEncounter(env, USER, GS({ flags, ...(party ? { party } : {}) }), x, y, seed, NOW);
+        globalThis.fetch = pds(GS({ questsDone: done, ...(party ? { party } : {}) })).fn;
+        const r = await sealEncounter(env, USER, GS({ questsDone: done, ...(party ? { party } : {}) }), x, y, seed, NOW);
         expect(r.state.allies?.length ?? 1).toBe(size);
         expect(r.state.enemies?.length ?? 1).toBe(encounterGroupSize(tier, seed, MONSTERS_BY_ID[r.monsterId]!, true, size));
       }
-      const main = MONSTERS_BY_ID[(await sealEncounter(env, USER, GS({ flags }), x, y, seed, NOW)).monsterId]!;
+      const main = MONSTERS_BY_ID[(await sealEncounter(env, USER, GS({ questsDone: done }), x, y, seed, NOW)).monsterId]!;
       if (encounterGroupSize(tier, seed, main, true, 4) !== encounterGroupSize(tier, seed, main, true, 1)) differ++;
     }
     expect(differ).toBeGreaterThan(10);
+  });
+
+  it('戦闘に出る仲間は冒険者ランクで連れていける人数まで (前のきまりで多く入れていても。D-RANK-001)', async () => {
+    const env = await makeEnv();
+    const { x, y } = far();
+    setStory({ battles: [], recruits: ['warrior', 'miko', 'mage'].map((archetype, i) => ({ id: `r-${i + 1}`, name: `n${i}`, archetype: archetype as 'warrior', guild: 'g-bluesky', line: 'よろしく。' })) });
+    const party = { ids: ['r-1', 'r-2', 'r-3'] };
+    for (const [rank, size] of [[1, 1], [2, 2], [3, 3], [4, 4]] as const) {
+      const gs = GS({ questsDone: rankDone(rank), party });
+      globalThis.fetch = pds(gs).fn;
+      const r = await sealEncounter(env, USER, gs, x, y, 7, NOW);
+      expect(r.state.allies?.length ?? 1).toBe(size);
+    }
   });
 
   it('ふたばの近く (sky-slime 固定) とストーリー戦は今のまま', async () => {
     const env = await makeEnv();
     const s = worldOverlay().spawn;
     for (let seed = 1; seed < 300; seed++) {
-      globalThis.fetch = pds(GS({ flags: [LETTER] })).fn;
-      const near = await sealEncounter(env, USER, GS({ flags: [LETTER] }), s.x, wrap(s.y + 1), seed, NOW);
+      globalThis.fetch = pds(GS({ questsDone: rankDone(2) })).fn;
+      const near = await sealEncounter(env, USER, GS({ questsDone: rankDone(2) }), s.x, wrap(s.y + 1), seed, NOW);
       expect(near.state.enemies ?? [near.state.monster]).toHaveLength(1);
     }
     setStory({ battles: [{ id: 'b-one', monsterId: 'sky-slime', count: 1, winFlag: 'w1' }] });
     const { storyBattleById } = await import('@aozoraquest/core');
     const { x, y } = far();
     const seed = await groupSeed(x, y);
-    globalThis.fetch = pds(GS({ flags: [LETTER] })).fn;
-    const story = await sealEncounter(env, USER, GS({ flags: [LETTER] }), x, y, seed, NOW, undefined, undefined, undefined, storyBattleById('b-one'));
+    globalThis.fetch = pds(GS({ questsDone: rankDone(2) })).fn;
+    const story = await sealEncounter(env, USER, GS({ questsDone: rankDone(2) }), x, y, seed, NOW, undefined, undefined, undefined, storyBattleById('b-one'));
     expect(story.state.enemies ?? [story.state.monster]).toHaveLength(1);
   });
 });

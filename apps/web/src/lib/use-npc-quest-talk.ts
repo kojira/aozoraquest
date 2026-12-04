@@ -159,10 +159,11 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     const o = q.objective;
     const said = o.kind === 'talk' ? [o.line, `『${q.title}』を達成した！`] : q.done;
     try {
+      const doneBefore = questRef.current.done;
       const res = await serverQuestComplete(agent, q.id, o.kind === 'talk' ? tokenRef.current : undefined, choice);
       setQuest(questStateOf(res));
-      // 章の終わりの依頼で入れられる人数が増えたら知らせる (D-PARTY-001 §8)。
-      const grown = !!res.flags && partyCapacity(res.flags) > partyCapacity(flagsRef.current);
+      // ギルドの依頼で入れられる人数 (冒険者ランク。D-RANK-001) が増えたら知らせる。
+      const grown = partyCapacity(res.questsDone ?? doneBefore) > partyCapacity(doneBefore);
       if (res.flags) flagsRef.current = res.flags;
       setServerPower(res.power);
       applyServerMaterials(res.materials);
@@ -236,8 +237,9 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     const { state } = await serverState(agent);
     if (state.flags) flagsRef.current = state.flags;
     setParty(state.party ?? { ids: [] });
-    return { party: state.party ?? { ids: [] }, flags: state.flags ?? [] };
-  }, [agent, flagsRef]);
+    setQuest(questStateOf(state));
+    return { party: state.party ?? { ids: [] }, questsDone: state.questsDone ?? [] };
+  }, [agent, flagsRef, setQuest]);
   const partySave = useCallback(async (guild: string, ids: string[], payRkey?: string) => {
     if (!agent) throw new Error('サーバーに接続できない');
     const r = await serverPartySet(agent, guild, ids, tokenRef.current, payRkey);
@@ -281,7 +283,7 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
   if (npcTalk?.guild === 'menu') {
     const npc = npcTalk.npc;
     // ガチャ (D-PARTY-002) ではどのギルドにも毎日 冒険者が来る。切ったとき (§6) は名前つきの冒険者がいるときだけ。
-    const canParty = partyCapacity(flagsRef.current) > 1 && (RECRUIT_GACHA.enabled || recruits().length > 0);
+    const canParty = partyCapacity(questRef.current.done) > 1 && (RECRUIT_GACHA.enabled || recruits().length > 0);
     const offerable = guildBoardQuests(npc).filter(q => !isActive(q)).length;
     const reportable = guildReportQuests(npc).length;
     npcChoices = [

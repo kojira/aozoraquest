@@ -9,15 +9,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   EQUIPMENT, SHRINE_REVIVE_RATIO, activeItems, partyMemberCombatant, setInteriors, setItemOverrides, setMonsterOverrides, setNpcs, setStory, skillMpCostOf, storyBattleById, worldOverlay, wrap,
-  xpForAllyLevel, type MonsterDef, type PartyRecruit,
-} from '@aozoraquest/core';
+  xpForAllyLevel, type MonsterDef, type PartyRecruit, setGameQuests } from '@aozoraquest/core';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { handleMove, handleTurn, sealEncounter, type ResolverEnv } from '../src/battle-resolver';
 import { handleInnRest } from '../src/inn-rest';
 import { handleFieldUse, handleShrinePray } from '../src/field-revive';
 import { handleFieldSkill } from '../src/field-heal';
 import { signPosition } from '../src/world-token';
-import { GS, guildRoom, LETTER, makeEnv, NOW, pds, RECEPTION, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'), mon('xr', { storyOnly: true, tier: 3, level: 99, hp: 9999, stats: [999, 999, 999, 1, 1] })];
@@ -35,10 +34,11 @@ describe('倒れた仲間 (D-REVIVE-001)', () => {
     setMonsterOverrides(MONS);
     setInteriors([room()], []);
     setNpcs([RECEPTION]);
+    setGameQuests(GUILD_QUESTS);
     setStory({ battles: [{ id: 'b-x', monsterId: 'xr', count: 1, winFlag: 'beat-x', canFlee: false }], recruits: [] });
     setItemOverrides({ items: [...activeItems(), FEATHER, POTION], equipment: [...EQUIPMENT] });
   });
-  afterAll(() => { setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); setItemOverrides(null); });
+  afterAll(() => { setGameQuests(null); setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); setItemOverrides(null); });
   afterEach(() => { globalThis.fetch = orig; });
   const down = { ids: ['g:k', 'g:m'], members: [KAI, MIO], hp: { 'g:k': 0, 'g:m': 3 }, mp: { 'g:m': 1 } };
 
@@ -135,7 +135,7 @@ describe('倒れた仲間 (D-REVIVE-001)', () => {
 
   it('負けて町へ戻ると、倒れた仲間も全快 (町の人が運んでくれた)', async () => {
     const env = await makeEnv();
-    const m = pds(GS({ flags: [LETTER], party: { ids: ['g:m'], members: [MIO], hp: { 'g:m': 2 } } }));
+    const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['g:m'], members: [MIO], hp: { 'g:m': 2 } } }));
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-x'));
     let r;
