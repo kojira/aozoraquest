@@ -116,9 +116,7 @@ export {
   runAutoBattle,
 } from './battle-auto.js';
 export {
-  PARTY_SIZE_FLAGS,
   PARTY_ARMOR,
-  partyCapacity,
   type PartyCarry,
   type PartyMemberDef,
   partyMembers,

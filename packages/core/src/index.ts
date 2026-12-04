@@ -34,6 +34,7 @@ export * from './npc-placement.js';
 export * from './placed-placement.js';
 export * from './quest-data.js';
 export * from './quest-encounter.js';
+export * from './adventurer-rank.js';
 export * from './world-refs.js';
 export * from './part-presets.js';
 export * from './job-data.js';

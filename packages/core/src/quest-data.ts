@@ -61,7 +61,8 @@ export interface GameQuestsRecord {
   updatedAt: string;
 }
 
-export const MAX_GAME_QUESTS = 200;
+/** ギルドの依頼 (各ギルド 2〜6 件。D-RANK-001) を足しても収まる数。 */
+export const MAX_GAME_QUESTS = 400;
 export const MAX_QUEST_LINE = 120;
 /** 選べる品の数 (D-RARE-GEAR-001)。 */
 export const MIN_REWARD_CHOICES = 2;

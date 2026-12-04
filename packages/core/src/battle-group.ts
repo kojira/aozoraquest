@@ -23,7 +23,7 @@ export function groupChanceFor(tier: Tier, partySize: number): readonly [number,
   return [0, 0, 0, 0];
 }
 
-/** 遭遇の敵の数 (1〜MAX_GROUP_SIZE)。open = 群れを使えるようになったか (futaba_letter_done。呼び出し側が決める)。
+/** 遭遇の敵の数 (1〜MAX_GROUP_SIZE)。open = 群れを使えるようになったか (パーティを組める冒険者ランクから。呼び出し側が決める。D-RANK-001)。
  *  partySize = この戦闘に出る人数 (主人公を含む)。 */
 export function encounterGroupSize(tier: Tier, seed: number, main: MonsterDef, open: boolean, partySize: number): number {
   if (!open || !groupable(main)) return 1;

@@ -5,11 +5,11 @@
  * - job の無い味方 (召喚など) は今のまま通常攻撃
  * - TurnEvent.hp.allies は仲間がいるときだけ
  * - ギルドの冒険者 (world.story の recruits) の検証と、紹介できる人の絞り込み
- * - 入れられる人数は章の終わりのフラグで 2 → 3 → 4
+ * - 入れられる人数は冒険者ランクで決まる (adventurer-rank.test.ts)
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  allyAutoAction, partyCapacity, partyCombatants, playerCombatant, recruitLevelOk, recruitsAt, resolveTurnMulti, setStory, startBattle, validateStory, worldRefs,
+  allyAutoAction, partyCombatants, playerCombatant, recruitLevelOk, recruitsAt, resolveTurnMulti, setStory, startBattle, validateStory, worldRefs,
   StoryDataError, type BattleState, type Combatant, type RecruitDef,
 } from '../index.js';
 
@@ -103,15 +103,6 @@ describe('partyCombatants', () => {
     const lv5 = partyCombatants([r('a', 'mage')], 5)[0]!;
     expect(lv1.def).toBe(playerCombatant('mage', 1, 1, 'a').def + 5);
     expect(lv5.def).toBe(playerCombatant('mage', 5, 1, 'a').def + 5);
-  });
-});
-
-describe('partyCapacity', () => {
-  it('第1章の終わりで 2 人、第3章の終わりで 3 人、第5章の終わりで 4 人', () => {
-    expect(partyCapacity([])).toBe(1);
-    expect(partyCapacity(['futaba_letter_done'])).toBe(2);
-    expect(partyCapacity(['futaba_letter_done', 'yuuhi_feather_done'])).toBe(3);
-    expect(partyCapacity(['futaba_letter_done', 'yuuhi_feather_done', 'soyogi_feather_done'])).toBe(4);
   });
 });
 

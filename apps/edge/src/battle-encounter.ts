@@ -104,9 +104,9 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
     // 受注中の討伐依頼の敵は、依頼主の街のリージョンで出やすい (D-EARLY-001)。相性と同じくフィールドだけ。
     ...(mapId === WORLD_MAP_ID ? { affinity: regionFavorAffinity(tier, regionOf(x, y)), focus: questEncounterFocus(state.activeQuests, regionOf(x, y)) } : {}),
     // ストーリー戦は定義の敵で固定 (ふたばの近くでも)。同じ敵を count 体。
-    // 群れ (D-PARTY-001) はパーティを組めるようになってから (partyCapacity > 1 = futaba_letter_done)。数は戦闘に出る人数で決まる (D-PARTY-005)。
+    // 群れ (D-PARTY-001) はパーティを組めるようになってから (冒険者ランク 2 = partyCapacity > 1。D-RANK-001)。数は戦闘に出る人数で決まる (D-PARTY-005)。
     // ふたばの近くとストーリー戦は今のまま。
-    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state.flags ?? []) > 1 ? { group: { partySize: 1 + members.length } } : {}),
+    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state.questsDone ?? []) > 1 ? { group: { partySize: 1 + members.length } } : {}),
   });
   const party = joinParty(battle, state, members);
   const rewarded = state.power >= BATTLE_TUNING.powerCost;
