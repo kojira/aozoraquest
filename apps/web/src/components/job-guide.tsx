@@ -3,12 +3,11 @@ import { JOB_GUIDE_IDS, jobGuide, type JobGuideId } from '@aozoraquest/core';
 import { Section } from './status-sheet';
 
 /**
- * ジョブのせつめい (D-JOB-GUIDE-001)。中身は core の jobGuide (データから作る) をそのまま並べるだけ。
- * つよさ・ギルドの候補・診断の結果・ジョブずかん が同じものを出す。
+ * ジョブのせつめい (D-JOB-GUIDE-001 / D-JOB-GUIDE-002)。中身は core の jobGuide をそのまま並べるだけ。
+ * つよさ・ギルドの候補・診断の結果・ジョブずかん が同じものを出す (ジョブの特徴だけ。とくぎ・装備は出さない)。
  */
 
 const muted = { color: 'var(--color-muted)' };
-const lv = { fontFamily: 'ui-monospace, monospace', ...muted, minWidth: '2.6em', display: 'inline-block' } as const;
 
 export function JobGuideView({ id, heading = true }: { id: JobGuideId; heading?: boolean }) {
   const g = jobGuide(id);
@@ -25,45 +24,6 @@ export function JobGuideView({ id, heading = true }: { id: JobGuideId; heading?:
         <div style={{ lineHeight: 1.7 }}>
           {g.strengths.map((t) => <div key={t}>○ {t}</div>)}
           {g.weaknesses.map((t) => <div key={t} style={muted}>△ {t}</div>)}
-        </div>
-      </Section>
-      {g.skills.length > 0 && (
-        <Section title="おぼえる とくぎ">
-          <div style={{ lineHeight: 1.6 }}>
-            {g.skills.map((s) => (
-              <div key={`${s.level}-${s.name}`} style={{ display: 'flex', gap: '0.4em' }}>
-                <span style={lv}>Lv{s.level}</span>
-                <span style={{ minWidth: 0 }}>
-                  <strong>{s.name}</strong> <span style={{ fontSize: '0.85em', ...muted }}>{s.summary}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-      {g.traits.length > 0 && (
-        <Section title="とくせい">
-          <div style={{ lineHeight: 1.6 }}>
-            {g.traits.map((t) => (
-              <div key={t.name} style={{ display: 'flex', gap: '0.4em' }}>
-                <span style={lv}>Lv{t.level}</span>
-                <span style={{ minWidth: 0 }}>
-                  <strong>{t.name}</strong> <span style={{ fontSize: '0.85em', ...muted }}>{t.text}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-      {g.abilities.length > 0 && (
-        <Section title="できること">
-          <div style={{ lineHeight: 1.7 }}>{g.abilities.map((t) => <div key={t}>・{t}</div>)}</div>
-        </Section>
-      )}
-      <Section title="そうび">
-        <div style={{ lineHeight: 1.7 }}>
-          {g.gear.exclusive.length > 0 && <div>専用の ぶき: <strong>{g.gear.exclusive.join('、')}</strong></div>}
-          <div>使える: {g.gear.kinds.join('・')}</div>
         </div>
       </Section>
       <Section title="なかまと">

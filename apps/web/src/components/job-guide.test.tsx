@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * ジョブのせつめい (D-JOB-GUIDE-001)。つよさ (主人公・仲間)・ギルドの候補・ジョブずかん で、core の jobGuide と同じ中身が出る。
+ * ジョブのせつめい (D-JOB-GUIDE-001 / D-JOB-GUIDE-002)。つよさ (主人公・仲間)・ギルドの候補・ジョブずかん で、core の jobGuide と同じ中身が出る。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { jobGuide, playerCombatant, xpForAllyLevel, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
+import { EQUIPMENT, jobGuide, jobKit, playerCombatant, skillForJob, xpForAllyLevel, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
 import { partyStatusTargets, StatusModal, type HeroStatus } from './status-modal';
 import { GuildPartyModal } from './guild-party-modal';
 import { JobGuideBookModal } from './job-guide';
@@ -18,13 +18,18 @@ const GUILD: NpcDef = { id: 'g', name: 'うけつけ', x: 1, y: 1, lines: ['や�
 const HERO: HeroStatus = { name: 'ゆうしゃ', avatarUrl: null, archetype: 'guardian', jobLv: 7, jobXp: 0, combat: playerCombatant('guardian', 7, 1, ''), combatBase: playerCombatant('guardian', 7, 1, ''), hp: null, mp: null, gear: {} };
 
 const guideBox = () => screen.getByRole('dialog', { name: 'ジョブの せつめい' });
-/** せつめいの窓に、そのジョブの 役わり・とくぎ (Lv つき)・ひとこと が出ている。 */
+/** せつめいの窓に、そのジョブの 役わり・ひとこと が出ていて、とくぎ・専用ぶきの名前は出ない (D-JOB-GUIDE-002)。 */
 function expectGuide(box: HTMLElement, id: Parameters<typeof jobGuide>[0]) {
   const g = jobGuide(id);
-  expect(box.querySelector(`[data-job-guide="${id}"]`)).not.toBeNull();
-  expect(box.textContent).toContain(g.role);
-  expect(box.textContent).toContain(g.tip);
-  for (const s of g.skills) expect(box.textContent).toContain(`Lv${s.level}${s.name}`);
+  const view = box.querySelector(`[data-job-guide="${id}"]`);
+  expect(view).not.toBeNull();
+  expect(view!.textContent).toContain(g.role);
+  expect(view!.textContent).toContain(g.tip);
+  if (id === 'novice') return;
+  for (const n of [skillForJob(id).name, ...jobKit(id).map((k) => k.name), ...EQUIPMENT.filter((e) => e.jobOnly === id).map((e) => e.name)]) {
+    expect(view!.textContent, n).not.toContain(n);
+  }
+  for (const title of ['おぼえる とくぎ', 'とくせい', 'できること', 'そうび']) expect(view!.textContent, title).not.toContain(title);
 }
 
 describe('ジョブの せつめい (D-JOB-GUIDE-001)', () => {
@@ -42,7 +47,6 @@ describe('ジョブの せつめい (D-JOB-GUIDE-001)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'ミオ' }));
     fireEvent.click(screen.getByRole('button', { name: 'ミオの ジョブの せつめい' }));
     expectGuide(guideBox(), 'miko');
-    expect(guideBox().textContent).toContain('Lv16から 倒れた仲間を起こせる（目覚めの祈り）');
     // 外側を押しても せつめいだけを閉じる
     fireEvent.click(guideBox());
     expect(screen.queryByRole('dialog', { name: 'ジョブの せつめい' })).toBeNull();
