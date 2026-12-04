@@ -78,9 +78,11 @@ export function partyWith(cur: GameState, submitted: readonly string[], archetyp
   const had = (prev?.ids ?? []).filter(known);
   const ids = submitted.filter((id) => had.includes(id) || known(id) || isGeneratedRecruitId(id));
   const cap = partyCapacity(cur.questsDone ?? []) - 1;
-  if (cap <= 0) throw new ResolverError('まだ パーティを 組めない (冒険者ランク 2 から)', 400, 'party_locked');
   if (new Set(ids).size !== ids.length) throw new ResolverError('同じ人は ふたり入れられない', 400, 'bad_request');
-  if (ids.length > cap) throw new ResolverError(`パーティは もう いっぱい (冒険者ランク ${rankForPartySize(cap + 2)} で もう ひとり)`, 400, 'party_full');
+  // はずすだけ (新しい人を入れない) は、人数がランクを超えていても通す (ランクは questsDone から数えなおすので、前の きまりで入れた人を はずせるように)。
+  const onlyRemoving = ids.every((id) => had.includes(id)) && ids.length < had.length;
+  if (cap <= 0 && !onlyRemoving) throw new ResolverError('まだ パーティを 組めない (冒険者ランク 2 から)', 400, 'party_locked');
+  if (ids.length > cap && !onlyRemoving) throw new ResolverError(`パーティは もう いっぱい (冒険者ランク ${rankForPartySize(cap + 2)} で もう ひとり)`, 400, 'party_full');
   const met = metToday(prev, day);
   const parted = prev?.parted ?? [];
   const jobLevel = jobLevelFromXp(jobXpOf(cur, archetype), archetype);

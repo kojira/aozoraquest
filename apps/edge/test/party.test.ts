@@ -88,6 +88,12 @@ describe('パーティ (D-PARTY-001)', () => {
       // ランクのしきいの 1 つ手前 (ギルドの依頼 1 つ足りない) は、まだ 2 人。
       globalThis.fetch = pds(GS({ questsDone: rankDone(3).slice(1), party: { ids: ['r-1', 'r-2'] } })).fn;
       await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1', 'r-2'], near(env), NOW)).rejects.toMatchObject({ code: 'party_full' });
+      // ランクより多く入っていても (前のきまりで入れた人)、はずすだけなら通す。
+      const over = pds(GS({ questsDone: [], party: { ids: ['r-1', 'r-2'] } }));
+      globalThis.fetch = over.fn;
+      await handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW);
+      await handlePartySet(env, USER, 'g-bluesky', [], near(env), NOW);
+      expect(over.gs().party?.ids ?? []).toEqual([]);
       // 本編のフラグ (章の終わり) やギルドの依頼でない依頼をいくら済ませても、ランク 1 のまま組めない。
       globalThis.fetch = pds(GS({ flags: ['futaba_letter_done', 'yuuhi_feather_done', 'soyogi_feather_done'], questsDone: ['not-a-guild-quest'], party: { ids: ['r-1'] } })).fn;
       await expect(handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW)).rejects.toMatchObject({ status: 400, code: 'party_locked' });
@@ -273,6 +279,19 @@ describe('群れ (D-PARTY-001 P4)', () => {
       if (encounterGroupSize(tier, seed, main, true, 4) !== encounterGroupSize(tier, seed, main, true, 1)) differ++;
     }
     expect(differ).toBeGreaterThan(10);
+  });
+
+  it('戦闘に出る仲間は冒険者ランクで連れていける人数まで (前のきまりで多く入れていても。D-RANK-001)', async () => {
+    const env = await makeEnv();
+    const { x, y } = far();
+    setStory({ battles: [], recruits: ['warrior', 'miko', 'mage'].map((archetype, i) => ({ id: `r-${i + 1}`, name: `n${i}`, archetype: archetype as 'warrior', guild: 'g-bluesky', line: 'よろしく。' })) });
+    const party = { ids: ['r-1', 'r-2', 'r-3'] };
+    for (const [rank, size] of [[1, 1], [2, 2], [3, 3], [4, 4]] as const) {
+      const gs = GS({ questsDone: rankDone(rank), party });
+      globalThis.fetch = pds(gs).fn;
+      const r = await sealEncounter(env, USER, gs, x, y, 7, NOW);
+      expect(r.state.allies?.length ?? 1).toBe(size);
+    }
   });
 
   it('ふたばの近く (sky-slime 固定) とストーリー戦は今のまま', async () => {

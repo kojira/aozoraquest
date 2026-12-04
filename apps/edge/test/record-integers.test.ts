@@ -74,7 +74,7 @@ describe('PDS に書く記録に小数を入れない (#998)', () => {
 
   it('4 人で敵 5 体 (D-PARTY-005): 封印から決着まで、battleGuard と gameState に小数が無い', async () => {
     const env = await makeEnv();
-    const state = GS({ questsDone: rankDone(2), gearSel: DYED, carryHp: 20, x: 4, y: 4,
+    const state = GS({ questsDone: rankDone(4), gearSel: DYED, carryHp: 20, x: 4, y: 4,
       party: { ids: ['r-1', 'r-2', 'r-3'], gear: { 'r-1': DYED, 'r-2': DYED, 'r-3': DYED } } });
     let m = recordingPds(state), enc;
     for (let seed = 1; seed < 2000; seed++) {
