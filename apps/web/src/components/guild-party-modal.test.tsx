@@ -36,6 +36,18 @@ afterEach(() => { cleanup(); setStory(null); setGameQuests(null); setNpcs(null);
 const region = (name: string) => screen.getByRole('region', { name });
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
+describe('GuildPartyModal の冒険者ランク (D-RANK-001)', () => {
+  it('ランクと つぎまでの数、なかまの枠 (入っている・空き・ランク N で ひらく) を出す', async () => {
+    const m = member(TODAY[1]!);
+    await open({ ids: [m.id], members: [m] }, rank2);
+    const panel = region('冒険者ランク');
+    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rank3.length - rank2.length} 依頼）`);
+    const slots = [...screen.getByRole('list', { name: 'なかまの枠' }).querySelectorAll('[data-slot]')].map((e) => [e.getAttribute('data-slot'), e.getAttribute('aria-label'), e.textContent]);
+    expect(slots).toEqual([['filled', 'なかま', 'なかま'], ['locked', 'ランク3で ひらく', '🔒ランク3'], ['locked', 'ランク4で ひらく', '🔒ランク4']]);
+    expect(region('いまの パーティ').textContent).toContain('いまの パーティ（1/1）・ランク3で もう ひとり');
+  });
+});
+
 describe('GuildPartyModal (D-PARTY-002)', () => {
   it('受付の街の帯のおすすめ (装備の段と Lv) を出す (D-BALANCE-002)', async () => {
     await open({ ids: [] }, rank2);

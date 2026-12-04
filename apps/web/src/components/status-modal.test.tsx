@@ -11,11 +11,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { jobXpToNextLevel, partyCombatants, partyMemberCombatant, playerCombatant, skillsForJob, xpForAllyLevel, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
+import { jobXpToNextLevel, partyCombatants, setGameQuests, setNpcs, partyMemberCombatant, playerCombatant, skillsForJob, xpForAllyLevel, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
 import { PartyModal } from './party-modal';
 import { partyStatusTargets, StatusModal, type HeroStatus } from './status-modal';
 import { GuildPartyModal } from './guild-party-modal';
 import type { ServerParty } from '@/lib/world-server';
+import { guildQuests, rankDone } from '@/lib/adventurer-rank-test-quests';
 
 const MIO: PartyRecruit = { id: 'g:2026-11-05:g:0:1', name: 'ミオ', archetype: 'miko', star: 2, minLevel: 5, line: 'ミオです。', xp: xpForAllyLevel('miko', 9) + 3 };
 const SORA: RecruitCandidate = { id: 'g:2026-11-05:g:0:2', name: 'ソラ', archetype: 'mage', star: 3, level: 12, minLevel: 12, line: 'ソラです。' };
@@ -83,6 +84,20 @@ describe('つよさの「だれの？」(#1003)', () => {
     render(<StatusModal hero={HERO} allies={[]} onClose={() => {}} />);
     expect(screen.queryByRole('radiogroup', { name: 'だれの？' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'つよさ' }).textContent).toContain('とくせい');
+  });
+});
+
+describe('つよさ の冒険者ランク (D-RANK-001)', () => {
+  afterEach(() => { setGameQuests(null); setNpcs(null); });
+  it('主人公を見ているとき、ランクと つぎまでの数と なかまの枠を出す。ギルドの依頼でない依頼は数えない', () => {
+    setNpcs([GUILD]);
+    setGameQuests(guildQuests(GUILD.id));
+    const done = [...rankDone(2), 'not-guild', rankDone(3)[rankDone(2).length]!];
+    render(<StatusModal hero={HERO} allies={[]} rank={{ questsDone: done, members: 0 }} onClose={() => {}} />);
+    const panel = screen.getByRole('region', { name: '冒険者ランク' });
+    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rankDone(3).length - rankDone(2).length - 1} 依頼）`);
+    expect([...panel.querySelectorAll('[data-slot]')].map((e) => e.getAttribute('data-slot'))).toEqual(['empty', 'locked', 'locked']);
+    expect(panel.querySelector('[data-slot=locked]')?.getAttribute('aria-label')).toBe('ランク3で ひらく');
   });
 });
 
