@@ -299,6 +299,7 @@ function WorldScreen() {
   const { battle, battleRef, setBattle, onBattleCommand, onMessageAdvance } = useWorldBattle({
     agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave,
     inventory, setServerPower, archetypeRef, didRef, onPieces: useCallback((p: ServerOwnedPiece[]) => setCraftedPieces(piecesFromServer(p)), [setCraftedPieces]),
+    setParty: talk.setParty,
   });
   // めいれい の入力の順番 (D-PARTY-004)。主人公 → めいれい の仲間 → 送信。
   const orders = useAllyOrders(battle?.state ?? null, battle ? `${battle.battleId}:${battle.state.turn}:${battle.phase}` : '', (h, allies) => onBattleCommand(h.command, h.skillIndex, h.itemId, h.targetIndex, allies));
@@ -355,11 +356,11 @@ function WorldScreen() {
     agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
     setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
-    heroClassRef: archetypeRef,
+    heroClassRef: archetypeRef, setParty: talk.setParty,
   });
   const { onCoverDone, onRevealDone, onHoldTimeout, useHerbOnField, useTonicOnField, useFeatherOnField, flyToTown, searchHere } = useWorldFieldItems({
     agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower,
-    setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked: featherBlocked, setCraftedPieces,
+    setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked: featherBlocked, setCraftedPieces, setParty: talk.setParty,
   });
 
   // オンボード用リセットは**設定画面**へ移設した (地図メニューから消し、新規と同じ
@@ -523,6 +524,8 @@ function WorldScreen() {
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
               rankLabel={hudRankLabel(quest.done)}
+              // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。戦闘中は 戦闘の味方の段が出すので出さない。
+              allies={battle ? undefined : members.slice(1)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
               maxMp={hudBattleState ? hudBattleState.player.maxMp : combat.maxMp}
               locationLabel={

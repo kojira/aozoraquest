@@ -3,6 +3,7 @@ import type { Agent } from '@atproto/api';
 import type { InteriorMap } from '@aozoraquest/core';
 import type { DialogueChoice, DialogueLine } from '@/lib/dialogue';
 import { serverInnRest, serverShrinePray, WorldServerError, type ServerInnRestResult, type ServerParty } from '@/lib/world-server';
+import { restedParty } from '@/lib/use-field-heal';
 import { hereName, sceneDialogue } from '@/lib/scene-dialogue';
 import type { Vitals } from '@/lib/world-view';
 import { soundPlayer } from '@/lib/sound/sound-player';
@@ -32,8 +33,8 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
   setServerPower: Dispatch<SetStateAction<number | null>>;
   scheduleSave: () => void;
   waitForFreshDirectionRef: MutableRefObject<boolean>;
-  /** ほこらで起きた仲間を world の party に (D-REVIVE-001)。 */
-  setParty?: (p: ServerParty) => void;
+  /** ほこらで起きた仲間・宿屋で休んだ仲間を world の party に (D-REVIVE-001・D-HUD-PARTY-001)。 */
+  setParty?: Dispatch<SetStateAction<ServerParty>>;
 }) {
   const [innTalk, setInnTalkState] = useState<InnTalk | null>(null);
   // 入力ガードは state の再描画を待たずに読む (選んだ直後の onDone もこれで比べる)。
@@ -99,6 +100,7 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
             setWs(next);
             scheduleSave();
           }
+          setParty?.(restedParty);
           setInnTalk({ lines: [
             { text: `${who}に泊まった (パワー -${res.inn.paid})。${res.downed?.count ? '' : 'すっかり元気になった!'}` },
             ...sceneDialogue('inn.thanks', { here: hereName(who) }),

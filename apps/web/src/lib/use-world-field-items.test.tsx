@@ -26,7 +26,7 @@ function setup(at: { mapId: string; x: number; y: number }, combat: { maxHp: num
       setWs: () => {}, setNotice: () => {}, scheduleSave: () => {}, moveBusyRef: { current: false }, tokenRef: { current: undefined },
       flagsRef: { current: [] }, pendingNoticesRef: { current: [] }, serverPowerRef: { current: 0 }, setServerPower: () => {},
       setSearchMsg: (m) => { msgs.push(typeof m === 'function' ? null : m); }, setFeatherOpen: () => {}, setWipe: () => {},
-      fieldItemBlocked: () => false, setCraftedPieces,
+      fieldItemBlocked: () => false, setCraftedPieces, setParty: () => {},
     });
     return { inventory, items };
   });

@@ -1,7 +1,8 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { WORLD_MAP_ID, isNovice, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
-import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter } from '@/lib/world-server';
+import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter, type ServerParty } from '@/lib/world-server';
+import { restedParty } from '@/lib/use-field-heal';
 import { recordTownArrival, saveWorldState } from '@/lib/world-state';
 import { WalkQueue, stepTriggersServerEvent } from '@/lib/walk-queue';
 import type { WorldScrollStep } from '@/lib/use-world-scroll';
@@ -75,6 +76,8 @@ export interface WorldMoveDeps {
   scheduleSave: () => void;
   /** 主人公の職 (見習いならギルドの受付が診断をすすめる。D-DIAG-GATE-001)。 */
   heroClassRef?: MutableRefObject<string | null>;
+  /** 街で休んだら 仲間も休ませる (HUD の仲間の数字。D-HUD-PARTY-001)。 */
+  setParty?: Dispatch<SetStateAction<ServerParty>>;
 }
 
 /** 進めないときの一文。カジノの台・カウンターなら、前に立てばよいと伝える (I-06)。 */
@@ -86,7 +89,7 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 // 位置トークンを送るだけで、位置も遭遇も tier も報酬もサーバーが決める = 改造してもチートできない。
 // 体感を軽くするため**楽観描画** (応答を待たず即座に1マス進め、サーバー応答で照合)。
 export function useWorldMove(d: WorldMoveDeps) {
-  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef } = d;
+  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty } = d;
   const queueRef = useRef(new WalkQueue());
   return useCallback(
     (dir: Dir) => {
@@ -185,7 +188,7 @@ export function useWorldMove(d: WorldMoveDeps) {
           const t = res.townArrival ? townAt(res.townArrival.x, res.townArrival.y) : null;
           let next: Vitals = { ...cur, x: res.x, y: res.y, ...(res.mapId ? { mapId: res.mapId } : {}) };
           if (!res.mapId) delete next.mapId;
-          if (res.healed) { next.hp = null; next.mp = null; }
+          if (res.healed) { next.hp = null; next.mp = null; setParty?.(restedParty); }
           // **マップが変わったら扉の演出** (#626)。パッと切り替わると「どこへ来たのか」が
           // 分からない。戦闘の渦巻きとは別の、白い光がふわっと引くフェードにする。
           if ((res.mapId ?? null) !== (cur.mapId ?? null)) { setDoorFade('out'); soundPlayer.playSe('door'); }
@@ -240,6 +243,6 @@ export function useWorldMove(d: WorldMoveDeps) {
         },
       });
     },
-    [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef],
+    [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef, setParty],
   );
 }

@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { serverBattleCurrent, serverState } from '@/lib/world-server';
+import { serverBattleCurrent, serverState, type ServerParty } from '@/lib/world-server';
 import { questStateOf, type QuestState } from '@/lib/game-quest';
 import { refreshJobXp } from '@/lib/use-job-xp';
 import { asBattleState, type Vitals } from '@/lib/world-view';
@@ -21,7 +21,7 @@ import { ENCOUNTER_FAILED_NOTICE } from '@/lib/use-world-move';
 
 export const BATTLE_ALREADY_OVER = 'たたかいは おわっていた';
 
-export function useBattleResync({ agent, battleRef, setBattle, setWs, setNotice, scheduleSave, setQuest, flagsRef, tokenRef, applyServerMaterials, setServerPower, didRef }: {
+export function useBattleResync({ agent, battleRef, setBattle, setWs, setNotice, scheduleSave, setQuest, flagsRef, tokenRef, applyServerMaterials, setServerPower, didRef, setParty }: {
   agent: Agent | null;
   battleRef: MutableRefObject<WorldBattle | null>;
   setBattle: Dispatch<SetStateAction<WorldBattle | null>>;
@@ -34,6 +34,8 @@ export function useBattleResync({ agent, battleRef, setBattle, setWs, setNotice,
   applyServerMaterials: (m: Record<string, number>) => void;
   setServerPower: Dispatch<SetStateAction<number | null>>;
   didRef: MutableRefObject<string | null>;
+  /** 戦闘が終わっていたら 仲間の HP/MP も読み直した state に (D-HUD-PARTY-001)。 */
+  setParty: (party: ServerParty) => void;
 }): () => Promise<void> {
   const resync = useCallback(async () => {
     const b = battleRef.current;
@@ -60,10 +62,11 @@ export function useBattleResync({ agent, battleRef, setBattle, setWs, setNotice,
     scheduleSave();
     applyServerMaterials(state.materials ?? {});
     setServerPower(state.power ?? 0);
+    setParty(state.party ?? { ids: [] });
     setQuest(() => questStateOf(state));
     flagsRef.current = state.flags ?? [];
     if (didRef.current) void refreshJobXp(agent, didRef.current);
-  }, [agent, battleRef, setBattle, setWs, setNotice, scheduleSave, setQuest, flagsRef, tokenRef, applyServerMaterials, setServerPower, didRef]);
+  }, [agent, battleRef, setBattle, setWs, setNotice, scheduleSave, setQuest, flagsRef, tokenRef, applyServerMaterials, setServerPower, didRef, setParty]);
 
   // 画面が前に戻ったら、入力待ちの戦闘を一度読み直す (裏にいる間に答えを取りこぼしていても、押す前に追いつく)。
   useEffect(() => {

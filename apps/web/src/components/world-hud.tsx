@@ -13,6 +13,8 @@
  */
 
 import { SOUND_MUTE_BUTTON_SIZE } from './sound/sound-mute-button';
+import { FaceIcon } from './avatar';
+import type { FieldMember } from './field-skill-modal';
 
 export const HUD_Z = 2;
 /** 操作オーバーレイ (コマンドメニュー・戦闘、pointerEvents: auto)。HUD の 1 つ上。 */
@@ -32,12 +34,40 @@ function Bar({ label, value, max, fill, labelColor }: { label: string; value: nu
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1.2 }}>
       <span style={{ width: '1.4em', fontWeight: 700, color: labelColor, textShadow: TEXT_SHADOW }}>{label}</span>
-      <div style={{ width: 52, height: 5, background: 'rgba(0,0,0,0.5)', borderRadius: 3, overflow: 'hidden' }}>
+      <div data-hud-bar style={{ width: 52, height: 5, background: 'rgba(0,0,0,0.5)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ width: `${ratio * 100}%`, height: '100%', background: fill, transition: 'width 300ms ease, background 300ms ease' }} />
       </div>
       <span style={{ fontFamily: 'ui-monospace, monospace', color: '#fff', minWidth: '3.6em', textShadow: TEXT_SHADOW }}>
         {Math.max(0, value)}/{max}
       </span>
+    </div>
+  );
+}
+
+/** 仲間 1 人 1 行 (D-HUD-PARTY-001)。数字だけでバーは出さない。倒れた仲間は数字のかわりに赤い「たおれている」。
+ *  HP が半分以下なら hpColor の黄・赤 (半分より上は白)。 */
+function AllyRows({ allies }: { allies: readonly FieldMember[] }) {
+  const mono = { fontFamily: 'ui-monospace, monospace' } as const;
+  return (
+    <div data-hud-allies style={{ display: 'grid', gap: 1, fontSize: 10, lineHeight: 1.25, color: '#fff', textShadow: TEXT_SHADOW }}>
+      {allies.map(({ id, c }) => {
+        const down = c.hp <= 0;
+        const ratio = c.maxHp > 0 ? c.hp / c.maxHp : 0;
+        return (
+          <div key={id} data-hud-ally={id} style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+            {c.job && <FaceIcon archetype={c.job.archetype} size={12} />}
+            <span style={{ maxWidth: '4.5em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+            {down ? (
+              <span data-hud-ally-down style={{ color: '#e8566a', fontWeight: 700 }}>たおれている</span>
+            ) : (
+              <>
+                <span style={{ ...mono, color: ratio > 0.5 ? '#fff' : hpColor(ratio) }}>HP {c.hp}/{c.maxHp}</span>
+                <span style={mono}>MP {c.mp}/{c.maxMp}</span>
+              </>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -53,6 +83,7 @@ export function WorldHud({
   hitKey,
   jobLabel,
   rankLabel,
+  allies,
 }: {
   hp: number;
   maxHp: number;
@@ -73,6 +104,8 @@ export function WorldHud({
   jobLabel?: string | undefined;
   /** 冒険者ランクと つぎまでの数 (「ランク2・あと3」。D-RANK-001)。いつも見える目安。 */
   rankLabel?: string | undefined;
+  /** 仲間の HP/MP (主人公を除く fieldMembers。D-HUD-PARTY-001)。戦闘中は渡さない (戦闘の味方の段が出している)。 */
+  allies?: readonly FieldMember[] | undefined;
 }) {
   const hpRatio = maxHp > 0 ? hp / maxHp : 0;
   const panel: React.CSSProperties = {
@@ -85,8 +118,9 @@ export function WorldHud({
   };
   return (
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex }}>
-      {/* 左上: HP/MP パネル */}
-      <div key={hitKey} data-hud-hit={hitKey ? '' : undefined} className={hitKey ? 'trial-hit' : undefined} style={{ ...panel, left: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {/* 左上: HP/MP パネル。仲間がいれば その下に 仲間の数字の枠 */}
+      <div style={{ position: 'absolute', top: 6, left: 6, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+      <div key={hitKey} data-hud-hit={hitKey ? '' : undefined} className={hitKey ? 'trial-hit' : undefined} style={{ ...panel, position: 'relative', top: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {jobLabel && <div data-hud-job style={{ fontSize: 10, color: '#fff', textShadow: TEXT_SHADOW, lineHeight: 1.2 }}>{jobLabel}</div>}
         <Bar label="HP" value={hp} max={maxHp} fill={hpColor(hpRatio)} labelColor="#7ee08f" />
         <Bar label="MP" value={mp} max={maxMp} fill="#8ab6f0" labelColor="#8ab6f0" />
@@ -100,6 +134,8 @@ export function WorldHud({
           </div>
         )}
         {rankLabel && <div data-hud-rank style={{ fontSize: 10, color: '#f5e6a8', textShadow: TEXT_SHADOW, lineHeight: 1.2 }}>{rankLabel}</div>}
+      </div>
+      {allies && allies.length > 0 && <div style={{ ...panel, position: 'relative', top: 0, padding: '3px 6px' }}><AllyRows allies={allies} /></div>}
       </div>
       {/* 右上: 現在地。いちばん右は 🔊/🔇 (SoundMuteButton) の場所なので、その左に置く */}
       {locationLabel !== null && <div
