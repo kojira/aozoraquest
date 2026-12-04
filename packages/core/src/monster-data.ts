@@ -179,6 +179,11 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
       if (new Set(m.statusResist).size !== m.statusResist.length) throw new MonsterDataError(`${where}: statusResist が重複している`);
     }
     if (m.storyOnly !== undefined && typeof m.storyOnly !== 'boolean') throw new MonsterDataError(`${where}: storyOnly が真偽値でない`);
+    if (m.bands !== undefined) {
+      if (m.tier !== 1) throw new MonsterDataError(`${where}: bands は tier1 の敵だけ`);
+      if (!Array.isArray(m.bands) || m.bands.length === 0 || m.bands.some((b) => !EARLY_BANDS.includes(b))) throw new MonsterDataError(`${where}: bands は ${EARLY_BANDS.join('・')} の中から 1 つ以上`);
+      if (new Set(m.bands).size !== m.bands.length) throw new MonsterDataError(`${where}: bands が重複している`);
+    }
     if (m.spell) {
       const sp = m.spell as { name?: unknown; min?: unknown; max?: unknown; target?: unknown };
       if (typeof sp.name !== 'string' || typeof sp.min !== 'number' || typeof sp.max !== 'number' || (sp.min as number) > (sp.max as number)) {
@@ -192,8 +197,16 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
   // ストーリー専用の敵はランダム遭遇に出ないので数えない (D-STORY-009)。
   const tier1 = defs.filter((m) => m.tier === 1 && !m.storyOnly).length;
   if (tier1 < 3) throw new MonsterDataError(`tier1 が ${tier1} 体 (3 体未満は遭遇が壊れる)`);
+  // tier1 の早い帯 (D-BALANCE-003) もそれぞれ 3 体以上 (ふつうの重みの敵で)。足りない帯は顔ぶれが単調になる。
+  for (const b of EARLY_BANDS) {
+    const n = defs.filter((m) => m.tier === 1 && !m.storyOnly && (m.spawnWeight ?? 1) >= 1 && (!m.bands || m.bands.includes(b))).length;
+    if (n < 3) throw new MonsterDataError(`tier1 の帯 ${b} に出るふつうの敵が ${n} 体 (3 体以上にする)`);
+  }
   return defs;
 }
+
+/** tier1 の早い帯の番号 (world.ts の bandForRegion が返す値)。 */
+export const EARLY_BANDS: readonly number[] = [1, 2, 3];
 
 /** エディタが一覧を読むため (常に現在有効な敵。読み込み前は 0 体)。 */
 export function activeMonsters(): readonly MonsterDef[] {

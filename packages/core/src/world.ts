@@ -623,6 +623,21 @@ export function tierForRegion(region: number): Tier {
   return tierForDanger(regionDanger(region));
 }
 
+/** **tier1 の早い帯** (D-BALANCE-003)。tier1 の地方を 3 つの段に分ける: 1 = ふたばのまわり、2 = ほむらのまわり、
+ *  3 = こだまのまわりとその先。敵は `MonsterDef.bands` で出る帯を決め、帯ごとに強さが一段ずつ上がる (固定。動的に変えない)。
+ *  本編の道のリージョンは表で決め、表に無い tier1 の地方は危険度 (0〜1 → 1、2 → 2、3 以上 → 3)。tier2 以上は 0 (帯なし)。 */
+export const EARLY_REGION_BANDS: Readonly<Record<number, number>> = {
+  17: 1, 25: 1, // ふたば・とんぼの原
+  26: 2, // ほむら
+  34: 3, 33: 3, 41: 3, 49: 3, // こだま・ななくさ・あぜみち・むぎばたけ (こだま→どんぐりの道)
+};
+
+/** リージョンの早い帯 (1〜3。tier1 でなければ 0)。遭遇・「よく出る敵」・群れの数が見る。 */
+export function bandForRegion(region: number): number {
+  if (tierForRegion(region) !== 1) return 0;
+  return EARLY_REGION_BANDS[region] ?? Math.max(1, Math.min(3, regionDanger(region)));
+}
+
 /** 地域の「相性」= その地域で出やすくなるモンスターを **その tier のプール内 index** で
  *  指す (0 起点、summonMonster が pool.length で mod)。region から決定的。
  *  stat 型ではなく実在モンスターの index にするのは、各 tier のプール (3 種) が 5 stat 型を

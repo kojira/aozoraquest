@@ -196,7 +196,7 @@ describe('D-BALANCE-002 案D: 梯子の値・値段・おすすめ', () => {
     expect([1, 2, 3, 4].map(recruitTierLevel)).toEqual([2, 5, 8, 11]);
   });
 
-  it('敵の下駄は tier の表: tier1 = 10、tier2 以上 = 4.3', () => {
-    expect([1, 2, 3, 6, 8].map(monsterStatFloorFor)).toEqual([10, 4.3, 4.3, 4.3, 4.3]);
+  it('敵の下駄は tier の表: tier1 = 3、tier2 以上 = 4.3 (D-BALANCE-003)', () => {
+    expect([1, 2, 3, 6, 8].map(monsterStatFloorFor)).toEqual([3, 4.3, 4.3, 4.3, 4.3]);
   });
 });

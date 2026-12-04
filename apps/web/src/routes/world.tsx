@@ -7,6 +7,7 @@ import {
   BATTLE_TUNING,
   canSeeEnemyVitals,
   equippedCounts,
+  bandForRegion,
   favoredMonsterFor,
   jobLevelFromXp, partyCapacity,
   playerCombatant,
@@ -418,7 +419,8 @@ function WorldScreen() {
   // 内部マップ (#424) の座標はローカル系なので、地域から引く危険度・敵は意味を持たない
   // (常に region 0 になる)。内部では自分の危険度設定を使い、未設定なら「敵なし」。
   const hereTier = insideHere ? ((insideHere.encounterTier ?? 1) as ReturnType<typeof tierForRegion>) : tierForRegion(regionOf(ws.x, ws.y));
-  const favoredMonsterName = favoredMonsterFor(hereTier, regionFavorAffinity(hereTier, regionOf(ws.x, ws.y)))?.name; // 町の地方はテーマの属性の敵 (D-MATERIAL-001)
+  const hereBand = insideHere ? 0 : bandForRegion(regionOf(ws.x, ws.y)); // tier1 の早い帯 (D-BALANCE-003。遭遇と同じ顔ぶれ)
+  const favoredMonsterName = favoredMonsterFor(hereTier, regionFavorAffinity(hereTier, regionOf(ws.x, ws.y)), hereBand)?.name; // 町の地方はテーマの属性の敵 (D-MATERIAL-001)
   // 危険度・よく出る敵は 見える職 (主人公か仲間) がいるときだけ出す (docs/25 §ジョブ特性)。
   const seesDanger = seesFieldDanger(archetype, talk.party);
 

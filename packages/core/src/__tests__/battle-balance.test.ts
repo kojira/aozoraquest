@@ -11,6 +11,7 @@ import {
   levelUpGains,
   playerStatsAt,
   monsterStatFloorFor,
+  monsterTierScaleFor,
 } from '../battle.js';
 import { TIER_RECOMMEND } from '../gear-ladder.js';
 import { JOBS } from '../jobs.js';
@@ -162,9 +163,10 @@ describe('モンスターの tier = 想定プレイヤーレベル (#518/#509)',
       const ms = MONSTERS.filter((m) => m.tier === t && m.id !== 'stray-slime');
       return ms.reduce((s, m) => s + monsterCombatant(m, 0, () => 0.5)[k], 0) / ms.length;
     };
-    // atk・def は tier ごとの下駄 (monsterStatFloorFor) を引いた「成長式のぶん」で比べる (D-BALANCE-002:
-    // tier1 だけ下駄が 10 で、tier1 の強さはほぼ下駄。テスト用の敵の tier2 は dev のデータより弱い古い値)。
-    const grown = (t: 1 | 2 | 3, k: 'atk' | 'def') => avg(t, k) - monsterStatFloorFor(t);
+    // atk・def は tier ごとの下駄 (monsterStatFloorFor) を引き、tier ごとの倍率 (monsterTierScaleFor) で割った
+    // 「成長式のぶん」で比べる (D-BALANCE-003: tier1 は下駄 3・倍率 6.5 で敵ごとの差を出す。テスト用の敵の tier2 は
+    // dev のデータより弱い古い値)。
+    const grown = (t: 1 | 2 | 3, k: 'atk' | 'def') => (avg(t, k) - monsterStatFloorFor(t)) / monsterTierScaleFor(t).stat;
     for (const k of ['atk', 'def'] as const) {
       expect(grown(2, k), `tier2 ${k}`).toBeGreaterThan(grown(1, k));
       expect(grown(3, k), `tier3 ${k}`).toBeGreaterThan(grown(2, k));
@@ -175,17 +177,15 @@ describe('モンスターの tier = 想定プレイヤーレベル (#518/#509)',
     expect(avg(3, 'maxHp')).toBeGreaterThan(avg(2, 'maxHp') * 1.3);
   });
 
-  it('tier1 は Lv1 の全職が「持てる手を使えば」勝てる (序盤に詰まない #509)', () => {
-    // **とくぎ込みで測る。** 通常攻撃だけを基準にすると、魔法使い (atk 比率 7) のような
-    // 「殴るべきでない職」を詰み扱いしてしまう (実測 15%)。とくぎを使えば 95% 勝てるので
-    // 詰んでいない。#521/#538 で自動戦闘が手を選べるようになったので、それを使って測る。
-    // D-BALANCE-002: Lv1 はだかではなく、tier1 のおすすめ Lv (はだか)。
+  it('はじめの戦い (ふたばのそばのそらいろスライム) は、装備なしでも全職が勝てる (序盤に詰まない #509・D-BALANCE-003)', () => {
+    // D-BALANCE-003: 準備なしで外へ出るとすぐ倒れる強さにした (オーナー)。ただし村のそば (8 マス) の
+    // そらいろスライムと最初の依頼は、はだかの Lv1 でも勝てるまま。とくぎ込みで測る (#521/#538)。
     for (const j of JOBS) {
       let win = 0;
       for (let seed = 0; seed < 120; seed++) {
-        if (runAutoBattle(startBattle(j.id, TIER_RECOMMEND[1].level, 1, 'x', 1, seed, 2)).outcome === 'win') win++;
+        if (runAutoBattle(startBattle(j.id, 1, 1, 'x', 1, seed, 2, undefined, { monsterId: 'sky-slime' })).outcome === 'win') win++;
       }
-      expect(win / 120, `${j.id} tier1 勝率`).toBeGreaterThan(0.8);
+      expect(win / 120, `${j.id} そらいろスライム 勝率`).toBeGreaterThan(0.9);
     }
   });
 });

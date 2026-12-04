@@ -2,11 +2,11 @@
  * 受注中の討伐依頼の敵を、依頼の地方で出やすくする (D-EARLY-001)。
  * - 依頼主の街と同じリージョンだけ。数がそろった依頼・ほかの地方の依頼は効かない
  * - 5 体の依頼が 1 人でおよそ 8〜12 戦 (相性の ×3 が別の敵を指していても)
- * - レア・逃げる敵は出やすくならない。同じ seed なら同じ敵
+ * - 逃げる敵は討伐依頼の的にできない (検証で弾く)。めずらしい敵は依頼の間だけ出やすくなる (D-BALANCE-003)。同じ seed なら同じ敵
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  questEncounterFocus, npcFieldPosition, regionOf, setGameQuests, setInteriors, setNpcs, setMonsterOverrides, startBattle, summonMonster,
+  QuestDataError, questEncounterFocus, npcFieldPosition, regionOf, setGameQuests, setInteriors, setNpcs, setMonsterOverrides, startBattle, summonMonster,
   type GameQuestDef, type MonsterDef,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
@@ -27,7 +27,7 @@ function setup() {
     { id: 'elder', name: 'まちおさ', mapId: 'test-town', x: 1, y: 1, lines: ['や'] },
     { id: 'far', name: 'とおく', x: 10, y: 10, lines: ['や'] },
   ]);
-  setGameQuests([quest('q-target', 'target'), quest('q-far', 'target', 'far'), quest('q-rare', 'rare'), quest('q-runner', 'runner'), quest('q-b', 'b')]);
+  setGameQuests([quest('q-target', 'target'), quest('q-far', 'target', 'far'), quest('q-rare', 'rare'), quest('q-b', 'b')]);
 }
 const REGION = regionOf(TOWN.x, TOWN.y);
 const share = (id: string, focus: string[] | undefined, affinity?: number, N = 6000) => {
@@ -67,11 +67,18 @@ describe('questEncounterFocus / summonMonster の focus', () => {
     }
   });
 
-  it('レア・逃げる敵・プールにいない敵は出やすくならない', () => {
+  it('逃げる敵・プールにいない敵は出やすくならない。めずらしい敵は依頼の間だけ出やすい (D-BALANCE-003)', () => {
     setup();
-    expect(share('rare', ['rare'])).toBeCloseTo(share('rare', undefined), 5);
     expect(share('runner', ['runner'])).toBeCloseTo(share('runner', undefined), 5);
     expect(share('target', ['not-in-pool'])).toBeCloseTo(share('target', undefined), 5);
+    expect(share('rare', undefined)).toBeLessThan(0.06);
+    expect(share('rare', ['rare'])).toBeGreaterThan(0.4);
+  });
+
+  it('逃げる敵は討伐依頼の的にできない (出やすくならず、出ても逃げるので数がそろわない。D-BALANCE-003)', () => {
+    setup();
+    expect(() => setGameQuests([quest('q-runner', 'runner')])).toThrow(QuestDataError);
+    expect(() => setGameQuests([quest('q-runner', 'runner')])).toThrow(/逃げる敵 \(runner\)/);
   });
 
   it('同じ地方で 2 つの討伐依頼を受けても、ほかの敵も出つづける', () => {

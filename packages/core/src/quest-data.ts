@@ -17,7 +17,7 @@
  * - talk: 相手の NPC の隣で話しかける (署名済みの位置トークンで edge が確かめる。D-STORY-009)
  * 「場所に行く」は検証手段が固まってから足す。
  */
-import { MONSTERS_BY_ID, ITEMS } from './battle.js';
+import { MONSTERS_BY_ID, ITEMS, isFleer } from './battle.js';
 import { allNpcs } from './npc-data.js';
 import { assertItemRequirements, isFlagName, type ItemRequirement } from './scenario.js';
 import { characterTokenIssue } from './character-data.js';
@@ -107,7 +107,10 @@ export function validateGameQuests(list: readonly GameQuestDef[] | null): void {
     const o = q.objective;
     if (!o) throw new QuestDataError(`${where}: 達成条件が無い`);
     if (o.kind === 'defeat') {
-      if (!MONSTERS_BY_ID[o.monsterId]) throw new QuestDataError(`${where}: モンスターが存在しない (${o.monsterId})`);
+      const target = MONSTERS_BY_ID[o.monsterId];
+      if (!target) throw new QuestDataError(`${where}: モンスターが存在しない (${o.monsterId})`);
+      // 逃げる敵は依頼で出やすくならず、出ても逃げる。討伐依頼の的にしない (D-BALANCE-003)。
+      if (isFleer(target)) throw new QuestDataError(`${where}: 逃げる敵 (${o.monsterId}) は討伐依頼の的にできない`);
     } else if (o.kind === 'collect') {
       if (!ITEMS[o.itemId]) throw new QuestDataError(`${where}: アイテムが存在しない (${o.itemId})`);
     } else if (o.kind === 'talk') {

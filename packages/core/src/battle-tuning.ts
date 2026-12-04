@@ -84,8 +84,16 @@ export const BATTLE_TUNING = {
    *  **tier ごとの表** (D-BALANCE-002 案D)。表に無い tier は、それより下で一番近い tier の値
    *  (`monsterStatFloorFor`)。tier1 は比率が小さく下駄が強さの大半なので、ここが tier1 の段になる
    *  (4.3 のままだと Lv を 3 下げても 1 戦 100%・HP 減 1〜3%)。10 で、はだか 92%・grade1 99.5%
-   *  (Lv3・1 人)。tier2 以上は 4.3 のまま (tier3〜6 と決戦は D-ENDGAME-001 の梯子で決めてある)。 */
-  monsterStatFloor: { 1: 10, 2: 4.3 } as Readonly<Record<number, number>>,
+   *  (Lv3・1 人)。tier2 以上は 4.3 のまま (tier3〜6 と決戦は D-ENDGAME-001 の梯子で決めてある)。
+   *
+   *  **D-BALANCE-003 で tier1 を 10 → 3 に下げた**。10 だと tier1 の敵の atk/def が全部 11〜13 にそろい
+   *  (「バリエーションはあるのに強さがほぼ同じ」)、レベルを上げても差が出なかった。下駄を小さくし、
+   *  かわりに `monsterTierScale` の tier1 の倍率で敵ごとの比率と想定 Lv をそのまま強さに出す。 */
+  monsterStatFloor: { 1: 3, 2: 4.3 } as Readonly<Record<number, number>>,
+  /** **道の敵の強さと HP の tier ごとの倍率** (D-BALANCE-003)。表に無い tier は 1。ストーリーの敵 (storyOnly) には掛けない。
+   *  tier1 は下駄 (monsterStatFloor) を小さくし、そのぶん敵ごとの比率 (stats) と想定 Lv (level) がそのまま強さに出るようにする
+   *  (弱い・ふつう・強い・レアの差。早い帯 = bandForRegion ごとに敵の level が一段ずつ上がる)。 */
+  monsterTierScale: { 1: { stat: 6.5, hp: 1.6 } } as Readonly<Record<number, { stat: number; hp: number }>>,
   statGrow: 0.05,
   /** まもりだけ伸びを抑える (#518)。**守備力は防具が主役**という DQ の構造に寄せるため
    *  (FC版〜:「すばやさ÷2 + 防具」/ DQ3 HD-2D〜:「みのまもり + 防具」— いずれも防具が大きい)。
@@ -239,18 +247,25 @@ export const BATTLE_TUNING = {
   lossExtraLukScale: 0.004,
   lossExtraMin: 0.05,
   lossMax: 3,
-  /** 群れの確率 (D-PARTY-001 §4・D-PARTY-005)。戦闘に出る人数 (主人公を含む 1〜4) → tier → [2 体, 3 体, 4 体, 5 体]。
-   *  tier はその人数の表にある一番近い下の tier の値 (1 人の t4 以上は t3 の値)。敵は全員本来の強さ。最大 5 体。
-   *  1 人は D-PARTY-001 のまま (本筋 t1〜t2 の勝率の最低 91%)。2 人以上の値は scripts/sim-group-size.mts で決めた
-   *  (その帯の装備で、2 人はほぼ 2 体まで、3〜4 人は 2〜4 体、5 体は t3 以上でまれ。t5 以上は呪文の職が落ちるので少し減らす)。
-   *  人数が増えて「k 体以上」の確率が下がることはない (少ない人数の表より小さくしない)。 */
+  /** 群れの確率 (D-PARTY-001 §4・D-PARTY-005・D-BALANCE-003)。場所の段 → 戦闘に出る人数 (主人公を含む 1〜4) → [2 体, 3 体, 4 体, 5 体]。
+   *  段は tier1 の早い帯 b1 (ふたば)・b2 (ほむら)・b3 (こだま) と t2〜 (表に無い tier は一番近い下の段。battle-group.ts)。
+   *  先へ進むほど群れが大きく、5 体は t3 以上。ふたばのまわりは群れがまれで小さい。敵は全員本来の強さ (固定)。
+   *  同じ段で人数が増えて「k 体以上」の確率が下がることはない (少ない人数の値より小さくしない)。 */
   groupChance: {
-    1: { 1: [0.08, 0, 0, 0], 2: [0.15, 0.03, 0, 0], 3: [0.25, 0.1, 0, 0] },
-    2: { 1: [0.2, 0, 0, 0], 2: [0.3, 0.03, 0, 0], 3: [0.3, 0.1, 0, 0] },
-    3: { 1: [0.25, 0.05, 0, 0], 2: [0.3, 0.08, 0.02, 0], 3: [0.3, 0.1, 0.03, 0], 4: [0.3, 0.1, 0.03, 0.01], 5: [0.25, 0.08, 0.02, 0.01] },
-    4: { 1: [0.3, 0.1, 0.02, 0], 2: [0.3, 0.15, 0.04, 0], 3: [0.3, 0.18, 0.05, 0.01], 4: [0.3, 0.18, 0.05, 0.02], 5: [0.25, 0.1, 0.03, 0.02] },
-  } as Record<1 | 2 | 3 | 4, Readonly<Partial<Record<number, readonly [number, number, number, number]>>>>,
+    b1: { 1: [0.05, 0, 0, 0], 2: [0.12, 0, 0, 0], 3: [0.15, 0.02, 0, 0], 4: [0.2, 0.04, 0, 0] },
+    b2: { 1: [0.08, 0, 0, 0], 2: [0.2, 0.02, 0, 0], 3: [0.25, 0.05, 0, 0], 4: [0.3, 0.08, 0.01, 0] },
+    b3: { 1: [0.12, 0.02, 0, 0], 2: [0.25, 0.03, 0, 0], 3: [0.3, 0.08, 0.01, 0], 4: [0.3, 0.12, 0.03, 0] },
+    t2: { 1: [0.15, 0.03, 0, 0], 2: [0.3, 0.03, 0, 0], 3: [0.3, 0.08, 0.02, 0], 4: [0.3, 0.15, 0.04, 0] },
+    t3: { 1: [0.25, 0.1, 0, 0], 2: [0.3, 0.1, 0, 0], 3: [0.3, 0.1, 0.03, 0], 4: [0.3, 0.18, 0.05, 0.01] },
+    t4: { 1: [0.25, 0.1, 0, 0], 2: [0.3, 0.1, 0, 0], 3: [0.3, 0.1, 0.03, 0.01], 4: [0.3, 0.18, 0.05, 0.02] },
+    t5: { 1: [0.25, 0.1, 0, 0], 2: [0.3, 0.1, 0, 0], 3: [0.25, 0.08, 0.02, 0.01], 4: [0.25, 0.1, 0.03, 0.02] },
+  } as Readonly<Record<string, Readonly<Record<1 | 2 | 3 | 4, readonly [number, number, number, number]>>>>,
 } as const;
+
+/** その tier の敵の強さと HP の倍率 (`BATTLE_TUNING.monsterTierScale`。無い tier は 1)。 */
+export function monsterTierScaleFor(tier: number): { stat: number; hp: number } {
+  return BATTLE_TUNING.monsterTierScale[tier] ?? { stat: 1, hp: 1 };
+}
 
 /** その tier の敵の下駄 (`BATTLE_TUNING.monsterStatFloor` の表。無い tier はそれより下で一番近い tier の値)。 */
 export function monsterStatFloorFor(tier: number): number {

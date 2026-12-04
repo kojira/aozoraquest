@@ -19,6 +19,7 @@
 export {
   BATTLE_TUNING,
   monsterStatFloorFor,
+  monsterTierScaleFor,
 } from './battle-tuning.js';
 export {
   createRng,
@@ -72,7 +73,9 @@ export {
   pickTrialTier,
   TIER_LEVEL,
   favoredMonsterFor,
+  randomPool,
   summonMonster,
+  isFleer,
   monsterCombatant,
 } from './battle-monsters.js';
 export {
@@ -141,6 +144,7 @@ export {
 export {
   groupable,
   groupChanceFor,
+  groupStepKey,
   encounterGroupSize,
   MAX_GROUP_SIZE,
 } from './battle-group.js';
