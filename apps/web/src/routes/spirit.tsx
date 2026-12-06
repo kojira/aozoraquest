@@ -122,7 +122,6 @@ export function Spirit() {
     return () => { cancelled = true; };
   }, [session.status, agent, did]);
 
-  const summoned = points?.summoned === true;
   const checkSlmMissing = useCallback(async () => {
     const missing = (await isSlmEligible().catch(() => false)) && !(await isSlmInstalled());
     setSlmMissing(missing);
@@ -135,10 +134,10 @@ export function Spirit() {
     setStorageFull(false);
     setRitual(slmMissing ? 'sheet' : { download: false });
   }, [slmMissing]);
-  // 確認シートで「今はやめる」: 召喚前は儀式を手書きの口上で終える (ダウンロードしない)。召喚済みは閉じるだけ
+  // 確認シートで「今はやめる」/「とじる」: 召喚前も召喚済みも閉じるだけ。儀式は始めず、何も記録しない (#1110)
   const onDeclineSheet = useCallback(() => {
-    setRitual(summoned ? 'closed' : { download: false });
-  }, [summoned]);
+    setRitual('closed');
+  }, []);
   const onStorageFull = useCallback(() => setStorageFull(true), []);
 
   // 投稿直後にポイント再計算

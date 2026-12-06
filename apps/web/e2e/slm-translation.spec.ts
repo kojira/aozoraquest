@@ -161,7 +161,7 @@ test('空きが足りない端末では始めずに文言を出す', async () =>
   await browser.close();
 });
 
-test('召喚前に「今はやめる」: ダウンロードせず、手書きの口上で儀式を終える', async () => {
+test('召喚前に「今はやめる」: 儀式を始めず、何も書かない (#1110)', async () => {
   test.skip(!LOCAL_DIR || !existsSync(path.join(LOCAL_DIR, 'header.json')), 'AQ_SLM_LOCAL_DIR に重みが無い');
   test.setTimeout(120_000);
   const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
@@ -171,11 +171,14 @@ test('召喚前に「今はやめる」: ダウンロードせず、手書きの
   const page = await context.newPage();
   await page.goto(`${URL}?spirit&unsummoned`);
   test.skip(!(await page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()))), 'WebGPU adapter が無い');
-  await page.getByRole('button', { name: '召喚の儀式を始める' }).click();
+  const ritualButton = page.getByRole('button', { name: '召喚の儀式を始める' });
+  await ritualButton.click();
   await page.getByRole('button', { name: '今はやめる' }).click();
-  await expect(page.getByText('青空の気配が集まる…')).toBeVisible();
-  await expect(page.getByText('ブルスコン、あらわれた!')).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => page.evaluate(() => (window as unknown as { pdsWrites: number }).pdsWrites), { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(page.getByRole('dialog', { name: 'ブルスコンを呼び出す' })).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  await expect(page.getByText('青空の気配が集まる…')).toHaveCount(0);
+  await expect(ritualButton).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { pdsWrites: number }).pdsWrites)).toBe(0);
   expect(hits).toEqual([]);
   await context.close();
   await browser.close();
