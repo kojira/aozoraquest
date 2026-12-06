@@ -103,9 +103,13 @@ export async function serverUploadBlob(env: ServerPdsEnv, now: number, bytes: Ui
  * 消すときは swapRecord を見ずに 200 `{}` を返す (questtest で確かめた)。それを「消せた」と受け取ると、
  * 同じ記録を 2 つのリクエストが同時に消しに来たとき 2 つとも通り、決着の報酬が 2 回出る。
  */
-export async function serverDeleteRecord(env: ServerPdsEnv, now: number, collection: string, rkey: string, swapRecord?: string): Promise<void> {
+export async function serverDeleteRecord(env: ServerPdsEnv, now: number, collection: string, rkey: string, swapRecord?: string, opts: { goneOk?: boolean } = {}): Promise<void> {
   const body: Record<string, unknown> = { collection, rkey };
   if (swapRecord !== undefined) body.swapRecord = swapRecord;
   const res = await authedXrpc<{ commit?: unknown }>(env, now, 'com.atproto.repo.deleteRecord', body);
-  if (swapRecord !== undefined && !res.commit) throw new PdsError('記録はもう無い (swapRecord の CID ではない)', 400, 'InvalidSwap');
+  if (swapRecord === undefined || res.commit) return;
+  // 消すこと自体が目的の呼び出し (そらのはね・リセット) は、もう無ければそれでよい (goneOk)。
+  if (opts.goneOk) return;
+  console.warn(`CAS delete: 記録はもう無かった (${collection})。競合として扱う`);
+  throw new PdsError('記録はもう無い (swapRecord の CID ではない)', 400, 'InvalidSwap');
 }

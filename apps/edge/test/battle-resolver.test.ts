@@ -257,6 +257,29 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     throw new Error('決着する戦闘を作れなかった');
   });
 
+  // #1125 レビュー: そらのはね・リセットは記録を消すこと自体が目的。読んだ後に消えていても 500 にしない。
+  it('そらのはね・リセット: 読んだ後にガードが消えていても通る (消すのが目的なので)', async () => {
+    const env = await makeEnv();
+    const m = resolverMock({ diagnosis: DIAG, gameState: GS({ materials: { 'sky-feather': 2 } }) });
+    const vanishing = (async (url: string, init?: RequestInit) => {
+      const res = await m.fn(url, init);
+      // ガードを読んだ直後に、別のリクエストが消した。
+      if (url.includes('getRecord') && new URL(url).searchParams.get('collection') === 'app.aozoraquest.battleGuard') m.store.delete('guard');
+      return res;
+    }) as unknown as typeof fetch;
+    globalThis.fetch = m.fn;
+    await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+    expect(m.store.has('guard')).toBe(true);
+    globalThis.fetch = vanishing;
+    const town = worldOverlay().spawn;
+    await expect(handleTeleport(env, USER, town.x, town.y, NOW)).resolves.toMatchObject({ x: town.x, y: town.y });
+    globalThis.fetch = m.fn;
+    await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+    globalThis.fetch = vanishing;
+    await expect(handleReset(env, USER, NOW)).resolves.toEqual({ ok: true });
+    expect(m.store.has('gs')).toBe(false);
+  });
+
   it('決着後の やくそう在庫 = 戦闘前の在庫 − 戦闘で使った数 (#731: 持ち込み上限 2 で上書きしない)', async () => {
     const env = await makeEnv();
     const m = resolverMock({ diagnosis: DIAG, gameState: GS({ power: 5, materials: { herb: 5 } }) });

@@ -204,10 +204,10 @@ export async function migrateInitState(userDid: string, nowIso: string, ns: stri
 export async function handleReset(env: ResolverEnv, userDid: string, now: number): Promise<{ ok: true }> {
   // 進行中の戦闘ガードがあれば破棄 (未報酬なので二重報酬にはならない)。
   const guard = await readGuard<SealedMeta, BattleState>(env, userDid);
-  if (guard) await deleteGuard(env, now, userDid, guard.cid);
+  if (guard) await deleteGuard(env, now, userDid, guard.cid, { goneOk: true });
   // gameState レコードを削除 → 次の move/state で migrateInitState が初期状態を生成する。
   const existing = await readState(env, userDid);
-  if (existing) await serverDeleteRecord(env, now, gameStateCollection(env), rkeyForDid(userDid), existing.cid);
+  if (existing) await serverDeleteRecord(env, now, gameStateCollection(env), rkeyForDid(userDid), existing.cid, { goneOk: true });
   return { ok: true };
 }
 
@@ -456,7 +456,7 @@ export async function handleTeleport(env: ResolverEnv, userDid: string, x: numbe
   const tx = wrap(x), ty = wrap(y);
   if (!townAt(tx, ty)) throw new ResolverError('そこは街ではない (そらのはねは街へのみ)', 400);
   const g = await readGuard<SealedMeta, BattleState>(env, userDid);
-  if (g) await deleteGuard(env, now, userDid, g.cid); // 念のため孤立ガードを破棄
+  if (g) await deleteGuard(env, now, userDid, g.cid, { goneOk: true }); // 念のため孤立ガードを破棄 (読んだ後に消えていてもよい #1125)
   // そらのはね (sky-feather) をサーバー在庫から 1 消費。持っていなければ 400。全回復 + lastTown 更新。
   let materials: Record<string, number> = {};
   const written = await readModifyWrite(env, userDid, (cur) => {

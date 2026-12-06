@@ -85,6 +85,13 @@ describe('server-pds (OAuth DPoP 書き込み)', () => {
     await expect(serverDeleteRecord(env(kv), NOW, 'c', 'r', 'CID9')).rejects.toMatchObject({ xrpcError: 'InvalidSwap' });
   });
 
+  it('serverDeleteRecord: goneOk なら、もう無くても通る (消すのが目的の呼び出し)', async () => {
+    const { kv } = mockKv();
+    await writeServerTokens(kv, tokens());
+    globalThis.fetch = (async () => json({})) as unknown as typeof fetch;
+    await expect(serverDeleteRecord(env(kv), NOW, 'c', 'r', 'CID9', { goneOk: true })).resolves.toBeUndefined();
+  });
+
   it('serverDeleteRecord: swapRecord なし (無条件) は commit が無くても通る (もう無ければ消えている)', async () => {
     const { kv } = mockKv();
     await writeServerTokens(kv, tokens());

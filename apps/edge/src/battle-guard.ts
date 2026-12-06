@@ -100,7 +100,8 @@ export async function advanceGuard(env: GameStateEnv, now: number, guard: Battle
   return { cid };
 }
 
-/** ガードを削除 (決着時)。CAS 付きで確実に「その CID のときだけ」消す。 */
-export async function deleteGuard(env: GameStateEnv, now: number, did: string, expectedCid: string): Promise<void> {
-  await serverDeleteRecord(env, now, battleGuardCollection(env), rkeyForDid(did), expectedCid);
+/** ガードを削除 (決着時)。CAS 付きで確実に「その CID のときだけ」消す。もう無ければ InvalidSwap (#1125)。
+ *  goneOk: 消すこと自体が目的 (そらのはね・リセット) なら、読んだ後に消えていても通す。 */
+export async function deleteGuard(env: GameStateEnv, now: number, did: string, expectedCid: string, opts: { goneOk?: boolean } = {}): Promise<void> {
+  await serverDeleteRecord(env, now, battleGuardCollection(env), rkeyForDid(did), expectedCid, opts);
 }
