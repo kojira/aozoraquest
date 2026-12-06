@@ -22,7 +22,7 @@ const RESULT: DiagnosisResult = {
 
 const view = new URLSearchParams(location.search).get('view') ?? 'status';
 function App() {
-  if (view === 'guild') return <GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, questsDone: [] })} save={async () => ({ party: { ids: [] }, power: 0 })} candidates={async () => ({ day: '2026-11-28', candidates: CANDS, power: 3, rerollPower: 5 })} reroll={async () => ({ day: '2026-11-28', candidates: CANDS, power: 3, rerollPower: 5 })} onClose={() => {}} />;
+  if (view === 'guild') return <GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, rank: {} })} save={async () => ({ party: { ids: [] }, power: 0 })} candidates={async () => ({ day: '2026-11-28', candidates: CANDS, power: 3, rerollPower: 5 })} reroll={async () => ({ day: '2026-11-28', candidates: CANDS, power: 3, rerollPower: 5 })} onClose={() => {}} />;
   if (view === 'book') return <JobGuideBookModal onClose={() => {}} />;
   if (view === 'result') return <main style={{ padding: '0.8em' }}><ResultView result={RESULT} jobXp={0} onRerun={() => {}} /></main>;
   return <StatusModal hero={HERO} allies={partyStatusTargets(party, 7)} onClose={() => {}} />;
