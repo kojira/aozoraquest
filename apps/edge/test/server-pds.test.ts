@@ -71,8 +71,24 @@ describe('server-pds (OAuth DPoP 書き込み)', () => {
     const { kv } = mockKv();
     await writeServerTokens(kv, tokens());
     let body: unknown;
-    globalThis.fetch = (async (_u: string, init: RequestInit) => { body = JSON.parse(init.body as string); return json({}); }) as unknown as typeof fetch;
+    globalThis.fetch = (async (_u: string, init: RequestInit) => { body = JSON.parse(init.body as string); return json({ commit: { cid: 'cm', rev: 'r' } }); }) as unknown as typeof fetch;
     await serverDeleteRecord(env(kv), NOW, 'c', 'r', 'CID9');
     expect(body).toMatchObject({ repo: 'did:plc:testserver', collection: 'c', rkey: 'r', swapRecord: 'CID9' });
+  });
+
+  // 本物の PDS は、無い記録を swapRecord 付きで消すと InvalidSwap ではなく 200 {} (commit なし) を返す。
+  // 消せたと受け取ると、決着のターンを同時に 2 回送ったとき 2 回とも報酬が出る (#1125)。
+  it('serverDeleteRecord: swapRecord 付きで commit が返らなければ (もう無かった) InvalidSwap', async () => {
+    const { kv } = mockKv();
+    await writeServerTokens(kv, tokens());
+    globalThis.fetch = (async () => json({})) as unknown as typeof fetch;
+    await expect(serverDeleteRecord(env(kv), NOW, 'c', 'r', 'CID9')).rejects.toMatchObject({ xrpcError: 'InvalidSwap' });
+  });
+
+  it('serverDeleteRecord: swapRecord なし (無条件) は commit が無くても通る (もう無ければ消えている)', async () => {
+    const { kv } = mockKv();
+    await writeServerTokens(kv, tokens());
+    globalThis.fetch = (async () => json({})) as unknown as typeof fetch;
+    await expect(serverDeleteRecord(env(kv), NOW, 'c', 'r')).resolves.toBeUndefined();
   });
 });

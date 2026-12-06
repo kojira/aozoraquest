@@ -55,7 +55,7 @@ function pdsMock(gameState: GameState) {
       store.set(k, { value: b.record, cid: `c${++counter}` });
       return json(200, { uri: 'x', cid: `c${counter}` });
     }
-    if (url.includes('deleteRecord')) { store.delete(k); return json(200, {}); }
+    if (url.includes('deleteRecord')) { store.delete(k); return json(200, cur ? { commit: { cid: 'cm', rev: 'r' } } : {}); }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;
   return { fn, store };

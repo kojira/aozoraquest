@@ -63,9 +63,11 @@ function resolverMock(opts: { diagnosis?: unknown; gameState?: GameState } = {})
       return json(200, { uri: 'x', cid });
     }
     if (url.includes('deleteRecord')) {
-      if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
+      // 本物の PDS と同じく、無い記録を消すと swapRecord を見ずに 200 で commit なし (#1125)。
+      if (!cur) return json(200, {});
+      if (typeof b.swapRecord === 'string' && cur.cid !== b.swapRecord) return json(400, { error: 'InvalidSwap' });
       store.delete(k);
-      return json(200, {});
+      return json(200, { commit: { cid: 'cm', rev: 'r' } });
     }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;
@@ -209,6 +211,50 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     }
     // 決着後に同じターンを再送 → guard 無し = 409 (二重報酬不可)
     await expect(handleTurn(env, USER, enc.battleId, 0, 'attack', NOW)).rejects.toMatchObject({ status: 409 });
+  });
+
+  // #1125: 決着のターンを同時に 2 回送る (2 本の指・2 つのタブ)。2 つとも記録を読んでから消しに行くと、
+  // 後の削除は「もう無い記録」を消すことになり、本物の PDS は 200 {} を返す。報酬は 1 回だけ。
+  it('決着のターンを同時に 2 回送っても、報酬が入るのは 1 回だけ (後のほうは 409)', async () => {
+    for (let seed = 1; seed < 400; seed++) {
+      const env = await makeEnv();
+      const m = resolverMock({ diagnosis: DIAG, gameState: GS({ power: 5 }) });
+      globalThis.fetch = m.fn;
+      const enc = await sealEncounter(env, USER, GS({ power: 5 }), 5, 5, seed, NOW);
+      // 決着の直前まで進める (1 ターン先を試すため、ガードの中身を保存して戻す)。
+      let turn = 0;
+      for (; turn < 40; turn++) {
+        const saved = new Map(m.store);
+        const r = await handleTurn(env, USER, enc.battleId, turn, 'attack', NOW);
+        if (r.outcome !== 'ongoing') { m.store.clear(); for (const [k, v] of saved) m.store.set(k, v); break; }
+      }
+      if (turn >= 40) continue;
+      // 2 つのリクエストが両方とも記録を読み終えてから書きに行くよう、読みの返事をそろえる。
+      let reads = 0;
+      let release!: () => void;
+      const bothRead = new Promise<void>((r) => { release = r; });
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        const res = await m.fn(url, init);
+        if (url.includes('getRecord') && new URL(url).searchParams.get('collection') === 'app.aozoraquest.battleGuard') {
+          if (++reads === 2) release();
+          await bothRead;
+        }
+        return res;
+      }) as unknown as typeof fetch;
+      const before = (m.store.get('gs')!.value as GameState);
+      const results = await Promise.allSettled([
+        handleTurn(env, USER, enc.battleId, turn, 'attack', NOW),
+        handleTurn(env, USER, enc.battleId, turn, 'attack', NOW),
+      ]);
+      const ok = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(ok).toHaveLength(1);
+      expect(rejected[0]!.reason).toMatchObject({ status: 409 });
+      const after = (m.store.get('gs')!.value as GameState);
+      if ((ok[0] as PromiseFulfilledResult<{ outcome: string }>).value.outcome === 'win') expect(after.power).toBe(before.power - 1); // 1 戦ぶんだけ
+      return;
+    }
+    throw new Error('決着する戦闘を作れなかった');
   });
 
   it('決着後の やくそう在庫 = 戦闘前の在庫 − 戦闘で使った数 (#731: 持ち込み上限 2 で上書きしない)', async () => {

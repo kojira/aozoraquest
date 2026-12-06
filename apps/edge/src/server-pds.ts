@@ -96,9 +96,16 @@ export async function serverUploadBlob(env: ServerPdsEnv, now: number, bytes: Ui
   return authedXrpc<{ blob: unknown }>(env, now, 'com.atproto.repo.uploadBlob', {}, { bytes, contentType });
 }
 
-/** サーバー repo の deleteRecord (認証付き、swapRecord CAS 対応)。 */
+/**
+ * サーバー repo の deleteRecord (認証付き、swapRecord CAS 対応)。
+ *
+ * **swapRecord を付けたのに commit が返らなければ InvalidSwap にする** (#1125)。PDS は、もう無い記録を
+ * 消すときは swapRecord を見ずに 200 `{}` を返す (questtest で確かめた)。それを「消せた」と受け取ると、
+ * 同じ記録を 2 つのリクエストが同時に消しに来たとき 2 つとも通り、決着の報酬が 2 回出る。
+ */
 export async function serverDeleteRecord(env: ServerPdsEnv, now: number, collection: string, rkey: string, swapRecord?: string): Promise<void> {
   const body: Record<string, unknown> = { collection, rkey };
   if (swapRecord !== undefined) body.swapRecord = swapRecord;
-  await authedXrpc(env, now, 'com.atproto.repo.deleteRecord', body);
+  const res = await authedXrpc<{ commit?: unknown }>(env, now, 'com.atproto.repo.deleteRecord', body);
+  if (swapRecord !== undefined && !res.commit) throw new PdsError('記録はもう無い (swapRecord の CID ではない)', 400, 'InvalidSwap');
 }

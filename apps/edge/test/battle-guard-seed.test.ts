@@ -46,7 +46,7 @@ function serverPds() {
     const k = key(b.collection), cur = store.get(k);
     if (b.swapRecord === null && cur) return json(400, { error: 'InvalidSwap' });
     if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
-    if (url.includes('deleteRecord')) { store.delete(k); return json(200, {}); }
+    if (url.includes('deleteRecord')) { store.delete(k); return json(200, cur ? { commit: { cid: 'cm', rev: 'r' } } : {}); }
     if (k === 'guard') puts.push(b.record);
     store.set(k, { value: b.record, cid: `c${++n}` });
     return json(200, { uri: 'x', cid: `c${n}` });
