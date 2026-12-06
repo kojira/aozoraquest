@@ -1,24 +1,34 @@
-/** vitest 用の AudioContext の偽物 (D-SOUND-001)。作られた数・鳴らした音・音量を見られる。 */
+/**
+ * vitest 用の AudioContext の偽物 (D-SOUND-001)。作られた数・鳴らした音・音量を見られる。
+ * resumeNeedsGesture: iOS Safari のように、resume() はタップの中 (gesture() の中) でしか効かない (D-BGM-RESUME-001)。
+ */
 import { vi } from 'vitest';
 
 export interface FakeParam { value: number; cancelScheduledValues: () => void; setValueAtTime: (v: number) => void; linearRampToValueAtTime: (v: number) => void }
 export interface FakeNode { kind: 'gain' | 'source'; connectedTo: FakeNode | 'destination' | null; gain?: FakeParam; buffer?: { length: number } | null; loop?: boolean; started?: boolean; stopped?: boolean; onended?: (() => void) | null }
 
-export function installFakeAudioContext() {
+export function installFakeAudioContext({ resumeNeedsGesture = false }: { resumeNeedsGesture?: boolean } = {}) {
   const made: FakeAudioContext[] = [];
+  let inGesture = false;
   const param = (v: number): FakeParam => {
     const p: FakeParam = { value: v, cancelScheduledValues: () => undefined, setValueAtTime: (x) => { p.value = x; }, linearRampToValueAtTime: (x) => { p.value = x; } };
     return p;
   };
   class FakeAudioContext {
-    state: 'suspended' | 'running' = 'suspended';
+    state: 'suspended' | 'running' | 'interrupted' = 'suspended';
+    onstatechange: (() => void) | null = null;
     sampleRate = 32000;
     currentTime = 0;
     destination = 'destination' as const;
     nodes: FakeNode[] = [];
     constructor() { made.push(this); }
-    resume = vi.fn(async () => { this.state = 'running'; });
-    suspend = vi.fn(async () => { this.state = 'suspended'; });
+    setState(s: 'suspended' | 'running' | 'interrupted') {
+      if (this.state === s) return;
+      this.state = s;
+      this.onstatechange?.();
+    }
+    resume = vi.fn(async () => { if (!resumeNeedsGesture || inGesture) this.setState('running'); });
+    suspend = vi.fn(async () => { this.setState('suspended'); });
     createGain() {
       const n: FakeNode = { kind: 'gain', connectedTo: null, gain: param(1) };
       this.nodes.push(n);
@@ -50,5 +60,15 @@ export function installFakeAudioContext() {
     for (let at = n.connectedTo; at && at !== 'destination'; at = at.connectedTo) g *= at.gain?.value ?? 1;
     return g;
   };
-  return { made, ctx, sounds, audibleGain };
+  /** ユーザーの操作の中で f を呼ぶ (resumeNeedsGesture のとき resume が効く)。 */
+  const gesture = (f: () => void) => { inGesture = true; try { f(); } finally { inGesture = false; } };
+  /** iOS の割り込み: 'interrupted' になり、鳴っていたループの曲は終わってしまう。 */
+  const interrupt = () => {
+    const c = ctx()!;
+    c.setState('interrupted');
+    for (const n of c.nodes) if (n.kind === 'source' && n.loop && n.started && !n.stopped) { n.stopped = true; n.onended?.(); }
+  };
+  /** 鳴りつづけているループ (止められても終わってもいない)。 */
+  const liveLoops = () => sounds().filter((n) => n.loop && !n.stopped);
+  return { made, ctx, sounds, audibleGain, gesture, interrupt, liveLoops };
 }

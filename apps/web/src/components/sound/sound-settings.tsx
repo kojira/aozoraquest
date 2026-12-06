@@ -2,7 +2,14 @@
  * 設定画面の「BGM」「効果音」の ON/OFF (D-SOUND-001)。どちらもはじめから ON。
  * ワールドの 🔊/🔇 (ミュート) はこの上の親スイッチ。作りは VoiceToggle (settings) にそろえる。
  */
-import { setSoundSetting, useSoundSettings } from '@/lib/sound/sound-store';
+import { setSoundSetting, useSoundSettings, type SoundSettings as SoundSettingValues } from '@/lib/sound/sound-store';
+import { soundPlayer } from '@/lib/sound/sound-player';
+
+/** 設定を変えてから、そのタップの中で音を起こす (iOS。OFF→ON で曲が戻るように。D-BGM-RESUME-001)。 */
+function toggle(kind: keyof SoundSettingValues, on: boolean): void {
+  setSoundSetting(kind, on);
+  soundPlayer.unlock();
+}
 
 function Row({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
   return (
@@ -20,8 +27,8 @@ export function SoundSettings() {
   return (
     <div style={{ marginTop: '1em' }}>
       <div style={{ display: 'flex', gap: '1.2em', flexWrap: 'wrap' }}>
-        <Row label="あおぞらワールドの BGM" on={bgm} onToggle={() => setSoundSetting('bgm', !bgm)} />
-        <Row label="効果音" on={se} onToggle={() => setSoundSetting('se', !se)} />
+        <Row label="あおぞらワールドの BGM" on={bgm} onToggle={() => toggle('bgm', !bgm)} />
+        <Row label="効果音" on={se} onToggle={() => toggle('se', !se)} />
       </div>
       <p style={{ fontSize: '0.75em', color: 'var(--color-muted)', marginTop: '0.3em', marginLeft: '0.2em' }}>
         ワールドで、ファミコン風の曲と効果音を鳴らします (音は端末の中で作ります)。画面を最初にタップしたときから鳴ります。

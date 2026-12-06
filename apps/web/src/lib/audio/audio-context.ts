@@ -4,17 +4,28 @@
  * タップの中で unlockAudio() (resume + 無音を 1 サンプル) を呼ぶ。
  * すべての音は masterOutput() へつなぐ。ミュート (sound-store の muted) のあいだは master の音量を 0 にする
  * = BGM・効果音・声のどれも鳴らない (D-SOUND-001)。
+ * 状態 (running / suspended / iOS の interrupted) が変わったら subscribeAudioState で知らせ、
+ * 実機で確かめられるようコンソールに 1 行出す (D-BGM-RESUME-001)。
  */
 import { getSoundSettings, subscribeSoundSettings } from '../sound/sound-store';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+const stateListeners = new Set<(state: string) => void>();
 
 /** まだ作っていなければ作る。作れない環境 (古いブラウザ・テスト) では null。 */
 export function audioContext(): AudioContext | null {
   if (ctx) return ctx;
   const Ctor = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   ctx = Ctor ? new Ctor() : null;
+  if (ctx) {
+    const c = ctx;
+    console.info('[audio] state', c.state);
+    c.onstatechange = () => {
+      console.info('[audio] state', c.state);
+      for (const l of stateListeners) l(c.state);
+    };
+  }
   return ctx;
 }
 
@@ -32,6 +43,12 @@ export function masterOutput(): GainNode | null {
   subscribeSoundSettings(() => { g.gain.value = getSoundSettings().muted ? 0 : 1; });
   master = g;
   return g;
+}
+
+/** AudioContext の状態が変わったら知らせる ('running' / 'suspended' / iOS の 'interrupted' など)。 */
+export function subscribeAudioState(l: (state: string) => void): () => void {
+  stateListeners.add(l);
+  return () => stateListeners.delete(l);
 }
 
 /** タップ・キー入力の中から呼ぶ (同期で)。音を出せる状態にする。 */
@@ -64,4 +81,5 @@ export function resetAudioContextForTest(): void {
   master = null;
   speaking = false;
   speakingListeners.clear();
+  stateListeners.clear();
 }

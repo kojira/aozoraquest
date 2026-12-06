@@ -5,10 +5,12 @@
  * - BGM: 曲は鳴らす前に 1 回だけ PCM にし (chip-synth)、AudioBufferSourceNode の loop で継ぎ目なく回す。
  *   曲が替わるときは 0.3 秒で下げて次へ。声が話している間は BGM を下げる。
  * - 効果音: 初めて鳴らすときに PCM にして覚えておく。同じ音は 50ms 以内に重ねない。
- * - 画面が隠れたら止め (suspend)、見えたら続きから (resume)。
+ * - 画面が隠れたら止め (suspend)、見えたら続きから (resume)。iOS はタップの外の resume が効かず、
+ *   割り込み (interrupted) でループの曲が終わることもある。なので止まったら次のタップで起こし直し、
+ *   動き出したら曲が終わっていないか見て、終わっていれば始め直す (D-BGM-RESUME-001)。
  * つなぎ方: BGM → bgmBus → master、効果音 → seBus → master、声 → master (audio-context)。
  */
-import { audioContext, existingAudioContext, isVoiceSpeaking, masterOutput, subscribeVoiceSpeaking, unlockAudio } from '../audio/audio-context';
+import { audioContext, existingAudioContext, isVoiceSpeaking, masterOutput, subscribeAudioState, subscribeVoiceSpeaking, unlockAudio } from '../audio/audio-context';
 import { voicePlayer } from '../tts/voice-player';
 import { renderSong, type ChipPcm, type ChipSong } from './chip-synth';
 import { JINGLES, SONGS, type JingleId, type SongId } from './songs';
@@ -108,6 +110,8 @@ function syncBgm(): void {
   const gain = b.c.createGain();
   src.connect(gain);
   gain.connect(b.bgm);
+  // 止めたのでなく終わった (iOS の割り込みなど) ら、次に合わせるときに始め直す
+  src.onended = () => { if (playing?.src === src) playing = null; };
   src.start();
   playing = { id: want, src, gain };
 }
@@ -154,7 +158,7 @@ export const soundPlayer = {
     src.onended = () => { jingles = Math.max(0, jingles - 1); duckBgm(); };
     src.start();
   },
-  /** ユーザーの操作の中から呼ぶ。音を起こして、いまの場面の曲を始める。 */
+  /** ユーザーの操作の中から呼ぶ。音を起こして、いまの場面の曲を始める (止まっていた・終わっていた曲も戻す)。 */
   unlock(): void {
     unlockAudio();
     unlocked = true;
@@ -166,31 +170,52 @@ export const soundPlayer = {
 /**
  * 最初のタップ / キー入力で音を起こす。AudioContext が動き出すまで (iOS は pointerdown では起きないことがある)
  * 次の操作でも起こし直し、動いたら外す。ミュートボタンへのタップは、ボタン自身が起こす (押した瞬間に曲が鳴らないように)。
- * 画面が隠れたら止め、見えたら続きから。設定が変わったら BGM を合わせる。戻り値で外す (ワールドを出るとき)。
+ * 画面が隠れたら止め、見えたら続きから。戻ったとき・割り込まれたとき (止まった・interrupted) は、
+ * タップの外では起こせない (iOS) ので、また次の操作で起こすよう付け直す。動き出したら BGM を合わせる (D-BGM-RESUME-001)。
+ * 設定が変わったら BGM を合わせる。戻り値で外す (ワールドを出るとき)。
  */
 export function installSoundUnlock(): () => void {
   const events = ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown'] as const;
-  const removeGesture = () => { for (const ev of events) window.removeEventListener(ev, onGesture, true); };
+  let armed = false;
+  const removeGesture = () => {
+    armed = false;
+    for (const ev of events) window.removeEventListener(ev, onGesture, true);
+  };
+  const armGesture = () => {
+    if (armed) return;
+    armed = true;
+    for (const ev of events) window.addEventListener(ev, onGesture, true);
+  };
   function onGesture(e: Event): void {
     if (e.target instanceof Element && e.target.closest(`[${SOUND_MUTE_ATTR}]`)) return;
     soundPlayer.unlock();
     if (existingAudioContext()?.state === 'running') removeGesture();
   }
-  if (!unlocked || existingAudioContext()?.state !== 'running') for (const ev of events) window.addEventListener(ev, onGesture, true);
+  if (!unlocked || existingAudioContext()?.state !== 'running') armGesture();
   const onVisibility = () => {
     const c = existingAudioContext();
     if (!c) return;
     if (document.visibilityState === 'hidden') {
       voicePlayer.stop();
       void c.suspend().catch(() => undefined);
-    } else if (unlocked) void c.resume().catch(() => undefined);
+    } else if (unlocked) {
+      void c.resume().catch(() => undefined);
+      if (c.state !== 'running') armGesture();
+    }
   };
   document.addEventListener('visibilitychange', onVisibility);
+  const offState = subscribeAudioState((state) => {
+    if (state === 'running') {
+      if (unlocked) removeGesture();
+      syncBgm();
+    } else if (unlocked && document.visibilityState !== 'hidden') armGesture();
+  });
   const offSettings = subscribeSoundSettings(syncBgm);
   const offVoice = subscribeVoiceSpeaking(duckBgm);
   return () => {
     removeGesture();
     document.removeEventListener('visibilitychange', onVisibility);
+    offState();
     offSettings();
     offVoice();
   };
