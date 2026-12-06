@@ -159,9 +159,9 @@ describe('強化値は 1 段で主効果の 1 割 (D-ENDGAME-001 §A3)', () => {
 });
 
 describe('D-BALANCE-002 案D: 梯子の値・値段・おすすめ', () => {
-  it('grade1 は ×1.5、grade2 は ×1.6 (武器と守りの合計)。grade3〜6 は変えない', () => {
+  it('grade1 は ×1.5、grade2 は ×1.6 (武器と守りの合計。D-GEARWALL-001 で grade2 は 武器 0.8 倍・守り 0.6 倍)。grade3〜6 は変えない', () => {
     expect([GEAR_LADDER[1].weaponAtk, GEAR_LADDER[1].armorTotal]).toEqual([6, 9]);
-    expect([GEAR_LADDER[2].weaponAtk, GEAR_LADDER[2].armorTotal]).toEqual([19, 35]);
+    expect([GEAR_LADDER[2].weaponAtk, GEAR_LADDER[2].armorTotal]).toEqual([15, 21]);
     expect([3, 4, 5, 6].map((g) => GEAR_LADDER[g as 3].weaponAtk)).toEqual([24, 41, 70, 108]);
   });
 

@@ -29,10 +29,13 @@ export interface GearLadderStep {
 }
 
 /** D-BALANCE-002 案D: grade1 の品は ×1.5、grade2 は ×1.6 (壁を装備にする)。grade2 の値段は 16 → 8
- *  (1 日 15 投稿で、どんぐりで武器と胴、かすみで 1 式そろう)。敵は tier1 の下駄 10・tier2 の level の表。 */
+ *  (1 日 15 投稿で、どんぐりで武器と胴、かすみで 1 式そろう)。敵は tier1 の下駄 10・tier2 の level の表。
+ *  D-GEARWALL-001: grade2 → grade3 が約 1.3 倍とほかの段より小さく、地方3 を grade2 で歩いても 4 人で 80% 勝てた (壁が無い)。
+ *  grade2 の品の主な値を 武器 0.8 倍・ほかの部位 0.6 倍 (19・35 → 15・21) にし、grade2 → grade3 を 武器 1.6 倍・守り 2.1 倍にした
+ *  (地方3 の 1 つ前の装備 80 → 72%)。武器を 0.8 倍で止めたのは、grade1 → grade2 で倒す回数が 1.4 倍以上減るきまり (下の test) を保つため。 */
 export const GEAR_LADDER: Record<GearGrade, GearLadderStep> = {
   1: { weaponAtk: 6, armorTotal: 9, enemy: { atk: 11, def: 11, hp: 12 }, level: 1, power: 8 },
-  2: { weaponAtk: 19, armorTotal: 35, enemy: { atk: 28, def: 49, hp: 60 }, level: 4, power: 8 },
+  2: { weaponAtk: 15, armorTotal: 21, enemy: { atk: 28, def: 49, hp: 60 }, level: 4, power: 8 },
   3: { weaponAtk: 24, armorTotal: 45, enemy: { atk: 31, def: 47, hp: 54 }, level: 8, power: 40 },
   4: { weaponAtk: 41, armorTotal: 77, enemy: { atk: 48, def: 72, hp: 71 }, level: 13, power: 70 },
   5: { weaponAtk: 70, armorTotal: 138, enemy: { atk: 82, def: 109, hp: 118 }, level: 19, power: 110 },
