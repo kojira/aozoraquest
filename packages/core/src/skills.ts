@@ -123,7 +123,7 @@ export type SkillEffect =
       status: StatusId;
       /** 対象。self=使用者 / enemy=単体敵 / allEnemies=敵全体 (デバフ) / allAllies=味方全体 (バフ)。
        *  マルチ戦闘 (#453) 用に allEnemies/allAllies を追加。ソロでは enemy=allEnemies=単体。 */
-      target: 'self' | 'enemy' | 'allEnemies' | 'allAllies';
+      target: 'self' | 'enemy' | 'allEnemies' | 'allAllies' | 'oneAlly'; // oneAlly = 選んだ味方 1 人 (補助の じゅもん D-SUPPORT-001)
       chance?: number;
       turns?: number;
       magnitude?: number;
