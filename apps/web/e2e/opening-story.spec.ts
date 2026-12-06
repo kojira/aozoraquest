@@ -130,7 +130,7 @@ async function captureQuestLog(page: Page, stage: string) {
   await expect(log.getByRole('region', { name: '個人の依頼' })).toContainText('(3/3)');
   await expect(log).toContainText('報告できます');
   await log.getByRole('region', { name: '個人の依頼' }).getByRole('button').first().click();
-  await expect(log).toContainText('条件:');
+  await expect(log).toContainText('おねがい:');
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     for (const part of await log.getByRole('button').all()) {
@@ -354,7 +354,12 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     await next();
     await expect(window).toContainText('村の道具屋');
     await next(); await next();
-    await expect(window).toContainText('2こ渡します');
+    await expect(window).toContainText('2こ渡します'); // fixture の依頼文 (管理データ) のまま
+    await next();
+    await expect(window).toContainText('おねがい: 水の魔石を2こ あつめて とどける。ごほうび: やくそう ×2 と あおぞらパワー5。');
+    await next();
+    // D-QUEST-WORDING-001: とどけた物は ひきとる (もらう物と読ませない)
+    await expect(window).toContainText('とどけた 水の魔石 2こは ひきとるよ');
     await captureMapDialogue(page, 'guild-consumption');
     await readAll(page);
     await captureMapDialogue(page, 'guild-accept');

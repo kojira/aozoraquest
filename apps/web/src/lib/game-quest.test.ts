@@ -79,30 +79,48 @@ describe('依頼のセリフ', () => {
 });
 
 
-it('ギルド詳細は共有データの条件/報酬を使い、受注前に納品消費を明示する', () => {
+it('ギルド詳細は共有データの おねがい/ごほうび を使い、受注前に とどけた物を ひきとると明示する', () => {
   const q = { ...Q2, reward: { itemId: 'herb', count: 7, power: 11 } };
   const lines = guildQuestDetailLines(q).join('\n');
   expect(lines).toContain('くすり あつめ');
-  expect(lines).toContain('やくそう ×7とあおぞらパワー11');
-  expect(lines).toContain('報告が成功するとやくそうを2こ渡します');
-  expect(lines).toContain('今の所持品も使えます');
+  expect(lines).toContain('ごほうび: やくそう ×7 と あおぞらパワー11。');
+  expect(lines).toContain('とどけた やくそう 2こは ひきとるよ（いま持っている分も つかえる）。');
 });
 
-it('条件/報酬の行はギルド詳細と「クエスト」窓で同じ', () => {
+it('おねがい/ごほうび の行はギルド詳細と「クエスト」窓で同じ', () => {
   const q = { ...Q1, reward: { power: 3 } };
-  expect(questTermsLine(q)).toBe(`条件: ${MON.name}を3体。報酬: あおぞらパワー3。`);
+  expect(questTermsLine(q)).toBe(`おねがい: ${MON.name}を3体 たおす。ごほうび: あおぞらパワー3。`);
   expect(guildQuestDetailLines(q)).toContain(questTermsLine(q));
 });
 
-it('ギルド詳細は条件・報酬・納品・一人一度を 1 回ずつだけ言う (I-07)', () => {
+// D-QUEST-WORDING-001 (#1116): とどける物と ごほうびを 取り違えない文にする。
+it('あつめる/たおす/話す の おねがい と ごほうび を分けて書く', () => {
+  setNpcs([
+    { id: 'n1', name: 'そんちょう', x: 1, y: 1, lines: ['やあ'] },
+    { id: 'n2', name: 'むらびと', x: 2, y: 1, lines: ['やあ'] },
+  ]);
+  const collect: GameQuestDef = { ...Q2, objective: { kind: 'collect', itemId: 'stone-water', count: 2 }, reward: { itemId: 'herb', count: 2, power: 6 } };
+  const talk: GameQuestDef = { ...Q1, id: 'q3', objective: { kind: 'talk', npcId: 'n2', line: 'やあ' } };
+  expect(questTermsLine(collect)).toBe('おねがい: 水の魔石を2こ あつめて とどける。ごほうび: やくそう ×2 と あおぞらパワー6。');
+  expect(questTermsLine({ ...Q1, reward: { itemId: 'herb', count: 1 } })).toBe(`おねがい: ${MON.name}を3体 たおす。ごほうび: やくそう ×1。`);
+  expect(questTermsLine(talk)).toBe('おねがい: むらびとと話す。ごほうび: なし。');
+  expect(guildQuestDetailLines(collect).slice(-1)).toEqual(['とどけた 水の魔石 2こは ひきとるよ（いま持っている分も つかえる）。一人一度の依頼です。']);
+  expect(guildQuestDetailLines(talk).slice(-1)).toEqual(['一人一度の依頼です。']);
+  for (const q of [collect, Q1, talk]) {
+    const all = [questTermsLine(q), ...guildQuestDetailLines({ ...q, intro: [] })].join('\n');
+    expect(all).not.toMatch(/渡します|条件:|報酬:/);
+  }
+});
+
+it('ギルド詳細は おねがい・ごほうび・ひきとり・一人一度を 1 回ずつだけ言う (I-07)', () => {
   const q = { ...Q2, reward: { itemId: 'herb', count: 2, power: 5 } };
   const lines = guildQuestDetailLines(q);
   const count = (re: RegExp) => lines.filter(l => re.test(l)).length;
-  expect(count(/報酬/)).toBe(1);
-  expect(count(/渡します/)).toBe(1);
+  expect(count(/ごほうび/)).toBe(1);
+  expect(count(/ひきとる/)).toBe(1);
   expect(count(/一人一度/)).toBe(1);
-  // 条件・報酬の行の後は 1 行にまとめる (390px の会話窓で送る回数を減らす)
-  expect(lines.slice(lines.indexOf(questTermsLine(q)) + 1)).toEqual(['報告が成功するとやくそうを2こ渡します。今の所持品も使えます。一人一度の依頼です。']);
-  // 討伐の依頼は納品の説明が無く、一人一度だけ
+  // おねがい・ごほうび の行の後は 1 行にまとめる (390px の会話窓で送る回数を減らす)
+  expect(lines.slice(lines.indexOf(questTermsLine(q)) + 1)).toEqual(['とどけた やくそう 2こは ひきとるよ（いま持っている分も つかえる）。一人一度の依頼です。']);
+  // 討伐の依頼は ひきとりの説明が無く、一人一度だけ
   expect(guildQuestDetailLines(Q1).slice(-1)).toEqual(['一人一度の依頼です。']);
 });

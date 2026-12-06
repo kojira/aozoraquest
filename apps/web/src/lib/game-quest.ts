@@ -39,7 +39,7 @@ export interface QuestLogEntry {
   giver?: string;
   progress?: string;
   ready: boolean;
-  /** タップで開く「条件: … 報酬: …」 */
+  /** タップで開く「おねがい: … ごほうび: …」 */
   detail?: string;
 }
 
@@ -74,21 +74,26 @@ export function questChoiceTitle(q: GameQuestDef, candidates: readonly GameQuest
   return `${q.title}・${objective}${same.filter(c => questObjectiveText(c) === objective).length > 1 ? `（${q.id}）` : ''}`;
 }
 
-/** 「条件: … 報酬: …。」 ギルド受付の詳細と「クエスト」窓の展開で共有する。 */
+/** 「おねがい: …。ごほうび: …。」 ギルド受付の詳細と「クエスト」窓の展開で共有する。
+ *  とどける物と ごほうびを取り違えないよう、何をするかを動詞まで書く (D-QUEST-WORDING-001)。 */
 export function questTermsLine(q: GameQuestDef): string {
   const reward = [
     q.reward?.itemId ? `${ITEMS[q.reward.itemId]?.name ?? q.reward.itemId} ×${q.reward.count}` : null,
     q.reward?.power ? `あおぞらパワー${q.reward.power}` : null,
-  ].filter(Boolean).join('と') || 'なし';
-  return withCharacterNames(`条件: ${questObjectiveText(q)}。報酬: ${reward}。`);
+  ].filter(Boolean).join(' と ') || 'なし';
+  const verb = q.objective.kind === 'collect' ? ' あつめて とどける' : q.objective.kind === 'defeat' ? ' たおす' : '';
+  return withCharacterNames(`おねがい: ${questObjectiveText(q)}${verb}。ごほうび: ${reward}。`);
 }
 
 export const QUEST_ASK = 'うけますか？';
 
-/** 受付でも管理データの条件・報酬を表示し、納品による消費を受注前に伝える。
- *  条件・報酬の後は 1 行にまとめる (同じことを何ページも送らせない。I-07)。 */
+/** 受付でも管理データの おねがい・ごほうびを表示し、とどけた物を ひきとることを受注前に伝える。
+ *  おねがい・ごほうびの後は 1 行にまとめる (同じことを何ページも送らせない。I-07)。 */
 export function guildQuestDetailLines(q: GameQuestDef): string[] {
-  const handIn = q.objective.kind === 'collect' ? `報告が成功すると${questObjectiveText(q)}渡します。今の所持品も使えます。` : '';
+  const o = q.objective;
+  const handIn = o.kind === 'collect'
+    ? withCharacterNames(`とどけた ${ITEMS[o.itemId]?.name ?? o.itemId} ${o.count}こは ひきとるよ（いま持っている分も つかえる）。`)
+    : '';
   return [`『${q.title}』`, ...q.intro, questTermsLine(q), `${handIn}一人一度の依頼です。`];
 }
 
