@@ -765,6 +765,7 @@ function WorldScreen() {
           onSell={(materialId, count) => void shop.onSell(materialId, count)}
           onBuy={(itemId) => void shop.onBuy(itemId)}
           onExchange={(id) => void shop.onExchange(id)}
+          onSellGear={(rkeys) => void shop.onSellGear(rkeys)}
           onClose={() => setShopOpen(false)}
           market={market}
           gear={resolvedGear?.selection}

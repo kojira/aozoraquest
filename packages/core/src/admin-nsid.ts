@@ -65,6 +65,7 @@ export const LXM = {
   shopForge: `${AQ_NSID_ROOT}.shop.forge`,
   shopDiscard: `${AQ_NSID_ROOT}.shop.discard`,
   shopExchange: `${AQ_NSID_ROOT}.shop.exchange`,
+  shopSellGear: `${AQ_NSID_ROOT}.shop.sellGear`,
   adminPdsUsage: `${AQ_NSID_ROOT}.admin.pdsUsage`,
   questAccept: `${AQ_NSID_ROOT}.quest.accept`,
   questComplete: `${AQ_NSID_ROOT}.quest.complete`,

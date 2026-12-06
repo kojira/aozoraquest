@@ -54,7 +54,7 @@ async function holdOnBuyer(env: GameStateEnv, did: string, input: { seller: stri
     const holds = cur.marketHolds ?? [];
     if (holds.length >= MAX_MARKET_HOLDS) throw new ShopError('いま ほかの品を かっている。すこし まってほしい', 409, 'busy');
     if (cur.power < item.price) throw new ShopError('あおぞらパワーが たりない', 400, 'no_power');
-    if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)`, 400, 'pieces_full');
+    if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。なんでも屋で うるか、すてて へらそう`, 400, 'pieces_full');
     if ((cur.pieces ?? []).some((p) => p.rkey === input.rkey)) throw new ShopError('rkey が不正', 400, 'bad_rkey');
     hold = { op: input.rkey, listingId: item.id, seller: item.seller, town: { x: town.x, y: town.y }, itemId: item.itemId, level: item.level, price: item.price, at: now };
     return { ...cur, power: cur.power - item.price, marketHolds: [...holds, hold], shopOps: withOp(cur, opKeyOf(input.rkey)) };

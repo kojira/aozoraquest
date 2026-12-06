@@ -1,8 +1,9 @@
 /**
- * なんでも屋の「中古」と「うる」(D-MARKET-001)。ほかのユーザーが出した品が並ぶ、はじめての画面。
+ * なんでも屋の「中古」と「出品」(D-MARKET-001)。ほかのユーザーが出した品が並ぶ、はじめての画面。
+ * (店に うる「うる」タブは shop-sell-gear.tsx。D-GEAR-SELL-001)
  *
  * - 中古: その街の棚を安い順に。出品者は Bluesky の @handle (押すとプロフィール)。自分の品は「じぶんの」で買えない
- * - うる: 出せる品だけに「うる」。値段は出品者が決める (1 以上の整数)。目安 marketPrice を最初から入れておく
+ * - 出品: 出せる品だけに「うる」。値段は出品者が決める (1 以上の整数)。目安 marketPrice を最初から入れておく
  * - 出せない品は理由を薄い字で (装備中・この街では扱えない など)。下に自分の出品と「とりさげ」
  * 値段・出せるか・手取り・上限は core の market.ts だけで決める (edge と同じ式)。
  */
@@ -16,18 +17,19 @@ import { GearDeltaText } from './gear-delta-text';
 import type { CraftedPiece } from '@/lib/crafting';
 import type { MarketMyListing, MarketShelfItem } from '@/lib/market-server';
 
-const BTN = { minHeight: 44, padding: '0.35em 0.8em', fontSize: '0.85em', whiteSpace: 'nowrap' } as const;
-const ROW = { border: '2px solid var(--color-border)', borderRadius: 4, padding: '0.4em 0.6em', fontSize: '0.85em', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5em' } as const;
-const MUTED = { fontSize: '0.85em', color: 'var(--color-muted)' } as const;
+export const BTN = { minHeight: 44, padding: '0.35em 0.8em', fontSize: '0.85em', whiteSpace: 'nowrap' } as const;
+export const ROW = { border: '2px solid var(--color-border)', borderRadius: 4, padding: '0.4em 0.6em', fontSize: '0.85em', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5em' } as const;
+export const MUTED = { fontSize: '0.85em', color: 'var(--color-muted)' } as const;
 
-export type ShopTab = 'shop' | 'used' | 'sell';
-const TABS: ReadonlyArray<[ShopTab, string]> = [['shop', 'みせ'], ['used', '中古'], ['sell', 'うる']];
+/** sellGear = 店に うる (D-GEAR-SELL-001)。sell = 中古に出品する (D-MARKET-001)。 */
+export type ShopTab = 'shop' | 'sellGear' | 'used' | 'sell';
+const TABS: ReadonlyArray<[ShopTab, string]> = [['shop', 'みせ'], ['sellGear', 'うる'], ['used', '中古'], ['sell', '出品']];
 
-/** 店の名前の下のタブ。390px でも 3 つが 1 行に入る。 */
-export function ShopTabs({ tab, onTab }: { tab: ShopTab; onTab: (t: ShopTab) => void }) {
+/** 店の名前の下のタブ。390px でも 4 つが 1 行に入る。shown に無いタブは出さない。 */
+export function ShopTabs({ tab, onTab, shown }: { tab: ShopTab; onTab: (t: ShopTab) => void; shown: readonly ShopTab[] }) {
   return (
     <div role="tablist" aria-label="なんでも屋" style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
-      {TABS.map(([id, label]) => (
+      {TABS.filter(([id]) => shown.includes(id)).map(([id, label]) => (
         <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? undefined : 'secondary'} onClick={() => onTab(id)} style={{ ...BTN, flex: 1 }}>
           {label}
         </button>
@@ -109,7 +111,7 @@ const REASON_TEXT: Record<UnlistableReason | 'equipped', string> = {
   equipped: 'そうび中',
 };
 
-/** うる: 出せる品と、自分の出品の一覧。 */
+/** 出品: 出せる品と、自分の出品の一覧。 */
 export function SellPanel({ town, pieces, equippedRkeys, wornKeys, listings, busy, onList, onCancel }: {
   town: Town;
   pieces: CraftedPiece[];

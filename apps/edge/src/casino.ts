@@ -141,7 +141,7 @@ export async function casinoPrize(env: Parameters<typeof readModifyWrite>[0], di
     const base = { ...cur, casinoCoins: have - prize.coins };
     if (prize.kind === 'equipment') {
       const pieces = cur.pieces ?? [];
-      if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw err(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)`, 'pieces_full');
+      if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw err(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。なんでも屋で うるか、すてて へらそう`, 'pieces_full');
       const next = [...pieces, { rkey, itemId: prize.id, level: 0 }];
       return { next: { ...base, pieces: next }, res: { pieces: next } };
     }
