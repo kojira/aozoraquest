@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 /**
  * 戦闘の窓の 390×844 の実測 (#1004・D-PARTY-005)。fixture は world.tsx と同じ四角い地図枠と戦闘オーバーレイ。
  * - 右の窓 (相手を選ぶ・とくぎ・どうぐ) は中身に合わせて上へ伸び、スクロールしない (下の窓に かぶってよい)。
- *   敵 5 体 + もどる・味方 4 人 + もどる・魔法使い Lv25 のとくぎ 9 個 が全部見えて押せる。
+ *   敵 5 体 + もどる・味方 4 人 + もどる・魔法使い Lv20 のとくぎ 10 個 が全部見えて押せる (11 個からは窓の中を送る)。
  * - 行は枠なしの文字だけ。左のコマンドも同じ。行はタップできる高さ。
  * - 敵 5 体の段は、絵・名前・HP がたがいに重ならない。
  */
@@ -81,9 +81,10 @@ test('味方 4 人: 聖光の癒し → 4 人 + もどる が スクロールな
 });
 
 for (const width of [320, 390]) {
-  test(`幅 ${width}px・魔法使い Lv25 のとくぎ: 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 4 つとも押せる`, async ({ page }) => {
+  test(`幅 ${width}px・魔法使い Lv20 のとくぎ (10 個): 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 4 つとも押せる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await open(page, 'enemies=2&job=mage&lv=25');
+    // 10 個 = 窓が送らずに見せる行の数。11 個からは窓の中を送る (補助の じゅもん D-SUPPORT-001 で 魔法使い Lv25・巫女 Lv25 は 11〜12 個)。
+    await open(page, 'enemies=2&job=mage&lv=20');
     const win = page.locator('[data-battle-window]');
     const skills = await win.getByRole('button').allTextContents();
     expect(skills.length, 'とくぎが少ない (fixture が長い一覧になっていない)').toBeGreaterThanOrEqual(8);
