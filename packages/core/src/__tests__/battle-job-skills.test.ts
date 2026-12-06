@@ -53,10 +53,10 @@ describe('skillsForJob (複数とくぎ #436)', () => {
   });
   it('回復とくぎは MP を払って maxHp の割合ぶん回復する (キットの heal)', () => {
     // paladin は聖光の癒し (heal) を Lv5 で覚える。HP を削ってから回復を選ぶ。
-    // tier は想定プレイヤーレベル (#518)。tier3 の想定は Lv8 なので、そこに
-    // 少し余裕を持たせた jobLv12 + 布の服を当てる (格下すぎると 3 ターンで倒して
+    // tier は想定プレイヤーレベル (#518)。tier3 のおすすめ Lv (D-BALANCE-005 で 18) の
+    // jobLv18 + 布の服を当てる (格下すぎると 3 ターンで倒して
     // しまい、格上すぎると回復ターンに落とされて、どちらでも検証が回らない)。
-    let s = startBattle('paladin', 12, 8, '聖', 3, 3, 0, undefined, { equipIds: ['ar-cloth'] });
+    let s = startBattle('paladin', 18, 8, '聖', 3, 3, 0, undefined, { equipIds: ['ar-cloth'] });
     const healIdx = s.playerSkills.findIndex((x) => x.name === '聖光の癒し');
     expect(healIdx).toBeGreaterThanOrEqual(0);
     for (let i = 0; i < 3 && s.outcome === 'ongoing'; i++) s = resolveTurn(s, 'attack', i * 7 + 1);

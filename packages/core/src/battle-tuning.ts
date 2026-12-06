@@ -96,8 +96,17 @@ export const BATTLE_TUNING = {
    *  **tier3** (D-BALANCE-004): 倍率なしだと強さ (monsterStrength) の中央値が tier2 と同じ (3849 対 3886) で、
    *  D-BALANCE-002 で tier2 の Lv を上げたあと tier3 が tier2 に並んでいた。tier2 と tier4 の間の幾何の中ほど
    *  (中央値 tier2 3886 → tier3 5983 → tier4 9237、それぞれ約 1.54 倍) に置く。HP 寄り (stat 1.1・hp 1.75) にしたのは、
-   *  1 発の重さより長い戦いで削られる形にして、やくそう・回復役が効くようにするため。 */
-  monsterTierScale: { 1: { stat: 6.5, hp: 1.6 }, 3: { stat: 1.1, hp: 1.75 } } as Readonly<Record<number, { stat: number; hp: number }>>,
+   *  1 発の重さより長い戦いで削られる形にして、やくそう・回復役が効くようにするため。
+   *  **tier3〜6** (D-BALANCE-005): 本編を歩いて地方3〜6 の街に ふつうに着く Lv (主人公 18・21・25・28、仲間 3 人) で、
+   *  4 人・その段の装備・やくそうありの 1 戦が 93〜99% (HP 減 8〜14%) とゆるかった。その状態で 85〜90% になる値
+   *  (1 つ前の段の装備で 70〜80%、装備なし・どうぐなしで 20〜47%)。どれも HP 寄りにして、10 戦の旅でやくそうを 5〜7 個使う形にした。 */
+  monsterTierScale: {
+    1: { stat: 6.5, hp: 1.6 },
+    3: { stat: 1.5, hp: 2.5 },
+    4: { stat: 1.3, hp: 1.75 },
+    5: { stat: 1.2, hp: 1.6 },
+    6: { stat: 1.05, hp: 1.6 },
+  } as Readonly<Record<number, { stat: number; hp: number }>>,
   statGrow: 0.05,
   /** まもりだけ伸びを抑える (#518)。**守備力は防具が主役**という DQ の構造に寄せるため
    *  (FC版〜:「すばやさ÷2 + 防具」/ DQ3 HD-2D〜:「みのまもり + 防具」— いずれも防具が大きい)。
