@@ -15,6 +15,7 @@ import { readRateLimitHeaders, recordPdsUsage } from './pds-usage';
 import { loadOAuthConfig, OAuthConfigError, type OAuthEnv } from './oauth-config';
 import { PdsError } from './pds';
 import { timed } from './request-timing';
+import { defer } from './request-defer';
 
 export interface ServerPdsEnv extends OAuthEnv {
   OAUTH_TOKENS?: KVNamespace;
@@ -58,7 +59,9 @@ async function authedXrpc<T>(env: ServerPdsEnv, now: number, nsid: string, body:
 
   // **レート上限のヘッダを拾って残す** (#548)。全ユーザーが 1 つのサーバーアカウント repo を
   // 共有しているので、ここが天井に近づいたら PDS を分割する必要がある。best-effort。
-  await timed('kv.pdsUsage', () => recordPdsUsage(kv, readRateLimitHeaders(res), now));
+  // 5 分に 1 回 KV を読み書きする (dev のブラウザ経由で 650ms 待った)。数字を残すだけなので応答の後に回す (D-TURN-PERF-001)。
+  const usage = timed('kv.pdsUsage', () => recordPdsUsage(kv, readRateLimitHeaders(res), now));
+  if (!defer(usage)) await usage;
 
   const text = await res.text();
   let json: Record<string, unknown> = {};

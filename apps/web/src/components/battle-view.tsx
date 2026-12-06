@@ -26,9 +26,13 @@ export function HpBar({ name, hp, maxHp, mine = false, labelColor }: { name: str
 
 /** 戦闘ログの DQ1 風タイプライター表示。行を順に 1 文字ずつ出す。
  *  reduced-motion では即時全文。セリフウィンドウ (dialogue-window) より速い
- *  1 文字 22ms — 戦闘のテンポを削らない速度に留める。battle-view 専用。
+ *  1 文字 TYPE_MS — 戦闘のテンポを削らない速度に留める。battle-view 専用。
  *  onDone: 全文表示し終えた時に一度呼ぶ (DQ 風メッセージ送りの「送り可」判定用)。
  *  skipRef: 外 (戦闘の全画面送り面) から「残りを即時全文」を呼ぶための口。 */
+/** 1 文字の間隔 (ms)。22 では 1 ターン (3〜5 行・約 85 字) を打つだけで約 1.9 秒かかり、
+ *  オーナーに「戦闘の攻撃がめっちょおそい」と言われた (D-TURN-PERF-001)。1 タップ 1 行は変えない (#757)。 */
+const TYPE_MS = 11;
+
 export function TypedLines({ lines, onDone, skipRef }: { lines: readonly string[]; onDone?: () => void; skipRef?: MutableRefObject<(() => void) | null> }) {
   const reduced = useMemo(
     () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -56,7 +60,7 @@ export function TypedLines({ lines, onDone, skipRef }: { lines: readonly string[
         return;
       }
       setChars((c) => Math.min(total, c + 1));
-    }, 22);
+    }, TYPE_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lines は joined で代表する
   }, [joined, total, reduced]);

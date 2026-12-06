@@ -61,10 +61,28 @@ const EDGE_TIMEOUT_MS = 8000;
 /** service auth JWT を lxm ごとにキャッシュ (毎アクション PDS 往復を避ける。exp 30s 前まで再利用)。 */
 const tokenCache = new Map<string, { token: string; exp: number }>();
 
+/** 残りがこれより短ければ、使いながら裏で取り直す (秒)。押したときに getServiceAuth を待たない (dev で 140〜190ms。D-TURN-PERF-001)。 */
+const TOKEN_REFRESH_AHEAD_SEC = 50;
+const refreshing = new Map<string, Promise<string>>();
+
 async function serviceToken(agent: Agent, lxm: string): Promise<string> {
   const nowSec = Date.now() / 1000;
   const cached = tokenCache.get(lxm);
-  if (cached && cached.exp - 30 > nowSec) return cached.token;
+  if (cached && cached.exp - 30 > nowSec) {
+    if (cached.exp - TOKEN_REFRESH_AHEAD_SEC <= nowSec && !refreshing.has(lxm)) void fetchServiceToken(agent, lxm).catch(() => {});
+    return cached.token;
+  }
+  return refreshing.get(lxm) ?? fetchServiceToken(agent, lxm);
+}
+
+function fetchServiceToken(agent: Agent, lxm: string): Promise<string> {
+  const p = requestServiceToken(agent, lxm).finally(() => refreshing.delete(lxm));
+  refreshing.set(lxm, p);
+  return p;
+}
+
+async function requestServiceToken(agent: Agent, lxm: string): Promise<string> {
+  const nowSec = Date.now() / 1000;
   const { data } = await agent.com.atproto.server.getServiceAuth({ aud: EDGE_DID!, lxm });
   let exp = nowSec + 60;
   try {

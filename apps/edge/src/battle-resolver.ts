@@ -28,7 +28,7 @@ import {
   fieldMonsterAt, flagsAfterStoryBattle, storyBattleById, storyBattleOpen, activeMonsters,
 } from '@aozoraquest/core';
 import { entropyU32 } from './kuda';
-import { readGuard, advanceGuard, deleteGuard } from './battle-guard';
+import { readGuard, advanceGuard, deleteGuard, settleGuard } from './battle-guard';
 import { readState, readModifyWrite, emptyState, rkeyForDid, healedParty, restedParty, partyWithBattleXp, gameStateCollection, type GameStateEnv, type GameState, type PartyState } from './game-state';
 import { advanceScenario, type ScenarioMessage } from './scenario-progress';
 import { sanitizeGear } from './game-state';
@@ -577,7 +577,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     // 台本負けと違い、最後の街へは戻る。
     const bossLoss = decision === 'lose' && guard.state.story?.canFlee === false;
     try {
-      await deleteGuard(env, now, userDid, cid);
+      await settleGuard(env, now, userDid, cid); // 覚えた記録で解いたなら読み直してから消す (D-TURN-PERF-001)
     } catch (e) {
       if (e instanceof PdsError && e.xrpcError === 'InvalidSwap') throw new ResolverError('決着競合 (二重確定防止)', 409);
       throw e; // ServerWriteError(token 切れ) 等 → 上位で 503 (報酬なし)

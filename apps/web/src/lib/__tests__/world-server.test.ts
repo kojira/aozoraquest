@@ -98,6 +98,33 @@ describe('world-server (サーバー権威 API クライアント)', () => {
     expect(calls()).toBe(1); // 同一 lxm はキャッシュ再利用
   });
 
+  // 戦闘のターンで、送る前に getServiceAuth を待つことがあった (dev で 28 回中 7 回、140〜190ms。D-TURN-PERF-001)。
+  // 切れそうなトークンは使いながら裏で取り直し、押したときは待たない。
+  it('service auth トークンが切れそうなら、手元のトークンで送りつつ裏で取り直す (送る前に待たない)', async () => {
+    const { serverMove } = await import('../world-server');
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const now = Date.now() / 1000;
+    const agent = { com: { atproto: { server: { getServiceAuth: async () => {
+      calls++;
+      if (calls > 1) await gate; // 2 回目 (取り直し) は返事が遅い
+      return { data: { token: fakeJwt(calls === 1 ? now + 40 : now + 60) } };
+    } } } } } as unknown as Agent;
+    const sent: string[] = [];
+    globalThis.fetch = (async (_u: string, init: RequestInit) => { sent.push(new Headers(init.headers).get('authorization')!); return new Response(JSON.stringify({ x: 0, y: 0, terrain: 'plains' }), { status: 200 }); }) as unknown as typeof fetch;
+    await serverMove(agent, 1, 0); // 1 回目: 取る (残り 40 秒)
+    await serverMove(agent, 0, 1); // 2 回目: 取り直しの返事を待たずに送れる
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    expect(calls).toBe(2); // 裏で取り直している
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    await serverMove(agent, 1, 0);
+    expect(sent[2]).not.toBe(sent[0]); // 取り直したトークンを使う
+    expect(calls).toBe(2);
+  });
+
   it('タイムアウト/通信断は WorldServerError(status 0, code timeout/network) で throw (fail-closed)', async () => {
     const { serverMove, WorldServerError } = await import('../world-server');
     const { agent } = mockAgent(Date.now() / 1000 + 300);

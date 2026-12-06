@@ -41,13 +41,21 @@ describe('WorldBattleControls message 送り', () => {
   });
   it('タイプ中の タップは 全文に するだけ', () => {
     const { onAdvance } = setup();
-    act(() => { vi.advanceTimersByTime(22); });
+    act(() => { vi.advanceTimersByTime(11); });
     fireEvent.click(layer()!);
     expect(shown()).toEqual(['ゆうしゃのこうげき!']);
     fireEvent.click(layer()!);
-    act(() => { vi.advanceTimersByTime(22); });
+    act(() => { vi.advanceTimersByTime(11); });
     expect(shown()).toEqual(['ゆうしゃのこうげき!', 'ス']);
     expect(onAdvance).not.toHaveBeenCalled();
+  });
+  // オーナー「戦闘の攻撃がめっちょおそい」(D-TURN-PERF-001)。1 文字 11ms: 「ゆうしゃのこうげき!」(10 字) は 110ms で打ち終わる。
+  it('1 文字 11ms で打つ (10 字の行は 110ms で全文)', () => {
+    setup();
+    act(() => { vi.advanceTimersByTime(55); });
+    expect(shown()[0]!.length).toBe(5);
+    act(() => { vi.advanceTimersByTime(55); });
+    expect(shown()).toEqual(['ゆうしゃのこうげき!']);
   });
   it('busy の間は 進まない', () => {
     const { onAdvance } = setup('message', true);

@@ -16,6 +16,8 @@ import { rkeyForDid, type GameStateEnv } from './game-state';
 import { adminNsidRoot } from './world-authoring';
 import { decodeRecordNumbers, encodeRecordNumbers } from './record-numbers';
 import { withGuardSeeds, withoutGuardSeeds, type UnseededGuard } from './battle-guard-seed';
+import { forgetGuard, rememberGuard, servedFromCache } from './battle-guard-cache';
+import { PdsError } from './pds';
 
 /** バトルガードの collection (D-ENV-002)。gameState と同じく Worker env で dev と本番を分ける
  *  (dev エッジ = `app.aozoraquest.dev.battleGuard`、本番 = `app.aozoraquest.battleGuard`)。 */
@@ -84,9 +86,15 @@ export async function readGuard<S = unknown, St = unknown>(
   return rec ? { guard: withGuardSeeds(env, guardFromRecord(rec.value)), cid: rec.cid } : null;
 }
 
+/** 書けた記録を覚える。PDS から読み直したときと同じ形 (小数の戻し・種の作り直し) にしてから覚える。 */
+function remember(env: GameStateEnv, guard: BattleGuard, cid: string): void {
+  rememberGuard(withGuardSeeds(env, guardFromRecord(guardToRecord(guard))), cid);
+}
+
 /** ガードを作成 (encounter)。既存があれば InvalidSwap (二重戦闘を作らせない)。 */
 export async function createGuard(env: GameStateEnv, now: number, guard: BattleGuard): Promise<{ cid: string }> {
   const { cid } = await serverPutRecord(env, now, battleGuardCollection(env), rkeyForDid(guard.did), guardToRecord(guard), null);
+  remember(env, guard, cid); // 次のターンは読まずに使う (D-TURN-PERF-001)
   return { cid };
 }
 
@@ -96,12 +104,36 @@ export async function createGuard(env: GameStateEnv, now: number, guard: BattleG
  * ゲート**する (競合 = やり直し/リプレイ = 409、応答は返さない)。
  */
 export async function advanceGuard(env: GameStateEnv, now: number, guard: BattleGuard, expectedCid: string): Promise<{ cid: string }> {
-  const { cid } = await serverPutRecord(env, now, battleGuardCollection(env), rkeyForDid(guard.did), guardToRecord(guard), expectedCid);
+  let cid: string;
+  try {
+    ({ cid } = await serverPutRecord(env, now, battleGuardCollection(env), rkeyForDid(guard.did), guardToRecord(guard), expectedCid));
+  } catch (e) {
+    if (e instanceof PdsError && e.xrpcError === 'InvalidSwap') forgetGuard(guard.did); // 覚えたものは古い
+    throw e;
+  }
+  remember(env, guard, cid); // 次のターンは読まずに使う (D-TURN-PERF-001)
   return { cid };
 }
 
 /** ガードを削除 (決着時)。CAS 付きで確実に「その CID のときだけ」消す。もう無ければ InvalidSwap (#1125)。
  *  goneOk: 消すこと自体が目的 (そらのはね・リセット) なら、読んだ後に消えていても通す。 */
 export async function deleteGuard(env: GameStateEnv, now: number, did: string, expectedCid: string, opts: { goneOk?: boolean } = {}): Promise<void> {
+  forgetGuard(did);
   await serverDeleteRecord(env, now, battleGuardCollection(env), rkeyForDid(did), expectedCid, opts);
+}
+
+/**
+ * 決着のターンでガードを消す (D-TURN-PERF-001)。覚えたもの (battle-guard-cache) で解いたターンなら、
+ * 消す前に PDS を読み直して cid が同じか確かめる。ちがえば・無ければ InvalidSwap (呼び出し側で 409)。
+ * 消せるのは 1 リクエストだけ (deleteGuard の CAS。もう無ければ InvalidSwap #1125)。
+ */
+export async function settleGuard(env: GameStateEnv, now: number, did: string, expectedCid: string): Promise<void> {
+  if (servedFromCache(did, expectedCid)) {
+    const fresh = await readGuard(env, did);
+    if (fresh?.cid !== expectedCid) {
+      forgetGuard(did);
+      throw new PdsError('記録が先へ進んでいた (覚えたものが古い)', 400, 'InvalidSwap');
+    }
+  }
+  await deleteGuard(env, now, did, expectedCid);
 }
