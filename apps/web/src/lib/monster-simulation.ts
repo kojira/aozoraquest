@@ -1,5 +1,5 @@
 import {
-  activeMonsters, baselineXp, battleXpFor, clearMonsters, JOBS, runAutoBattle, setMonsterOverrides, startBattle, type MonsterDef,
+  activeMonsters, strengthXp, battleXpFor, clearMonsters, JOBS, runAutoBattle, setMonsterOverrides, startBattle, type MonsterDef,
 } from '@aozoraquest/core';
 
 /**
@@ -20,7 +20,7 @@ export function simulateMonsterWinRate(list: readonly MonsterDef[], def: Monster
         if (r.outcome === 'win') wins++;
       }
     }
-    return `${def.name}: 想定 Lv での勝率 ${((wins / total) * 100).toFixed(0)}% (全職 × 60 seed) / XP ${battleXpFor(def.id)} (式なら ${baselineXp(def)})`;
+    return `${def.name}: 想定 Lv での勝率 ${((wins / total) * 100).toFixed(0)}% (全職 × 60 seed) / XP ${battleXpFor(def.id)} (式なら ${strengthXp(def)})`;
   } finally {
     if (prev.length) setMonsterOverrides(prev); else clearMonsters();
   }
