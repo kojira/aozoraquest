@@ -92,8 +92,12 @@ export const BATTLE_TUNING = {
   monsterStatFloor: { 1: 3, 2: 4.3 } as Readonly<Record<number, number>>,
   /** **道の敵の強さと HP の tier ごとの倍率** (D-BALANCE-003)。表に無い tier は 1。ストーリーの敵 (storyOnly) には掛けない。
    *  tier1 は下駄 (monsterStatFloor) を小さくし、そのぶん敵ごとの比率 (stats) と想定 Lv (level) がそのまま強さに出るようにする
-   *  (弱い・ふつう・強い・レアの差。早い帯 = bandForRegion ごとに敵の level が一段ずつ上がる)。 */
-  monsterTierScale: { 1: { stat: 6.5, hp: 1.6 } } as Readonly<Record<number, { stat: number; hp: number }>>,
+   *  (弱い・ふつう・強い・レアの差。早い帯 = bandForRegion ごとに敵の level が一段ずつ上がる)。
+   *  **tier3** (D-BALANCE-004): 倍率なしだと強さ (monsterStrength) の中央値が tier2 と同じ (3849 対 3886) で、
+   *  D-BALANCE-002 で tier2 の Lv を上げたあと tier3 が tier2 に並んでいた。tier2 と tier4 の間の幾何の中ほど
+   *  (中央値 tier2 3886 → tier3 5983 → tier4 9237、それぞれ約 1.54 倍) に置く。HP 寄り (stat 1.1・hp 1.75) にしたのは、
+   *  1 発の重さより長い戦いで削られる形にして、やくそう・回復役が効くようにするため。 */
+  monsterTierScale: { 1: { stat: 6.5, hp: 1.6 }, 3: { stat: 1.1, hp: 1.75 } } as Readonly<Record<number, { stat: number; hp: number }>>,
   statGrow: 0.05,
   /** まもりだけ伸びを抑える (#518)。**守備力は防具が主役**という DQ の構造に寄せるため
    *  (FC版〜:「すばやさ÷2 + 防具」/ DQ3 HD-2D〜:「みのまもり + 防具」— いずれも防具が大きい)。
