@@ -313,7 +313,7 @@ export async function shopForge(
  */
 export function assertRoomForPiece(state: GameState): void {
   if (heldPieceCount(state) >= MAX_OWNED_PIECES) {
-    throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。すてるか きたえて へらしてほしい`, 400, 'pieces_full');
+    throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。なんでも屋で うるか、すてて へらそう`, 400, 'pieces_full');
   }
 }
 

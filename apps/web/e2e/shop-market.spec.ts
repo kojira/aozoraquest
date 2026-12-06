@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** なんでも屋の「中古」「うる」(D-MARKET-001) が 390px で切れない。MARKET_SHOTS を指定するとスクリーンショットを残す。 */
+/** なんでも屋の「中古」「出品」(D-MARKET-001) と店に うる「うる」(D-GEAR-SELL-001) が 390px で切れない。MARKET_SHOTS を指定するとスクリーンショットを残す。 */
 let vite: ViteDevServer;
 test.beforeAll(async () => {
   vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
@@ -63,10 +63,10 @@ test('中古: 安い順・@handle・じぶんの・だれか (390px)', async ({ 
   await fits(page);
 });
 
-test('うる: 値段の欄と目安・出せない理由 (390px)', async ({ page }) => {
+test('出品: 値段の欄と目安・出せない理由 (390px)', async ({ page }) => {
   await open(page, 'sell');
   await closeTalk(page);
-  await page.getByRole('tab', { name: 'うる' }).click();
+  await page.getByRole('tab', { name: '出品' }).click();
   await expect(page.getByText(/出品中 0\/20（この街 0\/2）/)).toBeVisible();
   await expect(page.getByLabel('ナイフ+3のねだん')).toHaveValue('12');
   await expect(page.getByText('めやす12・手取り10')).toBeVisible();
@@ -87,11 +87,24 @@ test('売れた知らせ (390px)', async ({ page }) => {
 test('とりさげ (390px)', async ({ page }) => {
   await open(page, 'cancel');
   await closeTalk(page);
-  await page.getByRole('tab', { name: 'うる' }).click();
+  await page.getByRole('tab', { name: '出品' }).click();
   await expect(page.getByText(/出品中 1\/20（この街 1\/2）/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'とりさげ' })).toBeVisible();
   await fits(page);
   await shot(page, 'market-cancel.png');
   await page.getByRole('button', { name: 'とりさげ' }).click();
   await expect(page.getByRole('button', { name: 'とりさげ' })).toHaveCount(0);
+});
+
+test('うる (店のひきとり): 4 つのタブが 1 行・選ぶと合計 (390px)', async ({ page }) => {
+  await open(page, 'sell');
+  await closeTalk(page);
+  await page.getByRole('tab', { name: 'うる' }).click();
+  await expect(page.getByRole('tab')).toHaveCount(4);
+  await page.getByLabel(/^こんぼう\+2 パワー\+/).check();
+  await page.getByLabel(/^たびのつるぎ\+5 パワー\+/).check();
+  await expect(page.getByRole('button', { name: /^2こ うる → パワー \+\d+$/ })).toBeVisible();
+  await expect(page.getByText('そうび中 (はずしてから うれる)')).toBeVisible();
+  await fits(page);
+  await shot(page, 'gear-sell.png');
 });

@@ -57,6 +57,7 @@ export * from './gear-delta.js';
 export * from './gear-ladder.js';
 export * from './gear-owners.js';
 export * from './market.js';
+export * from './gear-sell.js';
 
 export * from './starter-town-shop.js';
 

@@ -29,7 +29,7 @@ export function questEquipmentReward(cur: GameState, def: GameQuestDef, choice: 
   const pieces = [...(cur.pieces ?? [])];
   const rkey = questPieceRkey(def.id);
   if (pieces.some((p) => p.rkey === rkey)) return { equipment, pieces };
-  if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw new GameQuestError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。すてるか きたえて へらしてほしい`, 400, 'pieces_full');
+  if (heldPieceCount(cur) >= MAX_OWNED_PIECES) throw new GameQuestError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。なんでも屋で うるか、すてて へらそう`, 400, 'pieces_full');
   pieces.push({ rkey, itemId: equipment, level: 0 });
   return { equipment, pieces };
 }

@@ -393,6 +393,11 @@ export function serverShopExchange(agent: Agent, id: string, rkey: string, token
   return callEdge<ServerShopResult>(agent, LXM_SHOP_EXCHANGE, '/api/shop/exchange', { id, rkey, ...(token ? { token } : {}) });
 }
 
+/** なんでも屋: 装備を店に うる (D-GEAR-SELL-001)。値段はサーバーが core の gearSellPrice で決める。rkey で冪等。 */
+export function serverShopSellGear(agent: Agent, rkeys: string[], rkey: string, token?: string): Promise<ServerShopResult> {
+  return callEdge<ServerShopResult>(agent, LXM.shopSellGear, '/api/shop/sell-gear', { rkeys, rkey, ...(token ? { token } : {}) });
+}
+
 /** なんでも屋: 素材のひきとり (#551)。権威側の在庫と残高を動かす。 */
 export function serverShopSell(agent: Agent, materialId: string, count: number, rkey: string, token?: string): Promise<ServerShopResult> {
   return callEdge<ServerShopResult>(agent, LXM_SHOP_SELL, '/api/shop/sell', { materialId, count, rkey, ...(token ? { token } : {}) });

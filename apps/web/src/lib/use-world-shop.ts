@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
 import type { Agent } from '@atproto/api';
 import { EQUIPMENT_BY_ID, equipHands, interiorShopAt, townAt, townShopStock, worldOverlay, type EquipmentDef } from '@aozoraquest/core';
-import { serverShopBuy, serverShopCraft, serverShopDiscard, serverShopExchange, serverShopForge, serverShopSell, serverState, WorldServerError, type ServerOwnedPiece } from '@/lib/world-server';
+import { serverShopBuy, serverShopCraft, serverShopDiscard, serverShopExchange, serverShopForge, serverShopSell, serverShopSellGear, serverState, WorldServerError, type ServerOwnedPiece } from '@/lib/world-server';
 import { CraftLogError, craftItem, discardItems, forgeItems, newCraftRkey, newDiscardRkey, newForgeRkey, newSaleRkey, sellMaterials, type CraftedPiece } from '@/lib/crafting';
 import { enqueueCraftLog, flushCraftLogs } from '@/lib/craft-log-queue';
 import { saveGearRefs, type GearRefs } from '@/lib/gear';
@@ -306,6 +306,36 @@ export function useWorldShop({ agent, did, inventory, lukRef, serverPowerRef, se
     [agent, craftBusy, applyServerMaterials, setServerPower, tokenRef],
   );
 
+  // 装備を店に うる (D-GEAR-SELL-001)。値段・うれるか・そうび中かはサーバーが決め、結果の残高と所持を写す。
+  // 押し直しは同じ選びかたなら同じ rkey (応答だけ落ちても二重に払われない)。PDS にも すてた記録を残す (/me の集計)。
+  const pendingSellGearRef = useRef<{ key: string; rkey: string } | null>(null);
+  const onSellGear = useCallback(
+    async (rkeys: string[]) => {
+      if (!agent || craftBusy || rkeys.length === 0) return;
+      const key = [...rkeys].sort().join(',');
+      const grkey = pendingSellGearRef.current?.key === key ? pendingSellGearRef.current.rkey : newDiscardRkey();
+      pendingSellGearRef.current = { key, rkey: grkey };
+      setShopError(null);
+      setShopNotice(null);
+      setCraftBusy(true);
+      try {
+        const res = await serverShopSellGear(agent, rkeys, grkey, tokenRef.current);
+        pendingSellGearRef.current = null;
+        setServerPower(res.power);
+        if (res.pieces) setCraftedPieces(piecesFromServer(res.pieces));
+        void discardItems(agent, rkeys, grkey).catch((e) => keepCraftLog('sellGear', e));
+        soundPlayer.playSe('coin');
+        setLastShopAction({ kind: 'sellGear', count: rkeys.length, powerGained: res.powerGained ?? 0 });
+      } catch (e) {
+        console.warn('[world] sell gear failed', e);
+        setShopError(shopErrorText(e, 'うれなかった'));
+      } finally {
+        setCraftBusy(false);
+      }
+    },
+    [agent, craftBusy, keepCraftLog, setServerPower, tokenRef],
+  );
+
   // 装備の着脱 (gear/self は rkey 参照 — 強化値は直書きしない。docs/20 W6c 契約)
   const gearSavingRef = useRef(false);
   const onEquipChange = useCallback(
@@ -365,6 +395,6 @@ export function useWorldShop({ agent, did, inventory, lukRef, serverPowerRef, se
   return {
     shopOpen, setShopOpen, gearOpen, setGearOpen, craftedPieces, setCraftedPieces, gearRefs, setGearRefs,
     craftBusy, shopError, shopNotice, lastShopAction, flushCraftLog, resetShopView, openShopFromMenu,
-    onCraft, onForge, onSell, onBuy, onExchange, onDiscard, onEquip, onUnequip,
+    onCraft, onForge, onSell, onBuy, onExchange, onSellGear, onDiscard, onEquip, onUnequip,
   };
 }

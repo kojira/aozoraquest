@@ -234,7 +234,7 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
     } catch (e) {
       console.warn('[world] search failed', e);
       // 持ち物がいっぱい: 宝箱は開けていない (あとで取りに戻れる)。
-      if (e instanceof WorldServerError && e.code === 'pieces_full') { pendingSearchRef.current = null; setSearchMsg('もちものが いっぱいだ。'); return; }
+      if (e instanceof WorldServerError && e.code === 'pieces_full') { pendingSearchRef.current = null; setSearchMsg('もちものが いっぱいだ。なんでも屋で うるか、すてて へらそう。'); return; }
       setSearchMsg('調べられなかった (通信エラー)。もう一度どうぞ。');
     }
   }, [agent, did, applyServerMaterials, flagsRef, openedRef, pendingNoticesRef, serverPowerRef, setCraftedPieces, setSearchMsg, setServerPower, tokenRef, wsRef]);

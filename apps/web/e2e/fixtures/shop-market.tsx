@@ -1,4 +1,4 @@
-// なんでも屋の「中古」「うる」と売れた知らせ (D-MARKET-001) の 390px の見た目。本物の ShopModal に、決まった市場の状態を渡す。
+// なんでも屋の「中古」「出品」と売れた知らせ (D-MARKET-001)・店に うる「うる」(D-GEAR-SELL-001) の 390px の見た目。本物の ShopModal に、決まった市場の状態を渡す。
 // 出品者の @handle は handle-cache の localStorage に先に入れておく (公開 AppView を叩かない)。
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -32,6 +32,8 @@ const mine: MarketMyListing[] = view === 'cancel'
   : [];
 const pieces = [
   { rkey: 'p1', itemId: 'wp-knife', level: 3, at: '' },
+  { rkey: 'p5', itemId: 'wp-club', level: 2, at: '' },
+  { rkey: 'p6', itemId: 'wp-travel-sword', level: 5, at: '' },
   { rkey: 'p2', itemId: 'ar-leather', level: 0, at: '' },
   { rkey: 'p3', itemId: 'wp-star-sword', level: 0, at: '' },
   { rkey: 'p4', itemId: EQUIPMENT.find((e) => e.grade === 2 && !e.jobOnly)!.id, level: 1, at: '' },
@@ -47,7 +49,7 @@ function App() {
   return (
     <div style={{ minHeight: '100svh', background: '#223' }}>
       <ShopModal town={town} townIndex={0} archetype="warrior" balance={80} materials={{}} pieces={pieces} equippedRkeys={['p2']} gear={{ weapon: { id: 'wp-club', level: 0 }, armor: { id: 'ar-leather', level: 0 } }}
-        busy={false} lastAction={null} errorText={null} onCraft={() => {}} onForge={() => {}} onSell={() => {}} onBuy={() => {}} onClose={() => {}} market={market} />
+        busy={false} lastAction={null} errorText={null} onCraft={() => {}} onForge={() => {}} onSell={() => {}} onBuy={() => {}} onSellGear={() => {}} onClose={() => {}} market={market} />
     </div>
   );
 }

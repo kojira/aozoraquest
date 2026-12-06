@@ -37,6 +37,7 @@ import { ShopExchangeSection } from './shop-exchange-section';
 import { canAffordStonePrice, stonePriceText } from '@/lib/stone-price';
 import { GearDeltaText } from './gear-delta-text';
 import { SellPanel, ShopTabs, UsedShelf, type ShopTab } from './shop-market';
+import { SellGearPanel } from './shop-sell-gear';
 import type { MarketView } from '@/lib/use-market';
 import { useHandle } from '@/lib/handle-cache';
 
@@ -55,6 +56,8 @@ export type LastShopAction =
   // ひきとりの結果もモーダル内のセリフ窓で出す (#607) — 以前は世界の通知行に出していて、
   // この全画面モーダルの背面に描かれてプレイヤーには見えなかった。
   | { kind: 'sell'; materialId: string; count: number; powerGained: number }
+  // 装備を店に うった (D-GEAR-SELL-001)。
+  | { kind: 'sellGear'; count: number; powerGained: number }
   | { kind: 'buy'; itemId: string }
   | { kind: 'exchange'; id: string };
 
@@ -104,6 +107,7 @@ export function ShopModal({
   onSell,
   onBuy,
   onExchange,
+  onSellGear,
   onClose,
   market,
   gear,
@@ -134,6 +138,8 @@ export function ShopModal({
   onBuy: (itemId: string) => void;
   /** 魔石の交換 (D-MATERIAL-001)。町の魔石だけで買う。無ければ段を出さない。 */
   onExchange?: (id: string) => void;
+  /** 装備を店に うる (D-GEAR-SELL-001)。無ければ「うる」タブを出さない。 */
+  onSellGear?: (rkeys: string[]) => void;
   onClose: () => void;
   /** 中古・うる (D-MARKET-001)。無ければタブを出さない。 */
   market?: MarketView;
@@ -141,6 +147,7 @@ export function ShopModal({
   gear?: GearSelection | undefined;
 }) {
   const [tab, setTab] = useState<ShopTab>('shop');
+  const tabs: ShopTab[] = ['shop', ...(onSellGear ? ['sellGear' as const] : []), ...(market ? ['used' as const, 'sell' as const] : [])];
   // tier4 以上の店は自分の職の専用品が 1 つ並ぶ (D-ENDGAME-001。作れるかはサーバーが同じ規則で決める)。
   const stock = useMemo(() => townShopStock(town, townIndex, archetype ?? undefined), [town, townIndex, archetype]);
   // 店主 (#385)。既定は街ごとに決定的な口調で、エディタ (#422) から上書きできる。
@@ -225,6 +232,10 @@ export function ShopModal({
       openTalk([{ text: `魔石と ${withCharacterNames(name)}を こうかんした!` }, say(keeper.sell)]);
       return;
     }
+    if (lastAction.kind === 'sellGear') {
+      openTalk([{ text: `装備を ${lastAction.count}こ うって、パワーが${lastAction.powerGained}増えた!` }, say(keeper.sell)]);
+      return;
+    }
     if (lastAction.kind === 'sell') {
       openTalk([
         { text: `${ITEMS[lastAction.materialId]?.name ?? lastAction.materialId} ×${lastAction.count}を引き取ってもらい、パワーが${lastAction.powerGained}増えた!` },
@@ -282,7 +293,7 @@ export function ShopModal({
             とじる
           </button>
         </div>
-        {market && <ShopTabs tab={tab} onTab={setTab} />}
+        {tabs.length > 1 && <ShopTabs tab={tab} onTab={setTab} shown={tabs} />}
         {/* 説明文は毎回出さない (#607) — 使い方は最初の街の初回チュートリアルで店主が話す。
             もちもの (残高) だけコンパクトに常設する。 */}
         <p style={{ margin: '0 0 0.5em', fontSize: '0.8em', color: 'var(--color-muted)' }}>
@@ -304,7 +315,7 @@ export function ShopModal({
             color: 'var(--color-danger, #e8566a)',
           }}
         >
-          {market && tab !== 'shop' ? market.error : errorText}
+          {market && (tab === 'used' || tab === 'sell') ? market.error : errorText}
         </p>
         {/* live region は**常設**して中身だけ差し替える (条件付きマウントは初回読み上げが
             落ちることがある — 上のエラー行と同じ理由。レビュー ★★) */}
@@ -322,7 +333,8 @@ export function ShopModal({
         <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {market && tab === 'used' && <UsedShelf shelf={market.shelf} me={market.me} archetype={archetype} gear={gear} balance={balance} busy={market.busy} onBuy={market.buy} />}
           {market && tab === 'sell' && <SellPanel town={town} pieces={pieces} equippedRkeys={equippedRkeys} wornKeys={allyWorn} listings={market.listings} busy={market.busy} onList={market.list} onCancel={market.cancel} />}
-          {(!market || tab === 'shop') && <>
+          {onSellGear && tab === 'sellGear' && <SellGearPanel pieces={pieces} equippedRkeys={equippedRkeys} wornKeys={allyWorn} busy={busy} onSellGear={onSellGear} />}
+          {tab === 'shop' && <>
           <ShopItemSection stock={stock} balance={balance} materials={materials} busy={busy} onBuy={onBuy} />
           {onExchange && <ShopExchangeSection town={town} materials={materials} busy={busy} onExchange={onExchange} />}
           {stock.equipment.map((id) => {
