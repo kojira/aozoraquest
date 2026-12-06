@@ -27,7 +27,7 @@ const MAX_ENTRIES = 1000;
 export function rememberGuard(guard: BattleGuard, cid: string): void {
   entries.delete(guard.did);
   entries.set(guard.did, { guard, cid });
-  if (entries.size > MAX_ENTRIES) entries.delete(entries.keys().next().value!);
+  if (entries.size > MAX_ENTRIES) { const oldest = entries.keys().next().value!; entries.delete(oldest); served.delete(oldest); }
 }
 
 export function forgetGuard(did: string): void {
