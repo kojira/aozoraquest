@@ -37,13 +37,13 @@ async function authedXrpc<T>(env: ServerPdsEnv, now: number, nsid: string, body:
   if (now >= tokens.expiresAt) throw new ServerWriteError('access token 失効 (cron 補充待ち)', 'token-expired');
   let cfg;
   try {
-    cfg = loadOAuthConfig(env);
+    cfg = await timed('oauth-config', () => loadOAuthConfig(env));
   } catch (e) {
     if (e instanceof OAuthConfigError) throw new ServerWriteError(e.message, 'not-configured');
     throw e;
   }
 
-  const nonce = (await readPdsNonce(kv)) ?? undefined;
+  const nonce = (await timed('kv.pdsNonce', () => readPdsNonce(kv))) ?? undefined;
   let latest = nonce;
   // repo は常にサーバーアカウントの DID。**body の後に置き**、呼び出し側が誤って
   // repo を含めても上書きできないようにする (認証境界の固定。レビュー ★)。
@@ -54,11 +54,11 @@ async function authedXrpc<T>(env: ServerPdsEnv, now: number, nsid: string, body:
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, repo: tokens.did }) },
     { jwk: cfg.dpopJwk, accessToken: tokens.accessToken, now, nonce, onNonce: (n) => { latest = n; } },
   ));
-  if (latest && latest !== nonce) await writePdsNonce(kv, latest); // 次回のため保存 (別キー)
+  if (latest && latest !== nonce) await timed('kv.pdsNonce.write', () => writePdsNonce(kv, latest!)); // 次回のため保存 (別キー)
 
   // **レート上限のヘッダを拾って残す** (#548)。全ユーザーが 1 つのサーバーアカウント repo を
   // 共有しているので、ここが天井に近づいたら PDS を分割する必要がある。best-effort。
-  await recordPdsUsage(kv, readRateLimitHeaders(res), now);
+  await timed('kv.pdsUsage', () => recordPdsUsage(kv, readRateLimitHeaders(res), now));
 
   const text = await res.text();
   let json: Record<string, unknown> = {};
