@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { jobDisplayName, npcTownTier, overLevelPower, partyCapacity, partyDefsOf, recruitById, tierRecommendLabel, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
+import { jobDisplayName, npcTownTier, overLevelPower, partyCapacity, partyDefsOf, recruitById, tierRecommendLabel, type AdventurerProgress, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
 import { ModalShell } from './world-item-modals';
 import { PartyMemberList, starText, type PartyLoad } from './party-modal';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
@@ -36,7 +36,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   reroll: (rkey: string) => Promise<ServerPartyCandidates>;
   onClose: () => void;
 }) {
-  const [data, setData] = useState<{ party: ServerParty; questsDone: string[] } | null>(null);
+  const [data, setData] = useState<{ party: ServerParty; rank: AdventurerProgress } | null>(null);
   const [offer, setOffer] = useState<ServerPartyCandidates | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const [swapIn, setSwapIn] = useState<RecruitCandidate | null>(null);
@@ -94,7 +94,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   // 今のデータに無い id (admin で消した冒険者) は数えず、送らない (edge も同じく落とす)。
   const members = data ? partyDefsOf(data.party, recruitById, jobLevel) : [];
   const ids = members.map((m) => m.id);
-  const cap = data ? partyCapacity(data.questsDone) - 1 : 0;
+  const cap = data ? partyCapacity(data.rank) - 1 : 0;
   const offered = (offer?.candidates ?? []).filter((c) => !ids.includes(c.id));
   const canReroll = !!offer && offer.power >= offer.rerollPower;
   const add = (c: RecruitCandidate) => {
@@ -118,9 +118,9 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
         )}
         {data && offer && (
           <>
-            <AdventurerRankPanel questsDone={data.questsDone} members={ids.length} />
+            <AdventurerRankPanel rank={data.rank} members={ids.length} />
             <section aria-label="いまの パーティ" style={{ marginBottom: '0.6em' }}>
-              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>{partyCountLine(data.questsDone, ids.length)}</div>
+              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>{partyCountLine(data.rank, ids.length)}</div>
               <PartyMemberList party={data.party} jobLevel={jobLevel} right={(r) => swapIn
                 ? <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.map((id) => (id === r.id ? swapIn.id : id)), said: PARTY_LINES.joined(swapIn.name), pay: overLevelPower(swapIn.minLevel, jobLevel) > 0 })}>{r.name}と いれかえる</button>
                 : <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.filter((id) => id !== r.id), said: PARTY_LINES.left(r.name), pay: false })}>{r.name}を はずす</button>} />

@@ -16,7 +16,7 @@ import { PartyModal } from './party-modal';
 import { partyStatusTargets, StatusModal, type HeroStatus } from './status-modal';
 import { GuildPartyModal } from './guild-party-modal';
 import type { ServerParty } from '@/lib/world-server';
-import { guildQuests, rankDone } from '@/lib/adventurer-rank-test-quests';
+import { guildQuests, rankState } from '@/lib/adventurer-rank-test-quests';
 
 const MIO: PartyRecruit = { id: 'g:2026-11-05:g:0:1', name: 'ミオ', archetype: 'miko', star: 2, minLevel: 5, line: 'ミオです。', xp: xpForAllyLevel('miko', 9) + 3 };
 const SORA: RecruitCandidate = { id: 'g:2026-11-05:g:0:2', name: 'ソラ', archetype: 'mage', star: 3, level: 12, minLevel: 12, line: 'ソラです。' };
@@ -87,15 +87,16 @@ describe('つよさの「だれの？」(#1003)', () => {
   });
 });
 
-describe('つよさ の冒険者ランク (D-RANK-001)', () => {
+describe('つよさ の冒険者ランク (D-RANK-001・D-RANK-002)', () => {
   afterEach(() => { setGameQuests(null); setNpcs(null); });
-  it('主人公を見ているとき、ランクと つぎまでの数と なかまの枠を出す。ギルドの依頼でない依頼は数えない', () => {
+  it('主人公を見ているとき、ランクと つぎまでの数 (依頼と勝ち) と なかまの枠を出す。ギルドの依頼でない依頼は数えない', () => {
     setNpcs([GUILD]);
     setGameQuests(guildQuests(GUILD.id));
-    const done = [...rankDone(2), 'not-guild', rankDone(3)[rankDone(2).length]!];
-    render(<StatusModal hero={HERO} allies={[]} rank={{ questsDone: done, members: 0 }} onClose={() => {}} />);
+    const r2 = rankState(2), r3 = rankState(3);
+    const done = [...r2.questsDone, 'not-guild', r3.questsDone[r2.questsDone.length]!];
+    render(<StatusModal hero={HERO} allies={[]} rank={{ progress: { ...r2, questsDone: done }, members: 0 }} onClose={() => {}} />);
     const panel = screen.getByRole('region', { name: '冒険者ランク' });
-    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rankDone(3).length - rankDone(2).length - 1} 依頼）`);
+    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${r3.questsDone.length - r2.questsDone.length - 1} 依頼・あと ${r3.battleWins - r2.battleWins} 勝）`);
     expect([...panel.querySelectorAll('[data-slot]')].map((e) => e.getAttribute('data-slot'))).toEqual(['empty', 'locked', 'locked']);
     expect(panel.querySelector('[data-slot=locked]')?.getAttribute('aria-label')).toBe('ランク3で ひらく');
   });
@@ -105,7 +106,7 @@ describe('AllyStatusModal (#893)', () => {
   it('メニューの「なかま」で名前を押すと、partyCombatants と同じ 5 つの値・とくぎ・つぎの Lv までが出る。Escape は つよさだけを閉じる', async () => {
     const party: ServerParty = { ids: [MIO.id], members: [MIO], hp: { [MIO.id]: 7 } };
     const onClose = vi.fn();
-    render(<PartyModal jobLevel={3} load={async () => ({ party, questsDone: [] })} onClose={onClose} />);
+    render(<PartyModal jobLevel={3} load={async () => ({ party, rank: {} })} onClose={onClose} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ミオの つよさ' }));
     const box = detail('ミオ');
@@ -126,7 +127,7 @@ describe('AllyStatusModal (#893)', () => {
   });
 
   it('ギルドの候補は、名前を押すと 入ったときの Lv で開く。けいけんちは出さず、くわえるボタンは そのまま', async () => {
-    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, questsDone: [] })} save={vi.fn()}
+    render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party: { ids: [] }, rank: {} })} save={vi.fn()}
       candidates={async () => ({ day: '2026-11-05', candidates: [SORA], power: 3, rerollPower: 5 })} reroll={vi.fn()} onClose={vi.fn()} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ソラの つよさ' }));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type AllyMode, bondHearts, jobDisplayName, partyCombatants, partyDefsOf, recruitById, type NpcDef, type PartyAlly } from '@aozoraquest/core';
+import { type AdventurerProgress, type AllyMode, bondHearts, jobDisplayName, partyCombatants, partyDefsOf, recruitById, type NpcDef, type PartyAlly } from '@aozoraquest/core';
 import { ModalShell } from './world-item-modals';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
 import { GuildPartyModal } from './guild-party-modal';
@@ -11,8 +11,8 @@ import { FaceIcon } from './avatar';
 /** さくせん を変える (サーバーへ送り、world の party を更新する。D-PARTY-004)。 */
 export type PartyModeSave = (id: string, mode: AllyMode | null) => Promise<void>;
 
-/** パーティの読み込み (権威 state の party と、冒険者ランクを数える questsDone。D-RANK-001)。 */
-export type PartyLoad = () => Promise<{ party: ServerParty; questsDone: string[] }>;
+/** パーティの読み込み (権威 state の party と、冒険者ランク。D-RANK-001・D-RANK-002)。 */
+export type PartyLoad = () => Promise<{ party: ServerParty; rank: AdventurerProgress }>;
 
 const muted = { color: 'var(--color-muted)' };
 

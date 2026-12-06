@@ -119,7 +119,7 @@ export interface ServerParty { ids: string[]; hp?: Record<string, number>; mp?: 
 export interface ServerBondUp { id: string; name: string; hearts: number }
 /** ギルドの今日の候補 (D-PARTY-002)。入れた人は含まない。 */
 export interface ServerPartyCandidates { day: string; candidates: RecruitCandidate[]; power: number; rerollPower: number }
-export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; version: number; updatedAt: string }
+export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; battleWins?: number; adventurerRank?: number; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; version: number; updatedAt: string }
 export interface ServerStateResult { state: ServerGameState; initialized: boolean; token?: string }
 export interface ServerAward {
   /** パワー不足で報酬対象外だった (勝っても逃げても XP・素材が入らない)。 */
@@ -147,7 +147,9 @@ export interface ServerAward {
 }
 export interface ServerTurnResult { pieces?: ServerOwnedPiece[]; party?: ServerParty; state: ServerBattleState; events: { actor: string; text: string }[]; outcome: string; awarded?: ServerAward; position?: { x: number; y: number }; token?: string; materials?: Record<string, number>; carryHp?: number; carryMp?: number; flags?: string[]; scenarioNotices?: string[]; scenarioMessages?: ScenarioMessage[];
   /** 決着の全受注snapshot（空も明示）。未決着では省略。 */
-  activeQuests?: Array<{ id: string; progress: number }>; questsDone?: string[] }
+  activeQuests?: Array<{ id: string; progress: number }>; questsDone?: string[];
+  /** 決着後の 勝った回数 (D-RANK-002)。 */
+  battleWins?: number }
 export interface ServerItemResult { carryHp?: number; carryMp?: number; materials: Record<string, number>; healed: number; party?: ServerParty; allyBondUp?: ServerBondUp[] }
 /** フィールドの回復のとくぎの結果 (D-PARTY-003)。healed は回復した人ごと (全体回復は全員)。 */
 export interface ServerSkillResult { healed: Array<{ id: string; name: string; amount: number }>; casterName: string; skillName: string; carryHp?: number; carryMp?: number; party?: ServerParty; duplicate?: boolean; allyBondUp?: ServerBondUp[] }
@@ -308,6 +310,9 @@ export function serverShopDiscard(agent: Agent, rkeys: string[], rkey: string): 
 export interface ServerQuestResult {
   activeQuests: Array<{ id: string; progress: number }>;
   questsDone?: string[];
+  /** 冒険者ランク (書いてある値) と 勝った回数 (D-RANK-002)。 */
+  adventurerRank?: number;
+  battleWins?: number;
   power: number;
   materials: Record<string, number>;
   /** 達成時のみ: 付与された報酬。equipment = もらった装備 (D-RARE-GEAR-001)。 */

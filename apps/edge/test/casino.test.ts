@@ -10,7 +10,7 @@ import { handlePartyRename } from '../src/party-rename';
 import { handlePartySet } from '../src/party-route';
 import { handleCasinoRoute } from '../src/casino-route';
 import { dayKey } from '../src/xp-claim';
-import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankState, USER } from './support/party-env';
 import { setNpcs } from '@aozoraquest/core';
 
 const F = BASE_PALETTE.indexOf('plains');
@@ -199,7 +199,7 @@ describe('カジノ (D-CASINO-001)', () => {
       await expect(handlePartyRename(none.env, USER, 'r-1', 'ソラ', 'n9', NOW, 'app.aozoraquest')).rejects.toMatchObject({ code: 'no_name_tag' });
     });
     it('仲間をはずすと名前も消える', async () => {
-      const { env, m } = await setup({ questsDone: rankDone(2), party: { ids: ['r-1'], names: { 'r-1': 'ソラ' } } });
+      const { env, m } = await setup({ ...rankState(2), party: { ids: ['r-1'], names: { 'r-1': 'ソラ' } } });
       await handlePartySet(env, USER, 'g-bluesky', [], near(env), NOW);
       expect(m.gs().party?.names).toBeUndefined();
     });

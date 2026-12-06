@@ -96,7 +96,7 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
           const messages = scenarioMessagesOf(res.scenarioMessages, res.scenarioNotices);
           if (messages.length) pendingNoticesRef.current = [...pendingNoticesRef.current, ...messages];
           // 討伐数 (#659) も決着の応答で同期する (メニューの進捗が戦闘前のまま残らない)。
-          setQuest((s) => questAfterBattle(s, res.activeQuests, res.questsDone));
+          setQuest((s) => questAfterBattle(s, res.activeQuests, res.questsDone, res.battleWins));
           battleRef.current = acting;
           setBattle(acting);
         } catch (e) {

@@ -11,11 +11,11 @@ import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/mons
 import { handleTurn, sealEncounter, type ResolverEnv } from '../src/battle-resolver';
 import { handlePartyMode } from '../src/party-orders-route';
 import { handlePartySet } from '../src/party-route';
-import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankState, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'), mon('wall', { storyOnly: true, tier: 2, hp: 9999, stats: [0, 999, 1, 1, 1] })];
-const CH2 = rankDone(3);
+const CH2 = rankState(3);
 
 describe('さくせん・めいれい (D-PARTY-004)', () => {
   const orig = globalThis.fetch;
@@ -70,7 +70,7 @@ describe('さくせん・めいれい (D-PARTY-004)', () => {
 
     it('パーティから外すと mode も消える', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ questsDone: CH2, party: { ids: ['r-1', 'r-2'], mode: { 'r-1': 'gangan', 'r-2': 'manual' } } }));
+      const m = pds(GS({ ...CH2, party: { ids: ['r-1', 'r-2'], mode: { 'r-1': 'gangan', 'r-2': 'manual' } } }));
       globalThis.fetch = m.fn;
       await handlePartySet(env, USER, 'g-bluesky', ['r-1'], near(env), NOW);
       expect(m.gs().party!.mode).toEqual({ 'r-1': 'gangan' });
@@ -80,7 +80,7 @@ describe('さくせん・めいれい (D-PARTY-004)', () => {
   describe('戦闘の allies[]', () => {
     async function seal(party: NonNullable<ReturnType<typeof GS>['party']>) {
       const env: ResolverEnv = await makeEnv();
-      const m = pds(GS({ questsDone: CH2, party }));
+      const m = pds(GS({ ...CH2, party }));
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-wall'));
       return { env, enc, m, turn: (allies?: unknown) => handleTurn(env, USER, enc.battleId, 0, 'guard', NOW, undefined, 0, 0, undefined, allies) };

@@ -231,6 +231,11 @@ export interface GameState {
   activeQuests: Array<{ id: string; progress: number }>;
   /** 達成済みクエスト id (再受注させない)。全履歴を追記のみで保持 (#709)。 */
   questsDone?: string[];
+  /** 戦闘で勝った回数 (冒険者ランクのしきい。D-RANK-002)。決着の書き込みで edge が +1 する。 */
+  battleWins?: number;
+  /** 冒険者ランク (D-RANK-002)。ギルドの依頼を報告したときだけ edge が rankAfterGuildReport で書く (下げない)。
+   *  無ければ 1 (勝った回数は 0 から数えるので、前からの state も しきいで数えなおすと 1)。 */
+  adventurerRank?: number;
   /** カジノのコイン (D-CASINO-001)。サーバーだけが増減する。上限 CASINO_COIN_MAX。パワーには戻せない。 */
   casinoCoins?: number;
   /** 処理済みのカジノ操作の rkey (直近 MAX_CASINO_OPS 件)。再送で二重に払わない。 */

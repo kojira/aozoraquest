@@ -8,26 +8,26 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { setGameQuests, setNpcs, setStory, xpForAllyLevel, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
+import { setGameQuests, setNpcs, setStory, xpForAllyLevel, type AdventurerProgress, type NpcDef, type PartyRecruit, type RecruitCandidate } from '@aozoraquest/core';
 import { GuildPartyModal, PARTY_LINES } from './guild-party-modal';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
-import { guildQuests, rankDone } from '@/lib/adventurer-rank-test-quests';
+import { guildQuests, rankState } from '@/lib/adventurer-rank-test-quests';
 
 const GUILD: NpcDef = { id: 'g', name: 'うけつけ', x: 1, y: 1, lines: ['やあ'], guildReception: true };
 const C = (slot: number, name: string, archetype: RecruitCandidate['archetype'], over: Partial<RecruitCandidate> = {}): RecruitCandidate => ({ id: `g:2026-11-05:g:0:${slot}`, name, archetype, star: 1, level: 5, minLevel: 5, line: `${name}です。`, ...over });
 const member = (c: RecruitCandidate): PartyRecruit => ({ id: c.id, name: c.name, archetype: c.archetype, star: c.star, minLevel: c.minLevel, line: c.line, xp: xpForAllyLevel(c.archetype, c.level) });
-const rank2 = rankDone(2);
-const rank3 = rankDone(3);
+const rank2 = rankState(2);
+const rank3 = rankState(3);
 const TODAY = [C(0, 'カイト', 'warrior', { star: 3, level: 7 }), C(1, 'ミオ', 'miko', { star: 2 }), C(2, 'ソラ', 'mage', { minLevel: 10 })];
 const offer = (candidates: RecruitCandidate[], power = 12): ServerPartyCandidates => ({ day: '2026-11-05', candidates, power, rerollPower: 5 });
 
-async function open(party: ServerParty, questsDone: string[], o: {
+async function open(party: ServerParty, rank: AdventurerProgress, o: {
   save?: ReturnType<typeof vi.fn>; candidates?: ServerPartyCandidates; reroll?: ReturnType<typeof vi.fn>;
 } = {}) {
   const cands = o.candidates ?? offer(TODAY);
   const save = o.save ?? vi.fn(async (ids: string[]) => ({ party: { ids, members: [...(party.members ?? []), ...TODAY.filter((c) => ids.includes(c.id)).map(member)].filter((m) => ids.includes(m.id)) }, power: cands.power }));
   const reroll = o.reroll ?? vi.fn(async () => offer([C(0, 'ハル', 'guardian')], 7));
-  render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party, questsDone })} save={save} candidates={async () => cands} reroll={reroll} onClose={vi.fn()} />);
+  render(<GuildPartyModal guild={GUILD} jobLevel={6} load={async () => ({ party, rank })} save={save} candidates={async () => cands} reroll={reroll} onClose={vi.fn()} />);
   await act(async () => {});
   return { save, reroll };
 }
@@ -41,7 +41,7 @@ describe('GuildPartyModal の冒険者ランク (D-RANK-001)', () => {
     const m = member(TODAY[1]!);
     await open({ ids: [m.id], members: [m] }, rank2);
     const panel = region('冒険者ランク');
-    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rank3.length - rank2.length} 依頼）`);
+    expect(panel.textContent).toContain(`冒険者ランク 2（つぎまで あと ${rank3.questsDone.length - rank2.questsDone.length} 依頼・あと ${rank3.battleWins - rank2.battleWins} 勝）`);
     const slots = [...screen.getByRole('list', { name: 'なかまの枠' }).querySelectorAll('[data-slot]')].map((e) => [e.getAttribute('data-slot'), e.getAttribute('aria-label'), e.textContent]);
     expect(slots).toEqual([['filled', 'なかま', 'なかま'], ['locked', 'ランク3で ひらく', '🔒ランク3'], ['locked', 'ランク4で ひらく', '🔒ランク4']]);
     expect(region('いまの パーティ').textContent).toContain('いまの パーティ（1/1）・ランク3で もう ひとり');

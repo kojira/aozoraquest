@@ -16,7 +16,7 @@ import { handleInnRest } from '../src/inn-rest';
 import { handleFieldUse, handleShrinePray } from '../src/field-revive';
 import { handleFieldSkill } from '../src/field-heal';
 import { signPosition } from '../src/world-token';
-import { GUILD_QUESTS, GS, guildRoom, makeEnv, NOW, pds, RECEPTION, rankDone, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, NOW, pds, RECEPTION, rankState, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'), mon('xr', { storyOnly: true, tier: 3, level: 99, hp: 9999, stats: [999, 999, 999, 1, 1] })];
@@ -135,7 +135,7 @@ describe('倒れた仲間 (D-REVIVE-001)', () => {
 
   it('負けて町へ戻ると、倒れた仲間も全快 (町の人が運んでくれた)', async () => {
     const env = await makeEnv();
-    const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['g:m'], members: [MIO], hp: { 'g:m': 2 } } }));
+    const m = pds(GS({ ...rankState(2), party: { ids: ['g:m'], members: [MIO], hp: { 'g:m': 2 } } }));
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-x'));
     let r;

@@ -1,13 +1,13 @@
 /**
  * パーティの編成と、ギルドに来る冒険者の候補 (D-PARTY-001 / D-PARTY-002)。ギルドの受付のそばでだけ使える。
- * 権威は edge: 位置は署名済みトークン (無ければ state の位置)、組める人数は冒険者ランク (state.questsDone) で確かめる。
+ * 権威は edge: 位置は署名済みトークン (無ければ state の位置)、組める人数は冒険者ランク (state.adventurerRank。D-RANK-002) で確かめる。
  *
  * - 候補 (`POST /api/party/candidates`): 1 ギルド 1 日 (JST) 3 人。seed は recruitSeed (サーバー秘密 + did + ギルド +
  *   日付 + その日に引き直した回数) なので、読みなおしても同じで、client は先読みできない。候補は state に保存しない
  * - 引き直し (`POST /api/party/reroll`): パワー RECRUIT_GACHA.rerollPower。回数の上限はない。同じ rkey は 1 回だけ
  *   (shopOps の冪等キー)。パワーが足りなければ 400 not_enough_power
  * - 編成 (`POST /api/party`): 仲間に入れるのは無料。
- *   - 入れられる人数 (主人公を含む) は冒険者ランク (報告したギルドの依頼の数。D-RANK-001) の partyCapacity(questsDone)。
+ *   - 入れられる人数 (主人公を含む) は冒険者ランク (ギルドの報告で上がる。D-RANK-001・D-RANK-002) の partyCapacity(state)。
  *     超えると 400 party_full、まだ組めなければ 400 party_locked
  *   - 新しく入れられるのは、今日このギルドの候補にいる人だけ (400 unknown_recruit。日付をまたいだときも)
  *   - その日に入れた人・はずしたなじみをまた入れようとすると 400 recruit_gone (はずしたら二度と会えない)
@@ -77,9 +77,9 @@ export function partyWith(cur: GameState, submitted: readonly string[], archetyp
   // 今のデータに無い id (admin で消した・名前を変えた冒険者、日付の過ぎた候補) は、数える前に落とす。
   const had = (prev?.ids ?? []).filter(known);
   const ids = submitted.filter((id) => had.includes(id) || known(id) || isGeneratedRecruitId(id));
-  const cap = partyCapacity(cur.questsDone ?? []) - 1;
+  const cap = partyCapacity(cur) - 1;
   if (new Set(ids).size !== ids.length) throw new ResolverError('同じ人は ふたり入れられない', 400, 'bad_request');
-  // はずすだけ (新しい人を入れない) は、人数がランクを超えていても通す (ランクは questsDone から数えなおすので、前の きまりで入れた人を はずせるように)。
+  // はずすだけ (新しい人を入れない) は、人数がランクを超えていても通す (前の きまりで入れた人を はずせるように)。
   const onlyRemoving = ids.every((id) => had.includes(id)) && ids.length < had.length;
   if (cap <= 0 && !onlyRemoving) throw new ResolverError('まだ パーティを 組めない (冒険者ランク 2 から)', 400, 'party_locked');
   if (ids.length > cap && !onlyRemoving) throw new ResolverError(`パーティは もう いっぱい (冒険者ランク ${rankForPartySize(cap + 2)} で もう ひとり)`, 400, 'party_full');

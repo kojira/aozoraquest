@@ -98,7 +98,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const nearFutaba = mapId === WORLD_MAP_ID && Math.max(distance(x, spawn.x), distance(y, spawn.y)) <= 8;
   // 戦闘に出る仲間は先に決める。群れの数 (D-PARTY-005) はこの人数で引き、同じ仲間を allies に並べる。
   // 戦闘に出るのは冒険者ランクで連れていける人数まで (入れている順。D-RANK-001)。
-  const members = partyMembers(partyDefsOf(state.party, recruitById, jobLevel).slice(0, partyCapacity(state.questsDone ?? []) - 1), jobLevel, partyCarryOf(state.party));
+  const members = partyMembers(partyDefsOf(state.party, recruitById, jobLevel).slice(0, partyCapacity(state) - 1), jobLevel, partyCarryOf(state.party));
   const battle = startBattle(archetype, jobLevel, playerLevel, handle, tier, monsterSeed, state.materials['herb'] ?? 0, { hp: state.carryHp, mp: state.carryMp }, {
     baseStats, gear: state.gearSel, tonics: state.materials['sky-dew'] ?? 0, battleItems: battleItemsFrom(state.materials), vitalsVariance: BATTLE_TUNING.monsterVitalsVariance,
     // 地域の相性 (docs/19)。フィールドだけ (内部マップは region が常に 0)。画面の「よく出る敵」と同じ値 (#1022)。町の地方はテーマの属性の敵 (D-MATERIAL-001)。
@@ -108,7 +108,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
     // ストーリー戦は定義の敵で固定 (ふたばの近くでも)。同じ敵を count 体。
     // 群れ (D-PARTY-001) はパーティを組めるようになってから (冒険者ランク 2 = partyCapacity > 1。D-RANK-001)。数は戦闘に出る人数で決まる (D-PARTY-005)。
     // ふたばの近くとストーリー戦は今のまま。
-    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state.questsDone ?? []) > 1 ? { group: { partySize: 1 + members.length } } : {}),
+    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state) > 1 ? { group: { partySize: 1 + members.length } } : {}),
   });
   const party = joinParty(battle, state, members);
   const rewarded = state.power >= BATTLE_TUNING.powerCost;

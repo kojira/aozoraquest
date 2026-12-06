@@ -5,7 +5,7 @@
  * 写した値だけで、client は自分で進めない (討伐数は勝利時に edge が数える)。
  * world.tsx はこの写しを state に持ち、NPC 会話と「クエスト」窓の受注一覧に使う。
  */
-import { ITEMS, allNpcs, gameQuestById, interiorById, questObjectiveText, questProgressLine, withCharacterNames, type GameQuestDef } from '@aozoraquest/core';
+import { ITEMS, allNpcs, type AdventurerProgress, gameQuestById, interiorById, questObjectiveText, questProgressLine, withCharacterNames, type GameQuestDef } from '@aozoraquest/core';
 import type { DialogueChoice } from './dialogue';
 
 export interface QuestProgress {
@@ -13,21 +13,28 @@ export interface QuestProgress {
   progress: number;
 }
 
-/** 受注中 (activeQuests) と達成済み (done) の写し。 */
+/** 受注中 (activeQuests) と達成済み (done) の写し。冒険者ランク (書いてある値) と勝った回数も一緒に持つ (D-RANK-002)。 */
 export interface QuestState {
   activeQuests: QuestProgress[];
   done: string[];
+  battleWins?: number;
+  adventurerRank?: number;
 }
 
 export const EMPTY_QUEST_STATE: QuestState = { activeQuests: [], done: [] };
 
-export function questStateOf(res: { activeQuests?: QuestProgress[]; questsDone?: string[] }): QuestState {
-  return { activeQuests: res.activeQuests ?? [], done: res.questsDone ?? [] };
+export function questStateOf(res: { activeQuests?: QuestProgress[]; questsDone?: string[]; battleWins?: number; adventurerRank?: number }): QuestState {
+  return { activeQuests: res.activeQuests ?? [], done: res.questsDone ?? [], battleWins: res.battleWins ?? 0, adventurerRank: res.adventurerRank ?? 1 };
 }
 
-/** Missing snapshot means an unsettled turn; an explicit empty snapshot clears the list. */
-export function questAfterBattle(st: QuestState, activeQuests: QuestProgress[] | undefined, done?: string[]): QuestState {
-  return activeQuests === undefined ? st : { activeQuests, done: done ?? st.done };
+/** Missing snapshot means an unsettled turn; an explicit empty snapshot clears the list. 勝った回数も決着の応答で写す (ランクは変わらない)。 */
+export function questAfterBattle(st: QuestState, activeQuests: QuestProgress[] | undefined, done?: string[], battleWins?: number): QuestState {
+  return activeQuests === undefined ? st : { ...st, activeQuests, done: done ?? st.done, ...(battleWins !== undefined ? { battleWins } : {}) };
+}
+
+/** 冒険者ランクの関数 (core) に渡す形。 */
+export function rankProgress(st: QuestState): AdventurerProgress {
+  return { questsDone: st.done, battleWins: st.battleWins ?? 0, adventurerRank: st.adventurerRank ?? 1 };
 }
 
 /** 「クエスト」窓の 1 項目。区分は発注 NPC がギルド受付 (guildReception) かで決める。 */
