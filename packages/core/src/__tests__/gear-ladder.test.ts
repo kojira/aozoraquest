@@ -186,7 +186,7 @@ describe('D-BALANCE-002 案D: 梯子の値・値段・おすすめ', () => {
 
   it('おすすめは tier ごとに 1 か所 (grade = tier、Lv は 3・11・8・13・19・26)。tier7 以上は 6 の値', () => {
     expect([1, 2, 3, 4, 5, 6].map((t) => tierRecommend(t))).toEqual([
-      { grade: 1, level: 3 }, { grade: 2, level: 11 }, { grade: 3, level: 8 }, { grade: 4, level: 13 }, { grade: 5, level: 19 }, { grade: 6, level: 26 },
+      { grade: 1, level: 3 }, { grade: 2, level: 11 }, { grade: 3, level: 11 }, { grade: 4, level: 13 }, { grade: 5, level: 19 }, { grade: 6, level: 26 },
     ]);
     expect(tierRecommend(8)).toEqual(TIER_RECOMMEND[6]);
     expect(tierRecommendLabel(2)).toBe('おすすめ：2段目の装備・Lv11');

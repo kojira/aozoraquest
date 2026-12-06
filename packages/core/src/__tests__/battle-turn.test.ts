@@ -460,18 +460,19 @@ describe('resolveTurn', () => {
     }
   });
 
-  it('やくそうは拮抗帯で意味がある (やくそう有り > ガードのみ) — tier3 / jobLv5', () => {
-    // tier が想定プレイヤーレベル化した (#518) ので、jobLv5 が競り合う帯は tier2 (想定 Lv10)。
+  it('やくそうは拮抗帯で意味がある (やくそう有り > ガードのみ) — tier3 / jobLv7', () => {
+    // tier が想定プレイヤーレベル化した (#518) ので、競り合う Lv は tier ごとに決まる。
+    // D-BALANCE-004 で tier3 の敵を強くした (monsterTierScale) ので、tier3 で競り合うのは jobLv5 → jobLv7。
     // そこで「やくそう込み」が「ガードのみ」に勝ることを固定する。
     const reactiveHerb = (s: BattleState): Command =>
       s.monster.charging ? 'guard' : s.herbs > 0 && s.player.hp < s.player.maxHp * 0.45 ? 'herb' : 'attack';
     let withHerb = 0;
     let guardOnlyWins = 0;
     for (let seed = 0; seed < 200; seed++) {
-      let s = startBattle('warrior', 5, 8, '戦士', 3, seed, 3);
+      let s = startBattle('warrior', 7, 8, '戦士', 3, seed, 3);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) s = resolveTurn(s, reactiveHerb(s));
       if (s.outcome === 'win') withHerb++;
-      let g = startBattle('warrior', 5, 8, '戦士', 3, seed);
+      let g = startBattle('warrior', 7, 8, '戦士', 3, seed);
       for (let i = 0; i < 60 && g.outcome === 'ongoing'; i++) {
         g = resolveTurn(g, g.monster.charging ? 'guard' : 'attack');
       }

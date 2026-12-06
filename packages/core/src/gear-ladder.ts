@@ -71,6 +71,7 @@ export function gearPriceDrift(equipment: readonly EquipmentDef[]): Array<{ id: 
  * 街の店とギルドの「おすすめ：○段目の装備・Lv○」(`tierRecommendLabel`) はここを読む。
  *
  * - tier1・2 は 1 人で 1 戦 85〜95% になる Lv (案D の sim)。tier3 からは D-ENDGAME-001 の目標 (4 人で 87〜91%) の Lv。
+ *   tier3 は D-BALANCE-004 で敵を tier2 より一段強くしたので Lv8 → Lv11 (4 人・grade3 で 89%)。
  * - **ギルドの Lv (`recruitTierLevel`) とは別もの。** あちらは「その帯の街に着いたときの Lv で、すぐ雇える」ための値
  *   (着いた Lv より上だと雇うのにパワーがかかる)。こちらは「この帯を楽に進める目安」で、着いた Lv より上でよい。
  * - GEAR_LADDER の level (= TIER_LEVEL) は帯の敵の強さの基準で、これとも別。
@@ -78,7 +79,7 @@ export function gearPriceDrift(equipment: readonly EquipmentDef[]): Array<{ id: 
 export const TIER_RECOMMEND: Readonly<Record<GearGrade, { grade: GearGrade; level: number }>> = {
   1: { grade: 1, level: 3 },
   2: { grade: 2, level: 11 },
-  3: { grade: 3, level: 8 },
+  3: { grade: 3, level: 11 },
   4: { grade: 4, level: 13 },
   5: { grade: 5, level: 19 },
   6: { grade: 6, level: 26 },
