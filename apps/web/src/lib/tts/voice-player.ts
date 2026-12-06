@@ -18,7 +18,7 @@ export const voicePlayer = {
     const out = masterOutput();
     if (!c || !out) return;
     voicePlayer.stop();
-    if (c.state === 'suspended') void c.resume().catch(() => undefined);
+    if (c.state !== 'running') void c.resume().catch(() => undefined);
     const buf = c.createBuffer(1, a.pcm.length, a.sampleRate);
     buf.copyToChannel(a.pcm as Float32Array<ArrayBuffer>, 0);
     const src = c.createBufferSource();

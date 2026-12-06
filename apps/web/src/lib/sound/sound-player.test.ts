@@ -2,10 +2,14 @@
 /** D-SOUND-001: はじめから ON・最初の操作まで鳴らない・ミュートで BGM/効果音/声のすべてが止まる。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeAudioContext } from './fake-audio-context.test-helper';
-import { resetAudioContextForTest } from '../audio/audio-context';
+import { existingAudioContext, resetAudioContextForTest } from '../audio/audio-context';
 import { getSoundSettings, resetSoundSettingsForTest, setSoundSetting } from './sound-store';
 import { installSoundUnlock, resetSoundPlayerForTest, soundPlayer, SOUND_MUTE_ATTR } from './sound-player';
 import { voicePlayer } from '../tts/voice-player';
+import { createElement } from 'react';
+import { fireEvent, render } from '@testing-library/react';
+import { SoundMuteButton } from '@/components/sound/sound-mute-button';
+import { SoundSettings } from '@/components/sound/sound-settings';
 
 let fake: ReturnType<typeof installFakeAudioContext>;
 let uninstall: () => void;
@@ -126,5 +130,116 @@ describe('BGM と効果音 (D-SOUND-001)', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(fake.ctx()!.resume).toHaveBeenCalled();
     expect(loops()).toHaveLength(1); // 同じ曲のまま (頭から作り直さない)
+  });
+});
+
+describe('バックグラウンドから戻っても BGM が鳴る (D-BGM-RESUME-001)', () => {
+  // iOS Safari のように、resume() はタップの中でしか効かない偽物にする
+  beforeEach(() => {
+    uninstall();
+    vi.unstubAllGlobals();
+    resetAudioContextForTest();
+    resetSoundPlayerForTest();
+    fake = installFakeAudioContext({ resumeNeedsGesture: true });
+    uninstall = installSoundUnlock();
+  });
+  const userTap = (target: EventTarget = document.body) => fake.gesture(() => tap(target));
+  const setVisible = (v: 'hidden' | 'visible') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  afterEach(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); });
+
+  it('隠す→戻す のあと (タップの外の resume は効かない)、次のタップで音が起き、BGM が鳴りつづける', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    expect(fake.ctx()!.state).toBe('running');
+    setVisible('hidden');
+    setVisible('visible');
+    expect(fake.ctx()!.state).toBe('suspended');
+    userTap();
+    expect(fake.ctx()!.state).toBe('running');
+    expect(fake.liveLoops()).toHaveLength(1);
+  });
+
+  it('iOS が割り込んで (interrupted) 曲が終わっても、戻ってからのタップで場面の曲を始め直す', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    setVisible('hidden');
+    fake.interrupt();
+    setVisible('visible');
+    expect(fake.liveLoops()).toHaveLength(0);
+    userTap();
+    expect(fake.ctx()!.state).toBe('running');
+    expect(fake.liveLoops()).toHaveLength(1);
+    expect(fake.audibleGain(fake.liveLoops()[0]!)).toBeGreaterThan(0);
+  });
+
+  it('見えたまま割り込まれても (電話・Siri など)、次のタップで起きて曲を始め直す', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    fake.interrupt();
+    userTap();
+    expect(fake.ctx()!.state).toBe('running');
+    expect(fake.liveLoops()).toHaveLength(1);
+  });
+
+  it('曲が終わってしまっていたら、次に合わせるとき (同じ場面でも) 始め直す', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    fake.interrupt();
+    fake.ctx()!.state = 'running';
+    soundPlayer.setScene('field');
+    expect(fake.liveLoops()).toHaveLength(1);
+  });
+
+  it('戻ったあと 🔊/🔇 を押すと (ミュートにするタップでも) 音が起き、ミュートを外すと曲が戻る', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    setVisible('hidden');
+    fake.interrupt();
+    setVisible('visible');
+    const view = render(createElement(SoundMuteButton));
+    const btn = view.getByRole('button');
+    fake.gesture(() => { fireEvent.pointerDown(btn); fireEvent.click(btn); });
+    expect(getSoundSettings().muted).toBe(true);
+    expect(fake.ctx()!.state).toBe('running');
+    expect(fake.liveLoops().filter((n) => fake.audibleGain(n) > 0)).toHaveLength(0); // ミュートにするタップでは鳴らさない
+    fake.gesture(() => { fireEvent.pointerDown(btn); fireEvent.click(btn); });
+    expect(fake.liveLoops()).toHaveLength(1);
+    expect(fake.audibleGain(fake.liveLoops()[0]!)).toBeGreaterThan(0);
+    view.unmount();
+  });
+
+  it('戻ったあと 設定の BGM を OFF→ON にすると曲が戻る', () => {
+    soundPlayer.setScene('field');
+    userTap();
+    setVisible('hidden');
+    fake.interrupt();
+    setVisible('visible');
+    const view = render(createElement(SoundSettings));
+    const bgmButton = () => view.getAllByRole('button')[0]!;
+    fake.gesture(() => { fireEvent.click(bgmButton()); });
+    expect(getSoundSettings().bgm).toBe(false);
+    fake.gesture(() => { fireEvent.click(bgmButton()); });
+    expect(getSoundSettings().bgm).toBe(true);
+    expect(fake.ctx()!.state).toBe('running');
+    expect(fake.liveLoops()).toHaveLength(1);
+    view.unmount();
+  });
+
+  it('戻ってからのタップのあと、Blueskyちゃんの声も鳴る (同じ AudioContext)', () => {
+    localStorage.setItem('aozoraquest:voice', 'on');
+    soundPlayer.setScene('field');
+    userTap();
+    setVisible('hidden');
+    fake.interrupt();
+    setVisible('visible');
+    userTap();
+    voicePlayer.play(voiceAudio);
+    const voice = fake.sounds().at(-1)!;
+    expect(voice.buffer!.length).toBe(400);
+    expect(existingAudioContext()!.state).toBe('running');
+    expect(fake.audibleGain(voice)).toBeGreaterThan(0);
   });
 });

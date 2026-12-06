@@ -24,8 +24,9 @@ export function SoundMuteButton() {
       onClick={(e) => {
         e.stopPropagation();
         setSoundSetting('muted', !muted);
-        // ミュートを外したタップの中で音を起こす (iOS)。ミュートにするタップでは起こさない (鳴らさない)。
-        if (muted) soundPlayer.unlock();
+        // どちらのタップでも音の土台を起こす (iOS はタップの中でしか起きない。バックグラウンドから戻ったあとも)。
+        // 先にミュートを決めてから起こすので、ミュートにするタップでは鳴らない (D-BGM-RESUME-001)。
+        soundPlayer.unlock();
       }}
       style={{
         position: 'absolute', top: 4, right: 4, zIndex: SOUND_MUTE_Z,
