@@ -6,7 +6,7 @@ import { WorldServerError } from './world-server';
 import { guildReception } from './npc-talk';
 import { PARTY_LINES } from './party-lines';
 import { useNpcQuestTalk } from './use-npc-quest-talk';
-import { guildQuests, rankDone } from './adventurer-rank-test-quests';
+import { guildQuests, rankState } from './adventurer-rank-test-quests';
 
 const accept = vi.hoisted(() => vi.fn());
 const complete = vi.hoisted(() => vi.fn());
@@ -62,12 +62,13 @@ describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001 /
     expect(labels(result)).toEqual([`依頼を見る(${guildQuests(GUILD.id).length})`, '報告する', 'なかまを さがす', '話す', 'やめる']);
     pick(result, 'なかまを さがす');
     expect(result.current.npcTalk?.guild).toBe('message');
-    expect(result.current.npcTalk?.lines).toEqual([`なかまを つれて いけるのは 冒険者ランク 2 から。ギルドの依頼を あと ${rankDone(2).length} こ こなしてね。`]);
+    const r2 = rankState(2);
+    expect(result.current.npcTalk?.lines).toEqual([`なかまを つれて いけるのは 冒険者ランク 2 から。ギルドの依頼を あと ${r2.questsDone.length} こ こなして、戦いに あと ${r2.battleWins} かい 勝ってね。`]);
   });
 
   it('ランク 2 から 選ぶと guild: party の段になる (編成画面を開く)。ガチャ (D-PARTY-002) では名前つきの冒険者がいなくても出る', () => {
     const { result } = renderWith();
-    act(() => result.current.setQuest({ activeQuests: [], done: rankDone(2) }));
+    act(() => result.current.setQuest({ activeQuests: [], done: rankState(2).questsDone, battleWins: rankState(2).battleWins, adventurerRank: 2 }));
     setStory({ recruits: [] });
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
     pick(result, 'なかまを さがす');
@@ -75,7 +76,7 @@ describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001 /
   });
 });
 
-describe('useNpcQuestTalk ギルドの依頼の報告で冒険者ランクが上がる (D-RANK-001)', () => {
+describe('useNpcQuestTalk ギルドの依頼の報告で冒険者ランクが上がる (D-RANK-001・D-RANK-002)', () => {
   const GUILD: NpcDef = { ...DESK, guildReception: true };
   beforeEach(() => { setNpcs([GUILD]); setGameQuests(guildQuests(GUILD.id)); complete.mockReset(); });
   afterEach(() => { setGameQuests(null); setNpcs(null); });
@@ -84,23 +85,35 @@ describe('useNpcQuestTalk ギルドの依頼の報告で冒険者ランクが上
     act(() => { void r.current.npcChoices!.find(c => c.label.startsWith('報告する'))!.onSelect(); });
     await act(async () => { await r.current.npcChoices![0]!.onSelect(); });
   };
+  const hook = () => renderHook(() => useNpcQuestTalk({
+    agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
+    applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
+  }));
+  const r2 = rankState(2), r3 = rankState(3);
 
-  it('しきいに届いた報告で、受付が その場で「おめでとう！」と なかまの枠が ひらいたことを言う。届かない報告では言わない', async () => {
-    const before = rankDone(2).slice(0, -1);
-    const last = rankDone(2).at(-1)!;
-    const { result } = renderHook(() => useNpcQuestTalk({
-      agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
-      applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
-    }));
-    act(() => result.current.setQuest({ activeQuests: [{ id: last, progress: 0 }], done: before }));
-    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...before, last], power: 1, materials: {} });
+  it('サーバーがランクを上げた報告で、受付が その場で「おめでとう！」と なかまの枠が ひらいたことを言う。上がらない報告では言わない', async () => {
+    const before = r2.questsDone.slice(0, -1);
+    const last = r2.questsDone.at(-1)!;
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: last, progress: 0 }], done: before, battleWins: r2.battleWins, adventurerRank: 1 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...before, last], battleWins: r2.battleWins, adventurerRank: 2, power: 1, materials: {} });
     await report(result);
     expect(result.current.npcTalk?.lines).toEqual(['ありがとう', 'おめでとう！ 冒険者ランクが 2 に あがったよ。', 'なかまを もう ひとり つれて いけるよ。']);
-    const next = rankDone(3)[rankDone(2).length]!;
-    act(() => result.current.setQuest({ activeQuests: [{ id: next, progress: 0 }], done: rankDone(2) }));
-    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...rankDone(2), next], power: 1, materials: {} });
+    const next = r3.questsDone[r2.questsDone.length]!;
+    act(() => result.current.setQuest({ activeQuests: [{ id: next, progress: 0 }], done: r2.questsDone, battleWins: r2.battleWins, adventurerRank: 2 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...r2.questsDone, next], battleWins: r2.battleWins, adventurerRank: 2, power: 1, materials: {} });
     await report(result);
     expect(result.current.npcTalk?.lines).toEqual(['ありがとう']);
+  });
+
+  it('依頼は そろったが 勝ちが足りない報告では、受付が「あとは 戦いの けいけんだね（あと N 勝）」と言う', async () => {
+    const before = r2.questsDone.slice(0, -1);
+    const last = r2.questsDone.at(-1)!;
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: last, progress: 0 }], done: before, battleWins: 0, adventurerRank: 1 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...before, last], battleWins: 0, adventurerRank: 1, power: 1, materials: {} });
+    await report(result);
+    expect(result.current.npcTalk?.lines).toEqual(['ありがとう', `依頼は じゅうぶん。あとは 戦いの けいけんだね（あと ${r2.battleWins} 勝）。`]);
   });
 });
 

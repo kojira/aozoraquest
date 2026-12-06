@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { BASE_PALETTE, setInteriors, setMonsterOverrides, setStory, storyBattleById, type MonsterDef, setGameQuests, setNpcs } from '@aozoraquest/core';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { handleTurn, sealEncounter } from '../src/battle-resolver';
-import { GUILD_QUESTS, GS, RECEPTION, makeEnv, NOW, pds, rankDone, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, RECEPTION, makeEnv, NOW, pds, rankState, USER } from './support/party-env';
 
 /** 記録の中の整数以外の数値 (場所つき)。 */
 function nonIntegers(v: unknown, path = '$'): string[] {
@@ -57,7 +57,7 @@ describe('PDS に書く記録に小数を入れない (#998)', () => {
   for (const [name, battleId] of [['ボスの型', 'b-boss'], ['群れ', 'b-pack'], ['ふつうの遭遇', undefined]] as const) {
     it(`${name}: 封印から決着まで、battleGuard と gameState に小数が無い`, async () => {
       const env = await makeEnv();
-      const state = GS({ questsDone: rankDone(2), gearSel: DYED, party: { ids: ['r-1'], gear: { 'r-1': DYED } }, carryHp: 20, x: 40, y: 40 });
+      const state = GS({ ...rankState(2), gearSel: DYED, party: { ids: ['r-1'], gear: { 'r-1': DYED } }, carryHp: 20, x: 40, y: 40 });
       const m = recordingPds(state);
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, state, 40, 40, 7, NOW, undefined, undefined, undefined, battleId ? storyBattleById(battleId) : undefined);
@@ -74,7 +74,7 @@ describe('PDS に書く記録に小数を入れない (#998)', () => {
 
   it('4 人で敵 5 体 (D-PARTY-005): 封印から決着まで、battleGuard と gameState に小数が無い', async () => {
     const env = await makeEnv();
-    const state = GS({ questsDone: rankDone(4), gearSel: DYED, carryHp: 20, x: 4, y: 4,
+    const state = GS({ ...rankState(4), gearSel: DYED, carryHp: 20, x: 4, y: 4,
       party: { ids: ['r-1', 'r-2', 'r-3'], gear: { 'r-1': DYED, 'r-2': DYED, 'r-3': DYED } } });
     let m = recordingPds(state), enc;
     for (let seed = 1; seed < 2000; seed++) {

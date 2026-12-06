@@ -526,6 +526,8 @@ export interface TurnResult {
   /** 決着の全受注snapshot（空も明示）。未決着は省略しclientの写しを保つ。 */
   activeQuests?: Array<{ id: string; progress: number }>;
   questsDone?: string[];
+  /** 決着後の 勝った回数 (D-RANK-002)。未決着は省略。 */
+  battleWins?: number;
 }
 
 /**
@@ -653,6 +655,8 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
         party: decision === 'lose' ? healedParty(settled.party) : r.awarded.leveledUp ? restedParty(partyAfterBattle(settled.party, guard.sealed.party ?? [], next, [])) : partyAfterBattle(settled.party, guard.sealed.party ?? [], next, (r.awarded.allyLeveledUp ?? []).map((a) => a.id)),
         defeated,
         defeatedWindow: window,
+        // 勝った回数 (冒険者ランクのしきい。D-RANK-002)。ランクはここでは上げない (ギルドの報告で上げる)。
+        ...(decision === 'win' ? { battleWins: (cur.battleWins ?? 0) + 1 } : {}),
       };
     }, { now, init: (did, nowIso) => migrateInitState(did, nowIso, ns) });
     // 決着後の位置に対応する新トークンを発行 (敗北帰還で位置が変わるので client はこれで同期)。
@@ -660,7 +664,7 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     return { state: stripState(next), events: next.lastEvents, outcome: next.outcome, awarded, position: finalPos, token,
       materials: written.materials, carryHp: written.carryHp, carryMp: written.carryMp, ...(written.party ? { party: written.party } : {}), ...(awarded.gearDrops ? { pieces: written.pieces ?? [] } : {}), // 貴重な装備のドロップ (D-RARE-GEAR-001)
       ...(written.flags ? { flags: written.flags } : {}),
-      activeQuests: written.activeQuests, questsDone: written.questsDone ?? [],
+      activeQuests: written.activeQuests, questsDone: written.questsDone ?? [], battleWins: written.battleWins ?? 0,
       ...(noticeBox.v.length ? { scenarioNotices: noticeBox.v, scenarioMessages: noticeBox.m } : {}) };
   }
 

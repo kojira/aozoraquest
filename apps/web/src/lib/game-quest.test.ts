@@ -33,11 +33,13 @@ afterEach(() => {
 describe('multi-active server mirror and shared materials', () => {
   const activeQuests = [{ id: 'q1', progress: 2 }, { id: 'q2', progress: 0 }];
   it('replaces full snapshots, distinguishes empty from missing turn snapshots', () => {
-    const st = questStateOf({ activeQuests, questsDone: ['q0'] });
-    expect(st).toEqual({ activeQuests, done: ['q0'] });
+    const st = questStateOf({ activeQuests, questsDone: ['q0'], battleWins: 3, adventurerRank: 2 });
+    expect(st).toEqual({ activeQuests, done: ['q0'], battleWins: 3, adventurerRank: 2 });
     expect(questAfterBattle(st, undefined)).toBe(st);
-    expect(questAfterBattle(st, [], ['q0', 'q1'])).toEqual({ activeQuests: [], done: ['q0', 'q1'] });
-    expect(questStateOf({})).toEqual({ activeQuests: [], done: [] });
+    expect(questAfterBattle(st, [], ['q0', 'q1'])).toEqual({ activeQuests: [], done: ['q0', 'q1'], battleWins: 3, adventurerRank: 2 });
+    // 決着で勝った回数は写すが、ランクは そのまま (上がるのは ギルドの報告だけ。D-RANK-002)。
+    expect(questAfterBattle(st, [], ['q0'], 4)).toEqual({ activeQuests: [], done: ['q0'], battleWins: 4, adventurerRank: 2 });
+    expect(questStateOf({})).toEqual({ activeQuests: [], done: [], battleWins: 0, adventurerRank: 1 });
   });
   it('quest log entries: guild/personal sections, giver with place, shared inventory, unknown IDs', () => {
     setNpcs([

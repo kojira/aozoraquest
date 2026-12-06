@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type JobGuideId, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
+import { type AdventurerProgress, partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type JobGuideId, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
 import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
 import { AllyTacticSelect } from './ally-tactic-select';
@@ -64,7 +64,7 @@ export function partyStatusTargets(party: ServerParty, jobLevel: number): AllySt
 export function StatusModal({ hero, allies, initial, over = false, onMode, rank, onClose }: {
   hero?: HeroStatus | undefined;
   /** 主人公の冒険者ランクと いまの なかまの数 (D-RANK-001)。主人公を見ているときに出す。 */
-  rank?: { questsDone: readonly string[]; members: number } | undefined;
+  rank?: { progress: AdventurerProgress; members: number } | undefined;
   allies: readonly AllyStatusTarget[];
   /** はじめに出す人 ('hero' か 仲間の id)。無ければ主人公 (主人公がいなければ最初の仲間)。 */
   initial?: string | undefined;
@@ -103,7 +103,7 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, rank,
         </div>
         <WhosePicker whose={whose} />
         <div style={{ overflowY: 'auto' }}>
-          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} onGuide={() => setGuide(ally.archetype)} /> : hero ? <>{rank && <AdventurerRankPanel questsDone={rank.questsDone} members={rank.members} />}<StatusSheet {...hero} trait onGuide={() => setGuide(hero.archetype)} /></> : null}
+          {ally ? <AllySheet key={ally.id} ally={ally} onMode={onMode} onGuide={() => setGuide(ally.archetype)} /> : hero ? <>{rank && <AdventurerRankPanel rank={rank.progress} members={rank.members} />}<StatusSheet {...hero} trait onGuide={() => setGuide(hero.archetype)} /></> : null}
         </div>
       </div>
       {guide && <JobGuideModal id={guide} onClose={() => setGuide(null)} />}

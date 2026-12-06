@@ -58,5 +58,7 @@ export const far = (env: ResolverEnv) => signPosition(env, { did: USER, mapId: '
 export const GUILD_QUESTS: GameQuestDef[] = Array.from({ length: ADVENTURER_RANKS.at(-1)!.guildQuests }, (_, i) => ({
   id: `gq-${i}`, title: `gq-${i}`, npcId: RECEPTION.id, intro: ['たのむ'], done: ['ありがとう'], objective: { kind: 'collect', itemId: 'herb', count: 1 },
 }));
-/** その冒険者ランクになる questsDone (ランク 2 = 2 人、3 = 3 人、4 = 4 人)。 */
-export const rankDone = (rank: number): string[] => GUILD_QUESTS.slice(0, ADVENTURER_RANKS[rank - 1]!.guildQuests).map((q) => q.id);
+/** その冒険者ランクの state の部分 (ランク 2 = 2 人、3 = 3 人、4 = 4 人)。依頼と勝ちが しきいどおりで、ランクも書いてある (D-RANK-002)。 */
+export const rankState = (rank: number): Pick<GameState, 'questsDone' | 'battleWins' | 'adventurerRank'> => ({
+  questsDone: GUILD_QUESTS.slice(0, ADVENTURER_RANKS[rank - 1]!.guildQuests).map((q) => q.id), battleWins: ADVENTURER_RANKS[rank - 1]!.battleWins, adventurerRank: rank,
+});

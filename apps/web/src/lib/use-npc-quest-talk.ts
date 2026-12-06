@@ -5,7 +5,7 @@ import { scenarioMessagesOf, serverPartyCandidates, serverPartyReroll, serverPar
 import { PARTY_LINES } from '@/lib/party-lines';
 import { bondUpLines } from '@/lib/bond-view';
 import type { DialogueChoice } from '@/lib/dialogue';
-import { EMPTY_QUEST_STATE, guildQuestDetailLines, questAcceptChoices, questChoiceTitle, questOfferLines, questStateOf, type QuestState } from '@/lib/game-quest';
+import { EMPTY_QUEST_STATE, guildQuestDetailLines, questAcceptChoices, questChoiceTitle, questOfferLines, questStateOf, rankProgress, type QuestState } from '@/lib/game-quest';
 import { guildReception, npcQuestCandidates, type NpcTalk } from '@/lib/npc-talk';
 import { useLatestRef } from '@/lib/use-latest-ref';
 import { noviceGuildLines } from '@/lib/guild-greeting';
@@ -160,14 +160,14 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     const o = q.objective;
     const said = o.kind === 'talk' ? [o.line, `『${q.title}』を達成した！`] : q.done;
     try {
-      const doneBefore = questRef.current.done;
+      const rankBefore = rankProgress(questRef.current);
       const res = await serverQuestComplete(agent, q.id, o.kind === 'talk' ? tokenRef.current : undefined, choice);
       setQuest(questStateOf(res));
-      // ギルドの依頼で冒険者ランクが上がったら、報告した その場で受付が知らせる (D-RANK-001)。
+      // ギルドの依頼で冒険者ランクが上がったら、報告した その場で受付が知らせる (D-RANK-001)。勝ちが足りなければ そう言う (D-RANK-002)。
       // 届け先 (talk) で済んだ依頼は受付の前ではないので、地の文で知らせる。
-      const doneAfter = res.questsDone ?? doneBefore;
-      const rankUp = guild ? rankUpLines(doneBefore, doneAfter) : [];
-      const narration = guild ? null : rankUpNarration(doneBefore, doneAfter);
+      const rankAfter = rankProgress(questRef.current);
+      const rankUp = guild ? rankUpLines(rankBefore, rankAfter) : [];
+      const narration = guild ? null : rankUpNarration(rankBefore, rankAfter);
       if (res.flags) flagsRef.current = res.flags;
       setServerPower(res.power);
       applyServerMaterials(res.materials);
@@ -242,7 +242,7 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     if (state.flags) flagsRef.current = state.flags;
     setParty(state.party ?? { ids: [] });
     setQuest(questStateOf(state));
-    return { party: state.party ?? { ids: [] }, questsDone: state.questsDone ?? [] };
+    return { party: state.party ?? { ids: [] }, rank: rankProgress(questStateOf(state)) };
   }, [agent, flagsRef, setQuest]);
   const partySave = useCallback(async (guild: string, ids: string[], payRkey?: string) => {
     if (!agent) throw new Error('サーバーに接続できない');
@@ -289,13 +289,13 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     // ガチャ (D-PARTY-002) ではどのギルドにも毎日 冒険者が来る。切ったとき (§6) は名前つきの冒険者がいるときだけ。
     // ランク 1 でも「なかまを さがす」は出し、選ぶと ランク 2 まで あと いくつ かを話す (D-RANK-001)。
     const canParty = RECRUIT_GACHA.enabled || recruits().length > 0;
-    const rankOpen = partyCapacity(questRef.current.done) > 1;
+    const rankOpen = partyCapacity(rankProgress(questRef.current)) > 1;
     const offerable = guildBoardQuests(npc).filter(q => !isActive(q)).length;
     const reportable = guildReportQuests(npc).length;
     npcChoices = [
       { label: offerable ? `依頼を見る(${offerable})` : '依頼を見る', onSelect: () => viewGuildQuest(npc) },
       { label: reportable ? `報告する(${reportable})` : '報告する', onSelect: () => reportGuildQuest(npc) },
-      ...(canParty ? [{ label: 'なかまを さがす', onSelect: () => (rankOpen ? setNpcTalk({ npc, guild: 'party', lines: [] }) : guildMessage(npc, partyLockedLines(questRef.current.done))) }] : []),
+      ...(canParty ? [{ label: 'なかまを さがす', onSelect: () => (rankOpen ? setNpcTalk({ npc, guild: 'party', lines: [] }) : guildMessage(npc, partyLockedLines(rankProgress(questRef.current)))) }] : []),
       { label: '話す', onSelect: () => guildTalk(npc) },
       // 見習いは受付で診断を受けられる (診断の画面を開く。D-DIAG-GATE-001)。
       ...(isNovice(archetypeRef?.current) && openDiagnosis ? [{ label: 'しんだんを うける', onSelect: () => { setNpcTalk(null); openDiagnosis(); } }] : []),

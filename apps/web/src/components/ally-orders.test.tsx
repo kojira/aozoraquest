@@ -73,7 +73,7 @@ describe('さくせん の切りかえ (つよさ)', () => {
   const MIO: PartyRecruit = { id: 'g:m', name: 'ミオ', archetype: 'miko', star: 2, minLevel: 1, line: 'よろしく。', xp: xpForAllyLevel('miko', 5) };
   async function open(bond: number) {
     const onMode = vi.fn(async () => {});
-    render(<PartyModal jobLevel={5} load={async () => ({ party: { ids: [MIO.id], members: [MIO], bond: { [MIO.id]: bond } }, questsDone: [] })} onClose={() => {}} onMode={onMode} />);
+    render(<PartyModal jobLevel={5} load={async () => ({ party: { ids: [MIO.id], members: [MIO], bond: { [MIO.id]: bond } }, rank: {} })} onClose={() => {}} onMode={onMode} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ミオの つよさ' }));
     return onMode;

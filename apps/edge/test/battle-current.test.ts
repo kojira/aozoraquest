@@ -10,7 +10,7 @@ import { setMonsterOverrides, setStory, storyBattleById, type GearSelection, typ
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { handleTurn, sealEncounter } from '../src/battle-resolver';
 import { handleBattleCurrent } from '../src/battle-current';
-import { GUILD_QUESTS, GS, RECEPTION, makeEnv, NOW, pds, rankDone, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, RECEPTION, makeEnv, NOW, pds, rankState, USER } from './support/party-env';
 
 const mon = (id: string): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [3, 40, 6, 2, 4], hp: 400, drops: [], intro: 'て。' });
 /** 属性の防具 (染まり 0.5 = 記録では小数を文字列で持つ。#998) を着た主人公。 */
@@ -29,7 +29,7 @@ describe('戦闘の読み直し GET /api/battle/current (#1006)', () => {
 
   async function seal() {
     const env = await makeEnv();
-    const m = pds(GS({ questsDone: rankDone(2), party: { ids: ['r-1'] }, gearSel: DYED }));
+    const m = pds(GS({ ...rankState(2), party: { ids: ['r-1'] }, gearSel: DYED }));
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b2'));
     return { env, enc, m };

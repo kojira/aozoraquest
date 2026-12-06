@@ -55,7 +55,7 @@ import { ItemsModal, InventoryModal } from '@/components/world-item-modals';
 import { FeatherModal } from '@/components/feather-modal';
 import { WelcomeBlessingOverlay, notifyWelcome } from '@/components/welcome-blessing';
 import { WELCOME_POWER, ONBOARDING_DONE_KEY } from '@/lib/onboarding-reset';
-import { questLogEntries } from '@/lib/game-quest';
+import { questLogEntries, rankProgress } from '@/lib/game-quest';
 import { QuestLogModal } from '@/components/quest-log-modal';
 import { PartyModals } from '@/components/party-modal';
 import { FieldSkillModal, fieldHealSkills } from '@/components/field-skill-modal';
@@ -440,7 +440,7 @@ function WorldScreen() {
     // 回復のとくぎを覚えている人がいるときだけ (D-PARTY-003)。
     ...(members.some((m) => fieldHealSkills(m).length > 0) ? [{ key: 'skill', label: 'とくぎ', onSelect: () => { setSkillOpen(true); if (talk.party.ids.length) talk.partyLoad().catch(() => {}); } } as WorldMenuCommand] : []),
     { key: 'quests', label: 'クエスト', onSelect: () => setQuestLogOpen(true) },
-    ...(partyCapacity(quest.done) > 1 ? [{ key: 'party', label: 'なかま', onSelect: () => setPartyOpen(true) } as WorldMenuCommand] : []),
+    ...(partyCapacity(rankProgress(quest)) > 1 ? [{ key: 'party', label: 'なかま', onSelect: () => setPartyOpen(true) } as WorldMenuCommand] : []),
     // しらべるは街の外だけ (街=安全地帯で地方素材は出ない)。コストをラベルに明記
     ...(inTown ? [] : [{ key: 'search', label: searchMenuLabel(ws, flagsRef.current, inventory.openedRef.current), onSelect: () => void searchHere() } as WorldMenuCommand]),
     { key: 'gear', label: 'そうび', onSelect: () => setGearOpen(true) },
@@ -523,7 +523,7 @@ function WorldScreen() {
               maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
-              rankLabel={hudRankLabel(quest.done)}
+              rankLabel={hudRankLabel(rankProgress(quest))}
               // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。戦闘中は 戦闘の味方の段が出すので出さない。
               allies={battle ? undefined : members.slice(1)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
@@ -603,7 +603,7 @@ function WorldScreen() {
               anchor="map"
               // 先頭の表情タグは外し、登録済みの表情画像だけ行ごとに出す (D-DIALOGUE-005)。
               // 受付のメニューは最後の行に冒険者ランクの目安を添える (行を足すと選択肢までの送りが 1 回増える。D-RANK-001)。
-              lines={[...withRankOnLast(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines), npcTalk.guild === 'menu' ? rankLine(quest.done) : null), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
+              lines={[...withRankOnLast(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines), npcTalk.guild === 'menu' ? rankLine(rankProgress(quest)) : null), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
               portrait={npcTalkPortrait(npcTalk.npc)}
               // 依頼は「うけますか？」に はい と答えたときだけ受注する (#659)。いいえ は閉じるだけで、
               // また話せば聞ける。受注もサーバーが正。
@@ -720,7 +720,7 @@ function WorldScreen() {
         <StatusModal
           hero={{ name: playerName, avatarUrl, archetype, jobLv: jobLevelFromXp(hereJobXp ?? 0, archetype), jobXp: hereJobXp ?? 0, combat, combatBase, hp: curHp, mp: curMp, gear: resolvedGear?.selection ?? {} }}
           allies={partyStatusTargets(talk.party, jobLevelFromXp(hereJobXp ?? 0, archetype))}
-          rank={{ questsDone: quest.done, members: talk.party.ids.length }}
+          rank={{ progress: rankProgress(quest), members: talk.party.ids.length }}
           onMode={savePartyMode}
           onClose={() => setStatusOpen(false)}
         />
