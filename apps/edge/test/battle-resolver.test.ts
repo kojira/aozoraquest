@@ -63,9 +63,11 @@ function resolverMock(opts: { diagnosis?: unknown; gameState?: GameState } = {})
       return json(200, { uri: 'x', cid });
     }
     if (url.includes('deleteRecord')) {
-      if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
+      // 本物の PDS と同じく、無い記録を消すと swapRecord を見ずに 200 で commit なし (#1125)。
+      if (!cur) return json(200, {});
+      if (typeof b.swapRecord === 'string' && cur.cid !== b.swapRecord) return json(400, { error: 'InvalidSwap' });
       store.delete(k);
-      return json(200, {});
+      return json(200, { commit: { cid: 'cm', rev: 'r' } });
     }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;

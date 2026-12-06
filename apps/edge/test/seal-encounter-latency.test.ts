@@ -49,6 +49,7 @@ function timedFetch(orphanGuard: boolean) {
       return orphanGuard ? json({ uri: 'x', cid: 'orphan', value: { did: USER, battleId: 'old' } }) : json({ error: 'RecordNotFound' }, 400);
     }
     if (label === 'putGuard') written = (call.body as { record?: unknown }).record;
+    if (label === 'deleteGuard') return json({ commit: { cid: 'cm', rev: 'r' } });
     return json({ uri: 'x', cid: 'new' });
   }) as unknown as typeof fetch;
   return { fn, calls, get: (l: string) => calls.filter((c) => c.label === l) };

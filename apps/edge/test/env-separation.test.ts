@@ -90,8 +90,8 @@ function serverPds(seed: Record<string, GameState | object>) {
     }
     if (url.includes('com.atproto.repo.deleteRecord')) {
       touched.push({ op: 'delete', collection: b.collection });
-      store.delete(b.collection);
-      return json(200, {});
+      const had = store.delete(b.collection);
+      return json(200, had ? { commit: { cid: 'cm', rev: 'r' } } : {});
     }
     return json(404, { error: 'not_found' });
   }) as unknown as typeof fetch;
