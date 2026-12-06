@@ -19,6 +19,7 @@ import type { BattleState } from '@aozoraquest/core';
 import { readGuard, createGuard, advanceGuard } from './battle-guard';
 import type { GameStateEnv } from './game-state';
 import { defer } from './request-defer';
+import { cachedGuardFor } from './battle-guard-cache';
 import { serverTokenExpiresAt } from './oauth-store';
 import type { Guard, SealedMeta } from './battle-encounter';
 
@@ -58,6 +59,9 @@ export async function writeEncounterGuard(env: GameStateEnv, now: number, guard:
 /** ターンを解く前に記録を読む。turn 0 で記録がまだ見えなければ、書き終わるのを待つ。 */
 export async function readGuardForTurn(env: GameStateEnv, did: string, battleId: string, turn: number) {
   await pending.get(did)?.done;
+  // この isolate が書いた記録がそのターンのものなら、読まずに使う (D-TURN-PERF-001)。古ければ書くときの CAS で落ちる。
+  const cached = cachedGuardFor<SealedMeta, BattleState>(did, battleId, turn);
+  if (cached) return cached;
   let g = await readGuard<SealedMeta, BattleState>(env, did);
   for (let i = 0; turn === 0 && g?.guard.battleId !== battleId && i < RETRIES; i++) {
     await new Promise((r) => setTimeout(r, RETRY_MS));
