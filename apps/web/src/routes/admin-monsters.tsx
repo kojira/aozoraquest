@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   activeMonsters,
   monsterCountByTier,
-  baselineXp,
+  strengthXp,
   battleXpFor,
   danglingRefs,
   describeDanglingRef,
@@ -222,7 +222,7 @@ export function AdminMonsters() {
                   >
                     <MonsterSvg species={m.species} tint={m.tint} size={22} monsterId={m.id} />
                     <span style={{ flex: 1 }}>{m.name}</span>
-                    <span style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>xp{battleXpFor(m.id) || baselineXp(m)}</span>
+                    <span style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>xp{battleXpFor(m.id) || strengthXp(m)}</span>
                   </button>
                 ))}
               </div>
@@ -272,12 +272,12 @@ export function AdminMonsters() {
                 <input
                   type="number"
                   value={current.xp ?? ''}
-                  placeholder={String(baselineXp(current))}
+                  placeholder={String(strengthXp(current))}
                   onChange={(e) => update(current.id, { xp: e.target.value === '' ? undefined : Number(e.target.value) })}
                   style={{ width: '6em' }}
                 />
                 <span style={{ fontSize: '0.85em', color: 'var(--color-muted)' }}>
-                  空欄 = 強さから自動 ({baselineXp(current)})。特別に多く/少なくしたいときだけ入れる
+                  空欄 = 強さから自動 ({strengthXp(current)})。特別に多く/少なくしたいときだけ入れる
                 </span>
               </span>
             ))}

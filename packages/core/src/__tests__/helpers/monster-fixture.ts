@@ -9,9 +9,8 @@ import type { MonsterDef } from '../../battle.js';
 export const TEST_MONSTERS: readonly MonsterDef[] = [
 
   // tier1: 手習い (初心者でも勝てる)。**HP を明示して弱い敵は本当に弱く**した (以前は hpBase=66 が
-  // 支配的で全 tier1 が HP~70 横並び → 序盤が重い真因)。XP は xp を省いて
-  // baselineXp (基準 HP + atk/agi) で自動算出 = 敵の強さと XP が構造的に連動する (スライム 2・
-  // ヒカリダケ 8 程度)。個別に効かせたい敵だけ xp を明示する。
+  // 支配的で全 tier1 が HP~70 横並び → 序盤が重い真因)。xp はテストの固定値 (レベル曲線のテストがこの値で測ってある)。
+  // ゲームのデータでは道の敵は xp を書かず、strengthXp (戦闘での実際の強さから。D-XP-001) で決まる。
   // そらいろスライム: 最弱の練習敵 (低 HP・低 XP・低ドロップ)。序盤の的。
   { id: 'sky-slime', element: 'water', name: 'そらいろスライム', species: 'slime', level: 1, tier: 1, xp: 3, stats: [7, 7, 8, 6, 10], hp: 5, drops: [{ item: 'herb', chance: 0.35 }], intro: 'ぷるぷると跳ねている。' },
   // 色違い強い版 (tint で塗り替え)。base より少し硬く XP/素材も上。専用素材 red-jelly。

@@ -83,9 +83,8 @@ export interface MonsterDef {
    *  「あかいスライム」等の強い版/レッサーを安価に作る。
    *  hue-rotate は輝度保存で狙った色にならない事故があるため明示色を持たせる。 */
   tint?: string;
-  /** 勝利時に得る XP の**個別上書き**。省略時は `baselineXp(def)` が実効的な強さ (基準 HP +
-   *  atk/agi) から算出する (式＋個別調整)。低 HP なのに高 XP の
-   *  はぐれメタル型ジャックポットや、式が合わない上位 tier はここで明示する。 */
+  /** 勝利時に得る XP の**個別上書き**。省略時は `strengthXp(def)` が戦闘での実際の強さから出す (D-XP-001)。
+   *  ストーリーの敵と、低 HP なのに高 XP のはぐれメタル型ジャックポットだけがここを持つ。 */
   xp?: number;
   drops: readonly DropDef[];
   /** **貴重な装備のまれなドロップ** (D-RARE-GEAR-001)。1 体に 1 品。permille = 1000 分のいくつ (整数。PDS に小数を入れない)。
@@ -262,37 +261,45 @@ export function recomputeMaxPopulatedTier(): void {
   MAX_POPULATED_TIER = computeMaxPopulatedTier();
 }
 
-/** XP 算出式の係数 (式＋個別調整の「式」側)。倒す手間 (基準 HP) と脅威 (atk+agi) から出す。
- *  tier1 帯 (DQ 級スケールで基準 HP 5〜14) でおおむね 2〜9 になるよう校正。 */
-const XP_HP_FLOOR = 3; // これ以下の基準 HP は XP に寄与しない (最弱の下限を作る)。DQ 級スケール (敵 HP ひとけた) に合わせ 10→3
-const XP_HP_SCALE = 0.6; // 基準 HP 1 あたりの XP。HP が ~1/4 に縮んだぶん係数を ~4倍 (0.15→0.6) して XP 出力を保つ
-const XP_OFFENSE_SCALE = 0.04; // (atk+agi) 1 あたりの XP (素早い/強い敵を少し厚く)
+/** **XP の決まり** (D-XP-001)。XP = TIER_XP_SCALE[tier] × 強さ^XP_STRENGTH_EXP × (めずらしい・逃げる の倍率)。
+ *  強さ (`monsterStrength`) は戦闘で実際に使う値 (monsterCombatant: その敵の Lv・tier の倍率・下駄を通した HP/atk/def/agi) から出す。
+ *  指数 0.45: 強さが 2 倍なら XP は約 1.4 倍。0.6 (手の xp を両対数で合わせた傾き) だと最弱の そらいろスライム が 3 → 2 に下がり、
+ *  「少し強いのに 3 は解せない」(オーナー) と逆になるので、弱い敵の XP を残す側に寄せた。 */
+const XP_STRENGTH_EXP = 0.45;
 
-/** モンスターの XP 既定値を「実効的な強さ」から算出する (式＋個別調整の式側)。基準 HP は
- *  def.hp があればそれ、無ければ従来の導出 (hpBase + def*hpDefScale)。敵の強さと XP を
- *  構造的に連動させる (スライム=低 HP=低 XP、硬い敵=高 HP=高 XP)。
- *
- *  **校正は tier1 帯のみ** (基準 HP 12〜62 でおおむね 2〜9)。tier2/3 に生で使うと過小になる
- *  (例: sky-dragon 式 ~12 vs 現行 96) ので、**tier2/3 は必ず def.xp を明示する** (回帰テスト
- *  「tier2/3 は xp を明示」で固定)。tier をまたいで式化したくなったら tier 係数が要る。
- *
- *  **基準 HP はレベル 1 相当の名目値**。実 HP は factor でレベルに応じ伸びるが、XP は
- *  レベル非依存に固定する (サーバーが monsterId だけから決定的に再導出できるため — docs/21)。 */
-export function baselineXp(def: MonsterDef): number {
-  // 全モンスターが hp を明示しているのでフォールバックは実質未使用 (回帰テストで固定)。
-  // 万一 hp 省略の敵を足したときも XP が跳ねないよう、monsterMaxHp と同じ既定値を使う
-  // (stats[1] = まもり比率 を流用すると、メタル系のような極端な比率で XP が暴発する)。
-  const baseHp = def.hp ?? MONSTER_DEFAULT_VIT;
-  const [atk, , agi] = def.stats;
-  return Math.max(1, Math.round(Math.max(0, baseHp - XP_HP_FLOOR) * XP_HP_SCALE + (atk + agi) * XP_OFFENSE_SCALE));
+/** tier ごとの倍率。**tier の中で道のふつうの敵の XP の合計が D-XP-001 の前 (手で付けていた値) と同じ**になるよう合わせた
+ *  = レベルの上がる速さを保つ (本編を歩く sim で 街に着く Lv は前後で同じ)。tier1 だけ 1.15 倍 (強い敵に XP を寄せたぶん、
+ *  ふたばの弱い敵が減らないように)。tier をまたいで 1 本の式にしないのは、いまのデータでは tier3/4 の敵が
+ *  実際の強さで tier2 の強い敵と並ぶため (1 本だと tier3/4 の XP が 3 割減る)。tier7/8 は敵がいないので tier6 と同じ。 */
+const TIER_XP_SCALE: Record<Tier, number> = { 1: 0.3898, 2: 0.4212, 3: 0.854, 4: 1.0177, 5: 0.8448, 6: 0.9087, 7: 0.9087, 8: 0.9087 };
+
+/** めずらしい敵 (spawnWeight < 1) の倍率。会えたときの見返り。 */
+const RARE_XP_BONUS = 1.5;
+/** 逃げる敵 (能力 'fleer') の倍率。倒す前に逃げられることがあるぶん。 */
+const FLEER_XP_BONUS = 2;
+
+/** 戦闘で実際に使う値から出す **敵の強さ** (D-XP-001)。
+ *  (HP + まもり) × こうげき × (1 + すばやさ × agiDodgeScale)。
+ *  HP + まもり = 倒すのに要る手間 (まもりは 1 発ごとに def×defCoef 削る)、こうげき = 1 ターンの被ダメ、
+ *  すばやさ = こちらの攻撃をよける割合。HP の分散は掛けない (variance 0)。 */
+export function monsterStrength(def: MonsterDef): number {
+  const c = monsterCombatant(def, 0, () => 0.5);
+  return (c.maxHp + c.def) * c.atk * (1 + c.agi * BATTLE_TUNING.agiDodgeScale);
 }
 
-/** 勝利時に得る XP。def.xp があればそれ (個別上書き)、無ければ baselineXp。
+/** 強さから出す XP (D-XP-001。`def.xp` の上書きが無いときに使う)。1 以上の整数。 */
+export function strengthXp(def: MonsterDef): number {
+  const rare = (def.spawnWeight ?? 1) < 1 ? RARE_XP_BONUS : 1;
+  const fleer = isFleer(def) ? FLEER_XP_BONUS : 1;
+  return Math.max(1, Math.round(TIER_XP_SCALE[def.tier] * monsterStrength(def) ** XP_STRENGTH_EXP * rare * fleer));
+}
+
+/** 勝利時に得る XP。def.xp があればそれ (ストーリーの敵・メタル系などの個別上書き)、無ければ strengthXp。
  *  未知 id は BATTLE_TUNING.xpWin にフォールバック。world / 試練の両方でこれを使う。 */
 export function battleXpFor(monsterId: string): number {
   const def = MONSTERS_BY_ID[monsterId];
   if (!def) return BATTLE_TUNING.xpWin;
-  return def.xp ?? baselineXp(def);
+  return def.xp ?? strengthXp(def);
 }
 
 /**

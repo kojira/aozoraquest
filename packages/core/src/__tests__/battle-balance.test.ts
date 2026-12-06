@@ -204,7 +204,7 @@ describe('ダメージ 0 は正当な結果 (#518)', () => {
 
   it('全モンスターが hp を明示している (省略時フォールバックを到達不能に保つ)', () => {
     // `MonsterDef.hp` は optional なので省略できてしまう。省略すると monsterMaxHp と
-    // baselineXp が MONSTER_DEFAULT_VIT にフォールバックし、意図しない HP/XP になる。
+    // strengthXp が MONSTER_DEFAULT_VIT にフォールバックし、意図しない HP/XP になる。
     // 新しい敵を足すときに hp を書き忘れないよう、ここで名指しで固定する。
     for (const m of MONSTERS) {
       expect(m.hp, `${m.id} は hp を明示すること`).toBeGreaterThan(0);
