@@ -39,7 +39,7 @@ describe('人物の名前の置き換え (D-CHAR-001)', () => {
     const [e] = questLogEntries({ activeQuests: [{ id: 'q1', progress: 0 }], done: [] }, {});
     expect(e!.title).toBe('ほむらの はね');
     expect(e!.giver).toBe('依頼: Blueskyちゃん');
-    expect(questTermsLine(Q)).toBe('条件: ほむらの はねを1こ。報酬: ほむらの はね ×1。');
+    expect(questTermsLine(Q)).toBe('おねがい: ほむらの はねを1こ あつめて とどける。ごほうび: ほむらの はね ×1。');
   });
 
   it('もちもの・戦闘の結果: アイテム名を置き換える', () => {

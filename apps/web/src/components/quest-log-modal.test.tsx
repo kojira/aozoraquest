@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QuestLogModal } from './quest-log-modal';
 import type { QuestLogEntry } from '@/lib/game-quest';
 
-const GUILD: QuestLogEntry = { id: 'g', section: 'guild', title: '道具の手入れに', giver: '依頼: Blueskyちゃん（ふたばの村 ギルド）', progress: 'スライムのしずくを 2 こ (2/2)', ready: true, detail: '条件: スライムのしずくを 2 こ。報酬: やくそう ×2。' };
-const PERSONAL: QuestLogEntry = { id: 'p', section: 'personal', title: 'スライム たいじ', giver: '依頼: むらおさ（ふたばの村）', progress: 'そらいろスライムを 3 たい (1/3)', ready: false, detail: '条件: そらいろスライムを 3 たい。報酬: なし。' };
+const GUILD: QuestLogEntry = { id: 'g', section: 'guild', title: '道具の手入れに', giver: '依頼: Blueskyちゃん（ふたばの村 ギルド）', progress: 'スライムのしずくを 2 こ (2/2)', ready: true, detail: 'おねがい: スライムのしずくを2こ あつめて とどける。ごほうび: やくそう ×2。' };
+const PERSONAL: QuestLogEntry = { id: 'p', section: 'personal', title: 'スライム たいじ', giver: '依頼: むらおさ（ふたばの村）', progress: 'そらいろスライムを 3 たい (1/3)', ready: false, detail: 'おねがい: そらいろスライムを3体 たおす。ごほうび: なし。' };
 const GONE: QuestLogEntry = { id: 'gone', section: 'personal', title: '依頼情報を確認できません（gone）', ready: false };
 
 afterEach(cleanup);
