@@ -5,7 +5,7 @@
 
 import { SKILLS, runSkillMulti } from './skills.js';
 import { type CombatSides } from './combat-target.js';
-import { STATUS_REGISTRY, applyBeforeAct, tickStatuses } from './statuses.js';
+import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
 import { type JobSkill, skillMpCostOf, mpTraitFires } from './battle-job-skills.js';
@@ -154,7 +154,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   }
 
   // 素早さ + 乱数で行動順
-  const playerFirst = state.player.agi + rng() * 20 >= state.monster.agi + rng() * 20;
+  const playerFirst = orderAgi(state.player) + rng() * 20 >= orderAgi(state.monster) + rng() * 20; // 素早さの状態も効く (D-SUPPORT-001)
 
   const act = (who: 'player' | 'monster') => {
     if (state.outcome !== 'ongoing') return; // 敵が逃げる等で決着済みなら以降の行動をスキップ

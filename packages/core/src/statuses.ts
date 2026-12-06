@@ -199,8 +199,8 @@ export const STATUS_REGISTRY: Record<StatusId, StatusDef> = {
   atkDown: { id: 'atkDown', name: '攻撃力低下', restack: 'refresh', powerCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 0.7) },
   defUp: { id: 'defUp', name: '守備力上昇', restack: 'refresh', incomingCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 0.7) },
   defDown: { id: 'defDown', name: '守備力低下', restack: 'refresh', incomingCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 1.3) },
-  agiUp: { id: 'agiUp', name: '素早さ上昇', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? 1.5) },
-  agiDown: { id: 'agiDown', name: '素早さ低下', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? 0.6) },
+  agiUp: { id: 'agiUp', name: '素早さ上昇', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? AGI_STATUS_DEFAULT.agiUp) },
+  agiDown: { id: 'agiDown', name: '素早さ低下', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? AGI_STATUS_DEFAULT.agiDown) },
   // 破滅の予言 (予言者): turnEnd でカウントダウン、最終ターン (turns===1) に magnitude の大ダメージ。
   // fresh スキップにより付与ターンは進まず、以後 N ターンかけて破滅が訪れる (予告 → 炸裂の緊張)。
   // とげの盾 (守護者): 物理被弾で攻撃者に反射 (magnitude=反射割合、既定 0.3)。
@@ -492,6 +492,16 @@ export function applyBeforeAct(c: Combatant, ctx: HookCtx): boolean {
     if (def.beforeAct?.(c, ctxFor(ctx, inst))?.block) blocked = true;
   }
   return blocked;
+}
+
+/** 素早さの状態の既定の倍率 (回避と行動順の両方に掛ける)。 */
+const AGI_STATUS_DEFAULT = { agiUp: 1.5, agiDown: 0.6 } as const;
+
+/** 行動順に使う素早さ: agi に agiUp/agiDown の倍率を掛ける (D-SUPPORT-001)。回避への効き (dodgeCalc) はそのまま。 */
+export function orderAgi(c: Combatant): number {
+  let v = c.agi;
+  for (const s of c.statuses ?? []) if (s.id === 'agiUp' || s.id === 'agiDown') v *= s.magnitude ?? AGI_STATUS_DEFAULT[s.id];
+  return v;
 }
 
 /** 回避率補正 (c=回避側)。 */

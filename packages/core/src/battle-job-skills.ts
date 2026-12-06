@@ -10,6 +10,7 @@ import { mpCostFactorOf } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
 import { SKILL_MP_FACTOR } from './revive.js';
+import { SUPPORT_MP_FACTOR } from './support-spells.js';
 
 // ─── 特技 (ジョブの支配ステータスで決まる) ──────────────────
 
@@ -78,6 +79,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   mage: [
     { id: 'mage-flame', name: '火炎術式', learnAt: 3 },
     { id: 'mage-decode', name: '破式', learnAt: 5 },
+    { id: 'support-slow-one', name: '鈍足術式', learnAt: 6 }, // 敵 1 体の素早さ↓ (D-SUPPORT-001。support-spells.ts)
     { id: 'mage-stone', name: '石射', learnAt: 6 },
     { id: 'mage-freeze', name: '氷結術式', learnAt: 8 },
     { id: 'mage-melt', name: 'メルティ', learnAt: 12 },
@@ -98,6 +100,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   poet: [
     { id: 'poet-verse', name: '雨音の韻', learnAt: 3 },
     { id: 'poet-calm', name: '静心', learnAt: 5 },
+    { id: 'support-haste-one', name: '追い風の韻', learnAt: 6 }, // 味方 1 人の素早さ↑ (D-SUPPORT-001)
     { id: 'poet-rouse', name: '昂ぶりの詩', learnAt: 7 },
     { id: 'poet-bind', name: '言の葉縛り', learnAt: 8 },
     { id: 'poet-mushin', name: '無心', learnAt: 12 },
@@ -115,6 +118,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   paladin: [
     { id: 'paladin-heal', name: '聖光の癒し', learnAt: 3 },
     { id: 'paladin-blessing', name: '光の加護', learnAt: 5 },
+    { id: 'support-guard-one', name: '守りの光', learnAt: 6 }, // 味方 1 人の守備↑ (D-SUPPORT-001)
     { id: 'paladin-lightblade', name: '光の剣', learnAt: 8 },
     { id: 'paladin-guard', name: '聖なる守り', learnAt: 15 },
     { id: 'paladin-purify', name: '浄化', learnAt: 18 },
@@ -133,6 +137,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
     { id: 'explorer-pebble', name: '石つぶて', learnAt: 3 },
     { id: 'explorer-snare', name: '足がらめ', learnAt: 5 },
     { id: 'explorer-reveal', name: 'みやぶる', learnAt: 7 },
+    { id: 'support-haste-one', name: '身軽の知恵', learnAt: 7 }, // 味方 1 人の素早さ↑ (D-SUPPORT-001)
     { id: 'explorer-survival', name: 'サバイバル', learnAt: 8 },
     { id: 'explorer-gale', name: '疾風の一撃', learnAt: 10 },
     { id: 'explorer-confuse', name: 'かく乱', learnAt: 15 },
@@ -172,6 +177,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   miko: [
     { id: 'miko-heal-bell', name: '癒しの鈴', learnAt: 3 },
     { id: 'miko-wind-dance', name: '風の舞', learnAt: 5 },
+    { id: 'support-guard-all', name: '守りの鈴', learnAt: 6 }, // 味方みんなの守備↑ (D-SUPPORT-001)
     { id: 'miko-sleep-bell', name: '眠りの鈴', learnAt: 8 },
     { id: 'miko-blessing', name: '加護', learnAt: 12 },
     { id: 'miko-purify-dance', name: '破魔の舞', learnAt: 15 },
@@ -185,6 +191,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   bard: [
     { id: 'bard-prelude', name: 'プレリュード', learnAt: 3 },
     { id: 'bard-desperado', name: 'デスペラード', learnAt: 5 },
+    { id: 'support-weaken-all', name: 'しずめの歌', learnAt: 6 }, // 敵みんなの攻撃↓ (D-SUPPORT-001)
     { id: 'bard-lullaby', name: 'ララバイ', learnAt: 8 },
     { id: 'bard-scherzo', name: 'スケルツォ', learnAt: 12 },
     { id: 'bard-discord', name: 'ディスコード', learnAt: 14 },
@@ -212,6 +219,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   seer: [
     { id: 'seer-switch', name: '未来スイッチ', learnAt: 3 },
     { id: 'seer-thunder', name: '雷の予言', learnAt: 4 },
+    { id: 'support-weaken-one', name: '衰えの予言', learnAt: 5 }, // 敵 1 体の攻撃↓ (D-SUPPORT-001)
     { id: 'seer-poison', name: '毒の予言', learnAt: 7 },
     { id: 'seer-doom', name: '破滅の予言', learnAt: 12 },
     { id: 'seer-king', name: '蠱毒の王', learnAt: 20 },
@@ -221,6 +229,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
     { id: 'sage-flame', name: '火炎', learnAt: 3 },
     { id: 'sage-decode', name: '解式', learnAt: 5 },
     { id: 'sage-stone', name: '石射', learnAt: 6 },
+    { id: 'support-slow-all', name: '足止めの術', learnAt: 7 }, // 敵みんなの素早さ↓ (D-SUPPORT-001)
     { id: 'sage-frost', name: '氷結', learnAt: 8 },
     { id: 'sage-gale', name: '疾風', learnAt: 10 },
     { id: 'sage-revelation', name: '天啓', learnAt: 12 },
@@ -282,9 +291,9 @@ export function jobPassives(archetype: HeroClass, jobLevel: number): string[] {
 }
 
 /** c のとくぎ MP コスト (発明家/巫女の直感の割引を反映)。最低 1。
- *  kind を渡すと、そのとくぎの倍率 (SKILL_MP_FACTOR。生き返らせる・全回復は高い。D-REVIVE-001) を掛ける。 */
+ *  kind を渡すと、そのとくぎの倍率 (SKILL_MP_FACTOR。生き返らせる・全回復は高い。D-REVIVE-001。補助の じゅもんは安い D-SUPPORT-001) を掛ける。 */
 export function skillMpCostOf(c: Combatant, kind?: string): number {
-  return Math.max(1, Math.round(BATTLE_TUNING.skillMpCost * (kind ? SKILL_MP_FACTOR[kind] ?? 1 : 1) * mpCostFactorOf(c)));
+  return Math.max(1, Math.round(BATTLE_TUNING.skillMpCost * (kind ? SKILL_MP_FACTOR[kind] ?? SUPPORT_MP_FACTOR[kind] ?? 1 : 1) * mpCostFactorOf(c)));
 }
 
 /** MP 回復のジョブ特性。

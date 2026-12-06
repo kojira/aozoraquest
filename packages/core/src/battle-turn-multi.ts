@@ -5,7 +5,7 @@
 
 import { SKILLS, runSkillMulti } from './skills.js';
 import { downed, resolveTargets, type CombatSides } from './combat-target.js';
-import { STATUS_REGISTRY, applyBeforeAct, tickStatuses } from './statuses.js';
+import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
 import { skillMpCostOf, skillsForJob, mpTraitFires } from './battle-job-skills.js';
@@ -212,7 +212,7 @@ export function resolveTurnMulti(
   // 行動順: 全参加者を agi + 乱数で並べる (playerFirst 撤廃)
   const order = [...allies, ...enemies]
     .filter((c) => c.hp > 0)
-    .map((c) => ({ c, roll: c.agi + rng() * 20 }))
+    .map((c) => ({ c, roll: orderAgi(c) + rng() * 20 })) // 素早さの状態も効く (D-SUPPORT-001)
     .sort((a, b) => b.roll - a.roll)
     .map((x) => x.c);
   order.sort((a, b) => Number(!isAlly(a) && actsLast(MONSTERS_BY_ID[a.monsterId ?? state.monsterId], a)) - Number(!isAlly(b) && actsLast(MONSTERS_BY_ID[b.monsterId ?? state.monsterId], b)));

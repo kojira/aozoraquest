@@ -14,6 +14,8 @@ import { type AllyMode, type Command, type BattleState } from './battle-state.js
 import { autoBattleAction } from './battle-auto.js';
 import { downed } from './combat-target.js';
 import { skillTargetsDownAlly } from './revive.js';
+import { isSpeedOpening, isStrongFight, supportPick } from './support-spells.js';
+import { skillTargetsOneAlly } from './battle-items.js';
 import type { RecruitDef } from './recruits.js';
 import type { GearSelection } from './equipment.js';
 
@@ -136,6 +138,10 @@ function baseAutoAction(state: BattleState, allyIndex: number, turnSeed: number 
     const lowest = livingAllies.reduce((a, b) => (b.hp / b.maxHp < a.hp / a.maxHp ? b : a));
     return { command: 'skill', skillIndex: oneHeal, targetIndex: livingAllies.indexOf(lowest) };
   }
+  // 補助の じゅもん (D-SUPPORT-001): 守備↑・攻撃↓ は強い戦い (ボス・HP の多い敵) で、素早さ↑↓ は最初のターンに (ボス・3 体以上)。まだ効いていない相手にだけ。
+  const strong = isStrongFight(living, livingAllies, !!state.story), opening = isSpeedOpening(state.turn, living.length, !!state.story);
+  const support = supportPick(skills, (k) => ally.mp >= skillMpCostOf(ally, k), (st) => (st === 'agiUp' || st === 'agiDown' ? opening : strong), livingAllies, living);
+  if (support) return { command: 'skill', ...support };
   const area = skills.findIndex((k) => isAreaAttack(k.kind));
   if (canCast && area >= 0 && living.length >= 2) return { command: 'skill', skillIndex: area, targetIndex: 0 };
   if (living.length === 0) return { command: 'attack', skillIndex: 0, targetIndex: 0 };
@@ -147,8 +153,8 @@ function baseAutoAction(state: BattleState, allyIndex: number, turnSeed: number 
   delete view.allies;
   delete view.enemies;
   const a = autoBattleAction(view, turnSeed);
-  // 1 対 1 の先読みで味方 1 人の回復を選んだら、今までどおり自分に (敵の番号を味方の番号に使わない)。
-  if (a.command === 'skill' && canCast) return { command: 'skill', skillIndex: a.skillIndex, targetIndex: isOneAllyHeal(skills[a.skillIndex]?.kind ?? '') ? livingAllies.indexOf(ally) : targetIndex };
+  // 1 対 1 の先読みで味方 1 人へのとくぎ (回復・補助) を選んだら、今までどおり自分に (敵の番号を味方の番号に使わない)。
+  if (a.command === 'skill' && canCast) return { command: 'skill', skillIndex: a.skillIndex, targetIndex: skillTargetsOneAlly(skills[a.skillIndex]?.kind ?? '') ? livingAllies.indexOf(ally) : targetIndex };
   if (a.command === 'guard') return { command: 'guard', skillIndex: 0, targetIndex };
   return { command: 'attack', skillIndex: 0, targetIndex };
 }
