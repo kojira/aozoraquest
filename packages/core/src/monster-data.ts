@@ -28,7 +28,7 @@ import { ELEMENT_LABELS } from './elements.js';
 export class MonsterDataError extends Error {}
 
 /** ability として受け付ける id (#537 論点 1: 列挙にとどめる。実装は core に残す)。 */
-const ABILITIES = ['charger', 'healer', 'fleer', 'caster', 'debuffer', 'selfDestruct'] as const;
+const ABILITIES = ['charger', 'healer', 'fleer', 'caster', 'debuffer', 'selfDestruct', 'canceller'] as const;
 /** debuffs の数の上限 (D-PARTY-002 §12a: 弱体 1 つと自分への強化 1 つまで)。 */
 const MAX_DEBUFFS = 2;
 const MOVE_TARGETS = ['one', 'all'];
@@ -56,7 +56,7 @@ function replaceMonsters(next: readonly MonsterDef[]): void {
 }
 
 import type { PatternStep } from './battle-boss-pattern.js';
-const PATTERN_MOVES = ['attack', 'cast', 'debuff', 'heal', 'strike', 'smash', 'drain'];
+const PATTERN_MOVES = ['attack', 'cast', 'debuff', 'heal', 'strike', 'smash', 'drain', 'cancel'];
 /** ボスの型 (D-ENDGAME-001)。大技 (smash・drain) には前ぶれが要り、前ぶれは手ごとにちがう文。
  *  戦いのはじめの手には前ぶれを出せないので、はじめの段の列の 1 手めは前ぶれの要らない手 (tell なし) にする。 */
 function validatePatternSets(m: MonsterDef, where: string): void {
@@ -74,6 +74,7 @@ function validatePatternSets(m: MonsterDef, where: string): void {
       (p.steps as readonly PatternStep[]).forEach((st, i) => {
         if (!PATTERN_MOVES.includes(st.move)) throw new MonsterDataError(`${where}: pattern の move が不正 (${st.move})`);
         if (st.move === 'debuff' && !m.debuffs?.[st.index ?? 0]) throw new MonsterDataError(`${where}: pattern の debuff の index が無い`);
+        if (st.move === 'cancel' && !m.cancels?.[st.index ?? 0]) throw new MonsterDataError(`${where}: pattern の cancel の index が無い`);
         if (st.move === 'cast' && !m.spell) throw new MonsterDataError(`${where}: pattern の cast には spell が要る`);
         if (st.target !== undefined && !['one', 'all', 'mate'].includes(st.target)) throw new MonsterDataError(`${where}: pattern の target が不正 (${st.target})`);
         const big = st.move === 'strike' || st.move === 'smash' || st.move === 'drain';
@@ -145,6 +146,15 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
         if (!(Number.isInteger(d.turns) && d.turns >= 1 && d.turns <= 5)) throw new MonsterDataError(`${where}: debuffs の turns は 1〜5`);
         if (d.magnitude !== undefined && !(typeof d.magnitude === 'number' && Number.isFinite(d.magnitude))) throw new MonsterDataError(`${where}: debuffs の magnitude が数値でない`);
         if (d.target !== undefined && ![...MOVE_TARGETS, 'self', 'allies'].includes(d.target)) throw new MonsterDataError(`${where}: debuffs の target が不正 (${d.target})`);
+      }
+    }
+    const hasCanceller = m.ability === 'canceller' || (m.abilities ?? []).includes('canceller');
+    if (hasCanceller && !m.cancels?.length) throw new MonsterDataError(`${where}: canceller には cancels が要る`);
+    if (m.cancels !== undefined) {
+      if (!Array.isArray(m.cancels) || m.cancels.length === 0 || m.cancels.length > 2) throw new MonsterDataError(`${where}: cancels は 1〜2 個`);
+      for (const c of m.cancels) {
+        if (!c || typeof c.name !== 'string' || c.name.trim() === '') throw new MonsterDataError(`${where}: cancels の name が空`);
+        if (c.kind !== 'buffs' && c.kind !== 'ailments') throw new MonsterDataError(`${where}: cancels の kind は buffs か ailments`);
       }
     }
     const hasSelfDestruct = m.ability === 'selfDestruct' || (m.abilities ?? []).includes('selfDestruct');

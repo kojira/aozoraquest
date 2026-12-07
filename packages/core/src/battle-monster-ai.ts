@@ -9,10 +9,11 @@ import { type MonsterDef, MONSTERS_BY_ID } from './battle-monsters.js';
 import { type BattleState } from './battle-state.js';
 import { chargeMpCost, pickDebuff, spellMpCost } from './battle-monster-moves.js';
 import { wantsSelfDestruct } from './battle-self-destruct.js';
+import { pickMonsterCancel } from './cancel-statuses.js';
 
 /** モンスターの行動選択 (tier が高いほど賢い)。 */
 /** モンスターの行動。'charge' = ため宣言、'heal' = 自己回復 (プレイヤーの Command とは別)。 */
-type MonsterAction = 'attack' | 'guard' | 'charge' | 'heal' | 'flee' | 'cast' | 'debuff' | 'selfDestruct';
+type MonsterAction = 'attack' | 'guard' | 'charge' | 'heal' | 'flee' | 'cast' | 'debuff' | 'selfDestruct' | 'cancel';
 
 /** モンスター能力プラグイン (#452 / docs/25 §5)。行動 AI を ability id → データ定義に置き、
  *  monsterCommand の if 分岐を排す。null を返すと通常判定 (plain) にフォールバック。 */
@@ -80,6 +81,14 @@ const MONSTER_ABILITIES: Record<string, AbilityDef> = {
       const allies = state.allies ?? [state.player];
       if (r < chance && pickDebuff(monsterDef, monster, allies, state.enemies)) return 'debuff';
       return 'attack';
+    },
+  },
+  // canceller: 味方の強化 (補助の じゅもん など) か自分たちの弱体を消す (D-SUPPORT-002。cancel-statuses.ts)。消せるものがあるときだけ。
+  canceller: {
+    id: 'canceller',
+    decideAction: ({ state, monster, r, t, monsterDef }) => {
+      const chance = monsterDef?.abilityParams?.cancelChance ?? t.cancellerChance;
+      return r < chance && pickMonsterCancel(monsterDef, monster, state.allies ?? [state.player], state.enemies) ? 'cancel' : 'attack';
     },
   },
   // selfDestruct: HP が減ったら前ぶれ、つぎの手番で自爆 (battle-self-destruct.ts)。

@@ -34,7 +34,7 @@ describe('補助の じゅもん を覚える (D-SUPPORT-001)', () => {
     expect(skillsForJob(job, lv - 1).some((s) => s.name === name)).toBe(false);
     expect(skillsForJob(job, lv).some((s) => s.name === name)).toBe(true);
     const e = defOf(job, name).effects;
-    expect(e).toEqual([expect.objectContaining({ kind: 'status', status, target, turns: 3 })]);
+    expect(e).toEqual([expect.objectContaining({ kind: 'status', status, target, lasting: true })]); // D-SUPPORT-002: 戦いのおわりまで
   });
 
   it('どれも Lv10 までに覚え、補助役の 8 職に 1 つずつある', () => {
@@ -60,7 +60,7 @@ describe('補助の じゅもん を覚える (D-SUPPORT-001)', () => {
   });
 
   it('skills.ts には足さない (support-spells.ts から SKILLS に登録する)', () => {
-    expect(Object.keys(core.SUPPORT_SKILLS).length).toBe(7);
+    expect(Object.keys(core.SUPPORT_SKILLS).length).toBe(8); // + うちけし (D-SUPPORT-002)
     for (const id of Object.keys(core.SUPPORT_SKILLS)) expect(SKILLS[id]).toBe(core.SUPPORT_SKILLS[id]);
   });
 });
@@ -75,14 +75,14 @@ const castBy = (s: BattleState, name: string, targetIndex = 0) => resolveTurnMul
 const statusOf = (c: Combatant, id: string) => c.statuses?.find((x) => x.id === id);
 
 describe('戦いで効く', () => {
-  it('守りの鈴: 味方みんなに守備↑ 3 ターン。かけなおしても倍率は強くならず、ターンが戻るだけ', () => {
+  it('守りの鈴: 味方みんなに守備↑ (戦いのおわりまで)。かけなおしても倍率は強くならない', () => {
     let s = castBy(group('miko'), '守りの鈴');
-    for (const a of s.allies!) expect(statusOf(a, 'defUp')).toMatchObject({ magnitude: 0.7, turns: 3 });
+    for (const a of s.allies!) expect(statusOf(a, 'defUp')).toMatchObject({ magnitude: 0.7, lasting: true });
     s = { ...s, player: { ...s.player, mp: 99 }, allies: s.allies!.map((a, i) => (i === 0 ? { ...a, mp: 99 } : a)) };
     s = castBy(resolveTurnMulti(s, 'guard', 7), '守りの鈴');
     for (const a of s.allies!) {
       expect(a.statuses!.filter((x) => x.id === 'defUp')).toHaveLength(1);
-      expect(statusOf(a, 'defUp')).toMatchObject({ magnitude: 0.7, turns: 3 });
+      expect(statusOf(a, 'defUp')).toMatchObject({ magnitude: 0.7, lasting: true });
     }
   });
 
@@ -189,11 +189,11 @@ describe('仲間の おまかせ は補助を考えて使う', () => {
     expect(pick(scene('bard', { hp: 20 }))).not.toBe('しずめの歌');
   });
 
-  it('素早さ↓ は最初のターンに、ボスか 3 体以上のときだけ (2 ターンめ・2 体なら使わない)', () => {
+  it('素早さ↓ はボス・群れ (2 体以上) に、何ターンめでも まだ効いていなければ (D-SUPPORT-002)。1 体の弱い敵には使わない', () => {
     expect(pick(scene('sage', { story: true }))).toBe('足止めの術');
-    expect(pick(scene('sage', { foes: 3, hp: 300 }))).toBe('足止めの術');
-    expect(pick(scene('sage', { story: true, turn: 2 }))).not.toBe('足止めの術');
-    expect(pick(scene('sage', { foes: 2, hp: 300 }))).not.toBe('足止めの術');
+    expect(pick(scene('sage', { foes: 2, hp: 30 }))).toBe('足止めの術');
+    expect(pick(scene('sage', { story: true, turn: 4 }))).toBe('足止めの術');
+    expect(pick(scene('sage', { foes: 1, hp: 30 }))).not.toBe('足止めの術');
   });
 
   it('素早さ↓ は、かけても順番が変わらない相手 (もともと遅い・速すぎる) には使わない', () => {

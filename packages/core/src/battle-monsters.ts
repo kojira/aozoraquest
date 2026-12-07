@@ -14,7 +14,10 @@ import type { StatusId } from './statuses.js';
 
 // ─── モンスター ─────────────────────────────────────────────
 
-export type MonsterAbilityId = 'charger' | 'healer' | 'fleer' | 'caster' | 'debuffer' | 'selfDestruct';
+export type MonsterAbilityId = 'charger' | 'healer' | 'fleer' | 'caster' | 'debuffer' | 'selfDestruct' | 'canceller';
+/** 敵が状態を消す技 (D-SUPPORT-002。cancel-statuses.ts)。buffs = 味方みんなの強化を消す (かき消しの いき)、
+ *  ailments = 自分の群れの弱体を消す (みぶるい。1 体の戦いでは自分)。能力 'canceller' か、型の手 'cancel' で使う。 */
+export interface MonsterCancel { name: string; kind: import('./cancel-statuses.js').CancelKind }
 /** 敵の技の対象。'one' = 味方 1 人 (ランダム)、'all' = 生きている味方全員 (1 人戦では主人公だけ)。 */
 export type MonsterMoveTarget = 'one' | 'all';
 /** 敵が使う弱体 (味方へ) か、自分への強化 (target 'self')。既存の状態エンジン (applyStatus) で付ける。 */
@@ -134,6 +137,8 @@ export interface MonsterDef {
     fleeBase?: number;
     /** debuffer: 弱体・自分の強化を使う確率 (0〜1)。 */
     debuffChance?: number;
+    /** canceller: 消せるものがあるとき、消す技を使う確率 (0〜1)。 */
+    cancelChance?: number;
   };
   /** caster の魔法 (#456)。def 無視・属性つきの int スケール魔撃。ダメージ = min〜max + int*intScale。
    *  魔法致死は onLethal を通らない (物理耐性の覇王/不動 も魔法では死ぬ = 設計どおりの弱点)。
@@ -147,6 +152,8 @@ export interface MonsterDef {
   drainBreak?: number;
   /** debuffer の技 (D-PARTY-002 §12a。最大 2 つ)。先頭から見て、まだ付いていない状態のものを使う。 */
   debuffs?: readonly MonsterDebuff[];
+  /** 状態を消す技 (D-SUPPORT-002。1〜2 個)。能力 'canceller' は消せるものがあるとき abilityParams.cancelChance で使う。 */
+  cancels?: readonly MonsterCancel[];
   /** 効かない状態異常 (docs/25 §12 の statusResist。D-PARTY-002 §12 のボスの糸口)。ここにある状態は付与されず
    *  「きかなかった」になる。未指定は全部効く。 */
   statusResist?: readonly StatusId[];
@@ -273,8 +280,12 @@ const XP_STRENGTH_EXP = 0.45;
  *  実際の強さで tier2 の強い敵と並ぶため (1 本だと tier3/4 の XP が 3 割減る)。tier7/8 は敵がいないので tier6 と同じ。
  *  tier3 は D-BALANCE-004 で敵を強くした (monsterTierScale) ぶん 0.854 → 0.7033 に下げ、tier3 の XP の合計を前と同じ 178 にした。
  *  D-BALANCE-005 で tier3〜6 の倍率を上げたぶん、tier3 0.7033 → 0.5288・tier4 1.0177 → 0.7518・tier5 0.8448 → 0.6661・
- *  tier6 0.9087 → 0.7747 に下げ、道のふつうの敵の XP の合計を前と同じ (178・312・419・531) にした。tier7/8 は tier6 と同じ。 */
-const TIER_XP_SCALE: Record<Tier, number> = { 1: 0.3898, 2: 0.4212, 3: 0.5288, 4: 0.7518, 5: 0.6661, 6: 0.7747, 7: 0.7747, 8: 0.7747 };
+ *  tier6 0.9087 → 0.7747 に下げ、道のふつうの敵の XP の合計を前と同じ (178・312・419・531) にした。tier7/8 は tier6 と同じ。
+ *  D-SUPPORT-002 で tier2〜6 の敵の HP を上げ 1 戦を長くした (monsterTierScale)。XP の合計を前と同じにしただけでは、戦いが長く
+ *  負けも増えたぶん 本編を歩いて街に着く Lv が 2〜4 下がった (やまねこ 26 → 22)。そこで道のふつうの敵の XP の合計を
+ *  前の 1.25 倍 (tier2)・1.4 倍 (3)・1.5 倍 (4)・1.6 倍 (5)・1.7 倍 (6) にし、着く Lv を前と ±1 にした
+ *  (tier2 0.3853・tier3 0.6562・tier4 0.9858・tier5 0.8354・tier6 1.0307。tier7/8 は tier6 と同じ)。 */
+const TIER_XP_SCALE: Record<Tier, number> = { 1: 0.3898, 2: 0.3853, 3: 0.6562, 4: 0.9858, 5: 0.8354, 6: 1.0307, 7: 1.0307, 8: 1.0307 };
 
 /** めずらしい敵 (spawnWeight < 1) の倍率。会えたときの見返り。 */
 const RARE_XP_BONUS = 1.5;

@@ -46,6 +46,10 @@ export interface StatusInstance {
    *  スキップする (turns:1 の麻痺が「付与ターン末に即消え」で無効化されるのを防ぐ)。これにより
    *  turns=N が「対象の以後 N ターンに効く」の直感どおりになる。applyStatus が立て、最初の tick が畳む。 */
   fresh?: boolean;
+  /** 戦いのおわりまで続く (D-SUPPORT-002。補助の じゅもん)。turns は減らない。消えるのは能力で消されたとき
+   *  (cancel-statuses.ts の うちけし・かき消しの いき・みぶるい・浄化) だけ。source = かけた とくぎ の名前 (消えたときの 1 行に使う)。 */
+  lasting?: boolean;
+  source?: string;
 }
 
 /** フック呼び出しの文脈。ディスパッチャが「処理中の状態インスタンス」と「c 側」を差し込む。 */
@@ -611,7 +615,7 @@ export function tickStatuses(c: Combatant, ctx: HookCtx): void {
       inst.fresh = false; // 付与ターンの tick は「消費」せず fresh だけ畳む
       continue;
     }
-    inst.turns -= 1;
+    if (!inst.lasting) inst.turns -= 1; // 戦いのおわりまで続く状態は減らない (D-SUPPORT-002)
   }
   c.statuses = c.statuses.filter((s) => s.turns > 0);
 }
@@ -651,6 +655,7 @@ export function applyStatus(c: Combatant, inst: StatusInstance): boolean {
     if (mode === 'refresh') {
       existing.turns = Math.max(existing.turns, inst.turns);
       if (inst.magnitude !== undefined) existing.magnitude = inst.magnitude;
+      if (inst.lasting) { existing.lasting = true; if (inst.source) existing.source = inst.source; } // 重ねがけは倍率の上書きだけ (強くならない)
       existing.fresh = true; // 再付与も当ターンは効かせ始めない (直感的な turns 意味を維持)
       return true;
     }

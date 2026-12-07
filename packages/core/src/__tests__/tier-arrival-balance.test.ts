@@ -40,12 +40,13 @@ describe('地方3〜6 を ふつうに着く Lv に合わせる (D-BALANCE-005)'
     expect([3, 4, 5, 6].map((t) => recruitTierLevel(t))).toEqual([8, 11, 14, 17]);
   });
 
-  it('道の敵の倍率は地方3〜6 にそれぞれ決まった値がある (HP 寄り: 戦いを長くして やくそう・回復役を効かせる)', () => {
-    for (const t of [3, 4, 5, 6]) {
+  it('道の敵の倍率は地方2〜6 にそれぞれ決まった値がある (HP 寄り: 戦いを長くして やくそう・回復役を効かせる)。地方1 は変えない', () => {
+    expect(BATTLE_TUNING.monsterTierScale[1]).toEqual({ stat: 6.5, hp: 1.6 }); // D-BALANCE-003 のまま (最初の方の敵を強くしない)
+    for (const t of [2, 3, 4, 5, 6]) {
       const s = BATTLE_TUNING.monsterTierScale[t];
       expect(s, `tier${t}`).toBeDefined();
-      expect(s!.stat, `tier${t} stat`).toBeGreaterThan(1);
-      expect(s!.hp, `tier${t} hp`).toBeGreaterThanOrEqual(s!.stat);
+      // D-SUPPORT-002: HP を 3〜5 倍にし、強さは下げて 1 戦 4〜5 ターンに (HP が強さの 3 倍以上)。
+      expect(s!.hp, `tier${t} hp`).toBeGreaterThanOrEqual(s!.stat * 3);
     }
   });
 

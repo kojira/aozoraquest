@@ -232,6 +232,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
     { id: 'support-slow-all', name: '足止めの術', learnAt: 7 }, // 敵みんなの素早さ↓ (D-SUPPORT-001)
     { id: 'sage-frost', name: '氷結', learnAt: 8 },
     { id: 'sage-gale', name: '疾風', learnAt: 10 },
+    { id: 'support-dispel-all', name: 'うちけし', learnAt: 10 }, // 敵みんなの強化を消す・ため を止める (D-SUPPORT-002)
     { id: 'sage-revelation', name: '天啓', learnAt: 12 },
     { id: 'sage-heal', name: '賢者の癒し', learnAt: 16 },
     { id: 'full-heal-one', name: '賢者の大癒し', learnAt: 20 }, // D-REVIVE-001 (revive.ts)

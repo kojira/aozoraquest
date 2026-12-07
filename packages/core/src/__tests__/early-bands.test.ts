@@ -77,6 +77,6 @@ describe('tier1 の早い帯', () => {
     const t1 = mon('t1', { level: 6, stats: [30, 35, 6, 22, 12], hp: 110 });
     const a = (d: MonsterDef) => monsterCombatant(d, 0, () => 0.5);
     expect(a(t1).atk).toBeGreaterThan(a(boss).atk * 2);
-    expect(a(t2).maxHp).toBeLessThan(a(t1).maxHp);
+    expect(a(t2).atk).toBeLessThan(a(t1).atk); // tier2 の HP は自分の倍率 (D-SUPPORT-002 で 3.5 倍) なので、強さで見る
   });
 });

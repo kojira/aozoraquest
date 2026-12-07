@@ -13,10 +13,11 @@ import { type TurnEvent } from './battle-state.js';
 import { doAttack } from './battle-attack.js';
 import { applyIncomingCalc, applyStatus } from './statuses.js';
 import { castMonsterSpell, useMonsterDebuff } from './battle-monster-moves.js';
+import { useMonsterCancel } from './cancel-statuses.js';
 
 export interface PatternStep {
-  move: 'attack' | 'cast' | 'debuff' | 'heal' | 'strike' | 'smash' | 'drain';
-  /** debuff: def.debuffs の番号。 */
+  move: 'attack' | 'cast' | 'debuff' | 'heal' | 'strike' | 'smash' | 'drain' | 'cancel';
+  /** debuff: def.debuffs の番号。cancel: def.cancels の番号 (D-SUPPORT-002)。 */
   index?: number;
   /** strike: いつもの物理の式に掛ける倍率 (ため攻撃と同じ。守備・装備が効く)。target 'all' で全体。
    *  smash: 最大HP に対する割合 (守りの差が式で消える高い帯のボス用)。drain: 味方へのダメージ (amount) と自分の回復 (heal) の割合。 */
@@ -67,7 +68,7 @@ function ensureCursor(def: MonsterDef, c: Combatant, rng: () => number): Pattern
 }
 
 /** 型の 1 手を打つ。 */
-export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly Combatant[], rng: () => number, events: TurnEvent[]): void {
+export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly Combatant[], rng: () => number, events: TurnEvent[], group?: readonly Combatant[]): void {
   // 位置は毎回あたらしいオブジェクトにする (Combatant は浅いコピーなので、書きかえると前のターンの state まで動く)。
   const cur = ensureCursor(def, enemy, rng);
   const set = def.patternSets![cur.set]!;
@@ -79,6 +80,7 @@ export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly C
   if (st.move === 'attack') { const tg = to.one(); if (tg) doAttack(enemy, tg, rng, events, 'monster'); }
   else if (st.move === 'cast' && def.spell) castMonsterSpell(enemy, def, to, rng, events);
   else if (st.move === 'debuff') useMonsterDebuff(enemy, def.debuffs![st.index ?? 0]!, allies, rng, events);
+  else if (st.move === 'cancel') useMonsterCancel(enemy, def.cancels![st.index ?? 0]!, allies, events, group, false);
   else if (st.move === 'strike') {
     const mates = living(allies.slice(1));
     const targets = st.target === 'all' ? living(allies) : st.target === 'mate' && mates.length ? [mates[Math.floor(rng() * mates.length)]!] : [to.one()].filter((c): c is Combatant => !!c);
