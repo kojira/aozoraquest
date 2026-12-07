@@ -56,9 +56,9 @@ describe('地方3〜6 を ふつうに着く Lv に合わせる (D-BALANCE-005)'
     for (let i = 1; i < med.length; i++) expect(med[i]! / med[i - 1]!, `tier${i + 3} / tier${i + 2}`).toBeGreaterThanOrEqual(1.5);
   });
 
-  it('dev の道の敵の XP の合計は前と同じ (地方3 178・4 312・5 419・6 531。レベルの上がる速さを変えない)', () => {
+  it('dev の道の敵の XP の合計は、1 戦が長くなったぶん前より多い (D-SUPPORT-002: 前の 地方3 178・4 312・5 419・6 531 の 1.4・1.5・1.6・1.7 倍。本編を歩いて着く Lv を前と ±1 に)', () => {
     setMonsterOverrides(lineup());
     const sum = (t: number) => MONSTERS.filter((m) => m.tier === t).reduce((a, m) => a + battleXpFor(m.id), 0);
-    for (const [t, before] of [[3, 178], [4, 312], [5, 419], [6, 531]] as const) expect(Math.abs(sum(t) - before), `tier${t} ${sum(t)}`).toBeLessThanOrEqual(2);
+    for (const [t, before, mul] of [[3, 178, 1.4], [4, 312, 1.5], [5, 419, 1.6], [6, 531, 1.7]] as const) expect(Math.abs(sum(t) / (before * mul) - 1), `tier${t} ${sum(t)}`).toBeLessThanOrEqual(0.03);
   });
 });

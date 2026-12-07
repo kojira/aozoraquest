@@ -41,9 +41,9 @@ describe('tier ごとの敵の強さの段 (D-BALANCE-004)', () => {
     expect(Math.max(...t3) / Math.min(...t3)).toBeGreaterThan(1.1);
   });
 
-  it('tier3 の道の敵の XP の合計は前と同じ (178。レベルの上がる速さを変えない)', () => {
+  it('tier3 の道の敵の XP の合計は 178 の 1.4 倍 (D-SUPPORT-002 で 1 戦を長くしたぶん。本編を歩いて着く Lv を前と ±1 に)', () => {
     setMonsterOverrides(lineup());
     const sum = MONSTERS.filter((m) => m.tier === 3).reduce((a, m) => a + battleXpFor(m.id), 0);
-    expect(Math.abs(sum - 178)).toBeLessThanOrEqual(2);
+    expect(Math.abs(sum / (178 * 1.4) - 1)).toBeLessThanOrEqual(0.03);
   });
 });
