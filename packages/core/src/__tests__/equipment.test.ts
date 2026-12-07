@@ -166,8 +166,9 @@ describe('専用装備の弱点補完 (将軍)', () => {
       if (s.outcome === 'win') wins++;
     }
     // #507 でジョブ Lv 基準に貼り直し (jobLv15)。実測 **装備なし 15% → フル装備 67%** =
-    // 専用品 (def+maxHp 複合) の効果が明確。素の atk 単盛りへの回帰を検知する下限
-    expect(wins / 3).toBeGreaterThanOrEqual(55);
+    // 専用品 (def+maxHp 複合) の効果が明確。素の atk 単盛りへの回帰を検知する下限。
+    // D-SUPPORT-002 で道の敵の HP を上げ 1 戦を長くした (ひとり旅は厳しくてよい) ので、実測 装備なし 0% → フル装備 40%。
+    expect(wins / 3).toBeGreaterThanOrEqual(35);
   });
 });
 

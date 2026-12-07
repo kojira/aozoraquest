@@ -104,8 +104,8 @@ export type SkillEffect =
     }
   | {
       kind: 'cleanse';
-      /** 状態異常回復 (浄化/払串)。self=使用者 / oneAlly=選んだ味方 (治療のどうぐ) / allAllies=味方全体。デバフのみ除去 (バフは残す)。 */
-      target: 'self' | 'oneAlly' | 'allAllies';
+      /** 状態異常回復 (浄化/払串)。self=使用者 / oneAlly=選んだ味方 (治療のどうぐ) / allAllies=味方全体。デバフのみ除去 (バフは残す)。敵へは強化を消す (うちけし。cancel-statuses.ts) */
+      target: 'self' | 'oneAlly' | 'allAllies' | 'oneEnemy' | 'allEnemies';
     }
   | {
       kind: 'restoreMp';
@@ -130,6 +130,7 @@ export type SkillEffect =
       /** magnitude への int 連動 (破滅の予言など。付与時に +round(attacker.int × magIntBonus))。
        *  ダメージ系状態 (doomMark/poison) を int キャスターのステで伸ばすのに使う。 */
       magIntBonus?: number;
+      lasting?: boolean; // 戦いのおわりまで続く (能力で消されるまで。補助の じゅもん D-SUPPORT-002。cancel-statuses.ts)
     };
 
 export interface SkillDef {

@@ -46,6 +46,7 @@ const ABILITY_LABELS: Record<string, string> = {
   fleer: 'fleer (逃走)',
   caster: 'caster (魔法)',
   debuffer: 'debuffer (弱体・自分の強化)',
+  canceller: 'canceller (強化・弱体を消す。cancels はデータで)',
 };
 const TARGET_OPTIONS = [['one', '1 人'], ['all', '全員']] as const;
 
@@ -293,7 +294,7 @@ export function AdminMonsters() {
               <span style={{ display: 'flex', flexDirection: 'column', gap: '0.15em' }}>
                 {/* **複数選べる。優先順は上から** (毎ターン上から聞き、最初に動いた能力を採る)。
                     選択順を保持するので、後から選んだものが末尾に付く。 */}
-                {(['charger', 'healer', 'fleer', 'caster', 'debuffer'] as const).map((id) => {
+                {(['charger', 'healer', 'fleer', 'caster', 'debuffer', 'canceller'] as const).map((id) => {
                   const selected = currentAbilities.includes(id);
                   const order = currentAbilities.indexOf(id);
                   return (

@@ -16,6 +16,7 @@ import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
 import { patternAct, patternEndOfTurn } from './battle-boss-pattern.js';
+import { pickMonsterCancel, useMonsterCancel } from './cancel-statuses.js';
 import { runSelfDestruct } from './battle-self-destruct.js';
 import { canUseBattleItem, missingBattleItemText, useBattleItem } from './battle-items.js';
 import { itemHealAmount } from './revive.js';
@@ -84,6 +85,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   const mCommand = monsterCommand(state.monster, state, rng);
   // 弱体は選んだときの状態で決める (全体を 2 ターン続けない判定は直前の手 lastAoe を見る。D-PARTY-002 §12a)。
   const mDebuff = mCommand === 'debuff' ? pickDebuff(MONSTERS_BY_ID[state.monsterId], state.monster, [state.player]) : undefined;
+  const mCancel = mCommand === 'cancel' ? pickMonsterCancel(MONSTERS_BY_ID[state.monsterId], state.monster, [state.player]) : undefined;
 
   // ── コマンドの実効化 ──
   // MP 不足の特技 / 在庫切れのやくそうは「たたかう」にフォールバック
@@ -230,6 +232,9 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
         if (state.player.hp === 0) state.outcome = 'lose'; // まきこまれて倒れたら負け (敵が倒れても)
       } else if (mCommand === 'debuff') {
         if (mDebuff) useMonsterDebuff(state.monster, mDebuff, solo.allies, rng, events);
+        else doAttack(state.monster, state.player, rng, events, 'monster');
+      } else if (mCommand === 'cancel') {
+        if (mCancel) useMonsterCancel(state.monster, mCancel, solo.allies, events);
         else doAttack(state.monster, state.player, rng, events, 'monster');
       } else if (mCommand === 'attack') {
         doAttack(state.monster, state.player, rng, events, 'monster');
