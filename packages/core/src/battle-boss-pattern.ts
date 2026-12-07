@@ -27,7 +27,8 @@ export interface PatternStep {
   /** one = 生きている味方から 1 人 / all = みんな / mate = 主人公でない仲間から 1 人 (いなければ主人公。ねらいうち。D-REVIVE-001)。 */
   target?: 'one' | 'all' | 'mate';
   name?: string;
-  /** drain を止めたときの 1 行 (ごほうびの守備↓ 2T のしらせ)。 */
+  /** 止めたときの 1 行 (ごほうびの守備↓ 2T のしらせ)。あれば止められる手 (前ぶれのあと弱点の属性で drainBreak 以上うけると止まる。D-MIDBOSS-001)。
+   *  drain は broken が無くても止められる (いままでどおり)。 */
   broken?: string;
   /** この手の前ぶれ (1 ターン前に出す)。大技には必ず付ける。手ごとにちがう文にする。 */
   tell?: string;
@@ -77,6 +78,14 @@ export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly C
   enemy.pattern = { set: cur.set, pick: end ? pickPattern(set, rng) : cur.pick, step: end ? 0 : cur.step + 1, told: false };
   const to = { allies, one: () => { const l = living(allies); return l[Math.floor(rng() * l.length)]; } };
   const mp = enemy.mp;
+  // 止められる手: 前ぶれのあと弱点の属性で drainBreak 以上うけていたら、打たずによろめく (ごほうびに守備↓ 2T)。
+  if (breakable(st) && (enemy.weakDmg ?? 0) >= (def.drainBreak ?? Infinity)) {
+    events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
+    events.push({ actor: 'monster', text: st.broken ?? 'しかし うまく いかなかった!' });
+    applyStatus(enemy, { id: 'defDown', turns: 2 });
+    enemy.mp = mp; enemy.lastAoe = false;
+    return;
+  }
   if (st.move === 'attack') { const tg = to.one(); if (tg) doAttack(enemy, tg, rng, events, 'monster'); }
   else if (st.move === 'cast' && def.spell) castMonsterSpell(enemy, def, to, rng, events);
   else if (st.move === 'debuff') useMonsterDebuff(enemy, def.debuffs![st.index ?? 0]!, allies, rng, events);
@@ -99,17 +108,10 @@ export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly C
       events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ${tg.hp === 0 ? '。' + tg.name + 'はちからつきた…!' : ''}`, damage: final, ...(tg.hp === 0 ? { fatal: true } : {}) });
     }
   } else if (st.move === 'drain') {
-    // 前ぶれのあと弱点の属性で受けた量が drainBreak 以上なら止まる (ごほうびに守備↓ 2T)。
-    if ((enemy.weakDmg ?? 0) >= (def.drainBreak ?? Infinity)) {
-      events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
-      events.push({ actor: 'monster', text: st.broken ?? 'しかし うまく いかなかった!' });
-      applyStatus(enemy, { id: 'defDown', turns: 2 });
-    } else {
-      events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
-      for (const tg of living(allies)) { const final = Math.max(1, Math.round(tg.maxHp * (st.amount ?? 0.25))); tg.hp = Math.max(0, tg.hp - final); events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ`, damage: final }); }
-      const before = enemy.hp; enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.round(enemy.maxHp * (st.heal ?? 0)));
-      events.push({ actor: 'monster', text: `${enemy.name}のHPが${enemy.hp - before}回復。` });
-    }
+    events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
+    for (const tg of living(allies)) { const final = Math.max(1, Math.round(tg.maxHp * (st.amount ?? 0.25))); tg.hp = Math.max(0, tg.hp - final); events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ`, damage: final }); }
+    const before = enemy.hp; enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.round(enemy.maxHp * (st.heal ?? 0)));
+    events.push({ actor: 'monster', text: `${enemy.name}のHPが${enemy.hp - before}回復。` });
   }
   enemy.mp = mp;
   enemy.lastAoe = false;
@@ -129,12 +131,18 @@ export function patternEndOfTurn(enemy: Combatant, def: MonsterDef, rng: () => n
   if (enemy.pattern!.told) return;
   if (next.tell) {
     events.push({ actor: 'monster', text: next.tell });
-    if (next.move === 'drain') enemy.weakDmg = 0;
+    if (breakable(next)) enemy.weakDmg = 0;
   }
   enemy.pattern = { ...enemy.pattern!, told: true };
 }
 
-/** つぎの手が drain の敵は、ターンのいちばん最後に動く (ため と同じく、まる 1 ターン止めるすきを与える)。 */
+/** 止められる手か (drain か、前ぶれと broken のある手。D-MIDBOSS-001)。 */
+function breakable(st: PatternStep): boolean {
+  return st.move === 'drain' || (!!st.broken && !!st.tell);
+}
+
+/** つぎの手が止められる手の敵は、ターンのいちばん最後に動く (ため と同じく、まる 1 ターン止めるすきを与える)。 */
 export function actsLast(def: MonsterDef | undefined, c: Combatant): boolean {
-  return upcomingStep(def, c)?.move === 'drain';
+  const next = upcomingStep(def, c);
+  return !!next && breakable(next);
 }
