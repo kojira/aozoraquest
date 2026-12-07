@@ -15,7 +15,7 @@ import { withCharacterNames } from './character-data.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
-import { patternAct, patternEndOfTurn } from './battle-boss-pattern.js';
+import { actsLast, patternAct, patternEndOfTurn } from './battle-boss-pattern.js';
 import { pickMonsterCancel, useMonsterCancel } from './cancel-statuses.js';
 import { runSelfDestruct } from './battle-self-destruct.js';
 import { canUseBattleItem, missingBattleItemText, useBattleItem } from './battle-items.js';
@@ -156,7 +156,9 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   }
 
   // 素早さ + 乱数で行動順
-  const playerFirst = orderAgi(state.player) + rng() * 20 >= orderAgi(state.monster) + rng() * 20; // 素早さの状態も効く (D-SUPPORT-001)
+  // 止められる大技の手番は、ボスがいちばん最後 (乱数は引いてから見る。D-MIDBOSS-001)。
+  const agiFirst = orderAgi(state.player) + rng() * 20 >= orderAgi(state.monster) + rng() * 20; // 素早さの状態も効く (D-SUPPORT-001)
+  const playerFirst = agiFirst || actsLast(MONSTERS_BY_ID[state.monsterId], state.monster);
 
   const act = (who: 'player' | 'monster') => {
     if (state.outcome !== 'ongoing') return; // 敵が逃げる等で決着済みなら以降の行動をスキップ
