@@ -40,6 +40,7 @@ describe('パーティ (D-PARTY-001)', () => {
       battles: [
         { id: 'b-boss', monsterId: 'boss', count: 1, winFlag: 'beat-boss' },
         { id: 'b-wall2', monsterId: 'wall', count: 2, winFlag: 'beat-wall' },
+        { id: 'b-wall', monsterId: 'wall', count: 1, winFlag: 'beat-wall1' },
         { id: 'b-x', monsterId: 'xr', count: 1, winFlag: 'beat-x', loseFlag: 'lost-x', canFlee: false, scripted: true },
       ],
       recruits: [
@@ -168,17 +169,21 @@ describe('パーティ (D-PARTY-001)', () => {
       globalThis.fetch = m.fn;
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-wall2'));
       const before = enc.state.enemies!.map((e) => e.hp);
-      const r = await handleTurn(env, USER, enc.battleId, 0, 'attack', NOW, undefined, 0, 1);
-      const after = r.state.enemies!.map((e) => e.hp);
-      expect(after[0]).toBe(before[0]);
+      // こうげきは 2% (dodgeMin) ほどで かわされるので、当たるまで続ける (#960)。wall は硬く、主人公は数ターンでは倒れない。
+      let after = before;
+      for (let turn = 0; turn < 5 && after[1] === before[1]; turn++) {
+        after = (await handleTurn(env, USER, enc.battleId, turn, 'attack', NOW, undefined, 0, 1)).state.enemies!.map((e) => e.hp);
+        expect(after[0]).toBe(before[0]);
+      }
       expect(after[1]).toBeLessThan(before[1]!);
     });
 
     it('敵 1 体でも、やくそうの targetIndex=1 は仲間に届く (D-PARTY-003)', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ ...rankState(2), materials: { herb: 1 }, party: { ids: ['r-1'], hp: { 'r-1': 2 } } }));
+      // 敵は倒れない wall (仲間の会心で先に決着しない)、仲間は 1 回では倒されない HP (#905・#1020)。
+      const m = pds(GS({ ...rankState(2), materials: { herb: 1 }, party: { ids: ['r-1'], hp: { 'r-1': 10 } } }));
       globalThis.fetch = m.fn;
-      const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-boss'));
+      const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-wall'));
       const r = await handleTurn(env, USER, enc.battleId, 0, 'herb', NOW, undefined, 0, 1);
       expect(r.events.some((e) => e.text.includes('カイトのHPが'))).toBe(true);
     });

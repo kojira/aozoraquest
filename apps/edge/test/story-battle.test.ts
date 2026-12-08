@@ -95,9 +95,9 @@ describe('ストーリー戦 (D-STORY-009)', () => {
   afterAll(() => { setStory(null); setGameQuests(null); setNpcs(null); setMonsterOverrides(TEST_MONSTERS); });
   afterEach(() => { globalThis.fetch = orig; });
 
-  const sealed = async (env: ResolverEnv, id: string) => {
+  const sealed = async (env: ResolverEnv, id: string, state = GS()) => {
     const { storyBattleById } = await import('@aozoraquest/core');
-    return sealEncounter(env, USER, GS(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById(id));
+    return sealEncounter(env, USER, state, 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById(id));
   };
 
   it('パワー 0 でも勝てば winFlag が立つ。canFlee:false は flee を 400 で拒否し、撃破タイルは記録しない', async () => {
@@ -121,10 +121,12 @@ describe('ストーリー戦 (D-STORY-009)', () => {
     globalThis.fetch = m.fn;
     expect((await fight(env, (await sealed(env, 'b-strong')).battleId, 'attack')).outcome).toBe('lose');
     expect(m.gs().flags).toEqual(['lost-strong']);
-    const m2 = pds(GS());
+    // HP の多い主人公にする。にげるは 25% (fleeMin) なので、HP 28 では逃げきる前に倒れることがあった (#857)。
+    const sturdy = GS({ jobXp: { warrior: 5000 } });
+    const m2 = pds(sturdy);
     globalThis.fetch = m2.fn;
     // fleer の敵でも monster-fled にならない。数ターン様子を見てから こちらが逃げる
-    const run = await sealed(env, 'b-run');
+    const run = await sealed(env, 'b-run', sturdy);
     let outcome = 'ongoing';
     for (let turn = 0; outcome === 'ongoing'; turn++) outcome = (await handleTurn(env, USER, run.battleId, turn, turn < 5 ? 'guard' : 'flee', NOW)).outcome;
     expect(outcome).toBe('fled');

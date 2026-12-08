@@ -200,7 +200,8 @@ describe('ギルドの候補 (D-PARTY-002)', () => {
 
     it('仲間の Lv が上がる (応答に出て、その仲間は全快)', async () => {
       const a = { ...gen(0, 'mage', 1), xp: xpForAllyLevel('mage', 2) - 1 };
-      const { r, gs } = await win({ ids: [a.id], members: [a], hp: { [a.id]: 1 } });
+      // 減った HP (最大 14 のうち 10) で始める。HP 1 だとボスに先に倒され、経験値が入らないことがあった (#1065)。
+      const { r, gs } = await win({ ids: [a.id], members: [a], hp: { [a.id]: 10 } });
       expect(r.awarded?.allyLeveledUp).toEqual([{ id: a.id, name: a.name, from: 1, to: allyLevel('mage', a.xp + Math.floor(battleXpFor('boss') / 2)) }]);
       expect(gs.party!.hp?.[a.id]).toBeUndefined();
     });

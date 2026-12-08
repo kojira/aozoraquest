@@ -106,8 +106,9 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
   });
 
   it('負けても使った数は減る', async () => {
-    // HP が少ない状態で始め、どうぐを使ったあと ぼうぎょ だけで負ける
-    const gs = GS({ materials: { 'nemuri-kona': 2 }, carryHp: 12 });
+    // HP が少ない状態で始め、どうぐを使ったあと ぼうぎょ だけで負ける。
+    // 1 発の会心 (12〜13) で どうぐの前に倒れないよう 24 にする (#1057)。
+    const gs = GS({ materials: { 'nemuri-kona': 2 }, carryHp: 24 });
     const m = pdsMock(gs);
     globalThis.fetch = m.fn;
     const env = await makeEnv();

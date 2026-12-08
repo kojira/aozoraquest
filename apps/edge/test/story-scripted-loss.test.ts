@@ -51,6 +51,15 @@ function pds(seed: GameState) {
   return { fn, gs: () => store.get('gs')!.value as GameState, hasGuard: () => store.has('guard') };
 }
 
+/** 負けるまで attack を続ける。ボスの攻撃は 2% (dodgeMin) で外れるので、1 ターンで負けるとは限らない (#922・#1087)。 */
+async function attackUntilEnd(env: ResolverEnv, battleId: string) {
+  for (let turn = 0; turn < 20; turn++) {
+    const res = await handleTurn(env, USER, battleId, turn, 'attack', NOW);
+    if (res.outcome !== 'ongoing') return res;
+  }
+  throw new Error('決着しない');
+}
+
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 
 describe('台本負けのストーリー戦 (scripted)', () => {
@@ -70,7 +79,7 @@ describe('台本負けのストーリー戦 (scripted)', () => {
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, before, 4, 5, 1, NOW, undefined, undefined, 'nest', storyBattleById('b-x'));
     expect(enc.state.story).toEqual({ canFlee: false, scripted: true });
-    const res = await handleTurn(env, USER, enc.battleId, 0, 'attack', NOW);
+    const res = await attackUntilEnd(env, enc.battleId);
     expect(res.outcome).toBe('lose');
     expect(res.awarded).toEqual({});
     expect(res.position).toEqual({ x: 4, y: 5 });
@@ -104,7 +113,7 @@ describe('本編のボス戦に負けたとき (canFlee false)', () => {
     const m = pds(before);
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(env, USER, before, 4, 5, 1, NOW, undefined, undefined, undefined, storyBattleById(id));
-    const res = await handleTurn(env, USER, enc.battleId, 0, 'attack', NOW);
+    const res = await attackUntilEnd(env, enc.battleId);
     return { res, gs: m.gs(), m };
   };
 
