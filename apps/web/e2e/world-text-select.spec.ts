@@ -5,6 +5,7 @@ import path from 'node:path';
 import { tutorialEnv } from '../../edge/test/support/tutorial-env';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { signPosition } from '../../edge/src/world-token';
 import { worldOverlay, setInteriors, setNpcs, setGameQuests, setScenario, type NpcDef } from '@aozoraquest/core';
 import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
 
@@ -62,7 +63,9 @@ test('ワールドでは文字選択が始まらず、入力欄は選べ、選�
       else await route.fulfill({ json: op === 'put' ? { uri: 'at://fixture/record' } : { records: [] } });
       return;
     }
-    if (url.pathname.endsWith('/me/state')) { await route.fulfill({ json: { state, initialized: false } }); return; }
+    // 本物の /api/me/state と同じく位置トークンも返す。無いと handleMove が PDS (外) を読みに行って毎歩 500 になり、
+    // 楽観描画で一瞬進んだ y を poll が拾えたときだけ通っていた (D-E2E-TEXTSEL-001)。
+    if (url.pathname.endsWith('/me/state')) { await route.fulfill({ json: { state, initialized: false, token: signPosition(env, { did, x: state.x, y: state.y, counter: 0, iat: now }) } }); return; }
     if (!url.pathname.startsWith('/fixture-api/')) { await route.continue(); return; }
     try {
       if (!url.pathname.endsWith('/move')) throw new Error(`Unexpected fixture API ${url.pathname}`);
