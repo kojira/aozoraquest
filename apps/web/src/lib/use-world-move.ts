@@ -15,6 +15,7 @@ import type { NpcTalk } from '@/lib/npc-talk';
 import type { WorldBattle } from '@/lib/use-world-battle';
 import { DIRS, asBattleState, type Dir, type Vitals } from '@/lib/world-view';
 import { soundPlayer } from '@/lib/sound/sound-player';
+import { leavingTownPowerHint } from '@/lib/power-hint';
 
 /** 遭遇を始められなかったときの画面の一言 (サーバーが封印に失敗したときも同じ。#998)。 */
 export const ENCOUNTER_FAILED_NOTICE = 'モンスターの気配がしたが、戦いを始められなかった。';
@@ -82,12 +83,10 @@ export interface WorldMoveDeps {
   setParty?: Dispatch<SetStateAction<ServerParty>>;
   /** 遭遇の応答の権威のパワーと XP を HUD に写す (D-EARLY-003)。 */
   onEncounterSync?: (e: ServerEncounter) => void;
-  /** 権威のパワー残高 (町を出るときの 0 の知らせ。D-EARLY-003)。 */
+  /** 権威のパワー残高 (町を出るときの ひとこと。D-EARLY-003)。 */
   powerRef?: MutableRefObject<number | null>;
 }
 
-/** パワー 0 で町を出たときの ひとこと (ヒント。戦闘は今までどおり起きる)。 */
-export const ZERO_POWER_LEAVE_NOTICE = 'あおぞらパワーが 0 だ。いまは戦っても けいけんちや 素材は もらえない。投稿すると たまるよ。';
 
 /** 進めないときの一文。カジノの台・カウンターなら、前に立てばよいと伝える (I-06)。 */
 export function blockedNotice(mapId: string | undefined, x: number, y: number): string {
@@ -240,9 +239,8 @@ export function useWorldMove(d: WorldMoveDeps) {
             // 離散イベント (かけら/初訪問) はデバウンスを待たず即時にも保存する
             if ((gained || newlyVisited) && agent) void saveWorldState(agent, next);
           } else {
-            // 町を出て フィールドに出たとき パワーが 0 なら ひとこと (D-EARLY-003。0 だと勝っても何も得られない。きまりは変えない)。
-            const leftTown = !!cur.mapId && !res.mapId && (powerRef?.current ?? 1) < 1;
-            setNotice(leftTown ? ZERO_POWER_LEAVE_NOTICE : null);
+            // 町を出て フィールドに出たとき パワーが少なければ ひとこと (D-EARLY-003。ヒントだけ。きまりは変えない)。
+            setNotice(cur.mapId && !res.mapId ? leavingTownPowerHint(powerRef?.current) : null);
             wsRef.current = next;
             setWs(next);
             scheduleSave();
