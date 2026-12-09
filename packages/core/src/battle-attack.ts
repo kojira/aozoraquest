@@ -24,7 +24,6 @@ import { armorElementMultiplier } from './gear-element.js';
 import { elementImmunityMultiplier, elementImmunityText } from './battle-element-immunity.js';
 import { type Combatant } from './battle-combatant.js';
 import { type TurnEvent } from './battle-state.js';
-import { MONSTERS_BY_ID } from './battle-monsters.js';
 
 export interface AttackOptions {
   /** 攻撃力の基準値を上書き (特技を支配ステータス基準にする: gamble=luk, flurry=agi)。
@@ -103,7 +102,9 @@ export function doAttack(
   // 2026-07-20)。敵の会心を守備無視にすると、タンク職 (guardian) の「固く受ける」存在意義が
   // 壊れ拮抗帯で事故死が倍増するため、敵の会心は 1.5 倍のみ (バランス ★★★)。ぼうぎょ/見切り
   // **コマンドの半減はどちらも貫通しない** — 貫くと「予告を見て防御」の読み合いが崩れる (設計 ★★★)。
-  const crit = applyCritCalc(rng() < t.critBase + attacker.luk * t.critLukScale, attacker, atkCtx); // 九字切り=確定会心
+  // 敵は ふつうの判定で会心を出さない (ドラクエと同じ。D-EARLY-004)。乱数は同じく 1 つ引く (乱数の並びを変えない)。
+  const critRoll = rng() < t.critBase + attacker.luk * t.critLukScale;
+  const crit = applyCritCalc(actor === 'player' && critRoll, attacker, atkCtx); // 九字切り=確定会心
   const critAtk = crit ? t.critAtkMultiplier : 1;
   const defValue = crit && actor === 'player' ? 0 : defender.def * (opts.defFactor ?? 1);
   // DQ の減算式 (攻撃÷2 − 防御÷4) 流: **防御の係数 (defCoef) を攻撃の半分 (2:1)** にしてインフレを
@@ -136,7 +137,7 @@ export function doAttack(
   // 最低 1 を保証していたため、atk 1 の魔法使いでも殴り続ければメタルを削り切れてしまっていた。
   //
   // ただし **0 が許されるのは ironDef (メタル系) だけ**。床は上の減算の段階で入れてある。
-  const final = crit && actor === 'monster' ? Math.min(Math.max(0, Math.round(dmg)), monsterCritCap(attacker, defender)) : Math.max(0, Math.round(dmg));
+  const final = Math.max(0, Math.round(dmg));
   // 物理致死の直前に onLethal フック (覇王/不動) を確認。survive なら HP1 で耐える (反射等は
   // ハンドラ内で処理済み)。魔法致死は doMagic を通るためここには来ず、耐えられず死ぬ (§12)。
   if (defender.hp - final <= 0 && applyOnLethal(defender, attacker, final, defCtx)) {
@@ -181,12 +182,6 @@ export function doAttack(
     doAttack(defender, attacker, rng, events, counterActor, { power: 0.75, atkOverride: defender.def, label: 'はんげき' });
   }
   return result;
-}
-
-/** 敵の会心の上限 (BATTLE_TUNING.monsterCritCapRatio。その敵の tier に表が無ければ上限なし。D-EARLY-003)。 */
-export function monsterCritCap(attacker: Combatant, defender: Combatant): number {
-  const ratio = BATTLE_TUNING.monsterCritCapRatio[MONSTERS_BY_ID[attacker.monsterId ?? '']?.tier ?? 0];
-  return ratio === undefined ? Infinity : Math.max(1, Math.ceil(defender.maxHp * ratio));
 }
 
 /**
