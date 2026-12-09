@@ -6,11 +6,14 @@ import path from 'node:path';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { setInteriors, setMonsterOverrides, setNpcs, setGameQuests, setScenario, worldOverlay } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4298);
 
 // フィールドの HUD に 仲間の HP/MP を数字だけで出す (D-HUD-PARTY-001)。390px で 4 人でも 右上の現在地に重ならない。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -18,8 +21,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4298, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 } });
@@ -57,7 +61,7 @@ for (const c of cases) test(`フィールドの HUD に仲間の数字: ${c.name
     await route.continue();
   });
   await page.addInitScript(() => localStorage.setItem('aq-world-onboarding-done', '1'));
-  await page.goto('http://127.0.0.1:4298/e2e/fixtures/world-shell.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
   await expect(page.getByLabel('ワールドマップ', { exact: true })).toBeVisible();
   const rows = page.locator('[data-hud-ally]');
   await expect(rows).toHaveCount(c.party.ids.length);

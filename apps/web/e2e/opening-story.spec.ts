@@ -15,14 +15,17 @@ import { cidFor } from '../../../packages/core/src/__tests__/helpers/npc-images'
 import { applyBattleOutcome } from '../../edge/src/battle-reward';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4177);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 const DID = 'did:plc:tutorial';
 const ADMIN = 'did:plc:tutorialadmin';
 const NOW = 1_700_000_000;
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir,
     configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
@@ -32,9 +35,10 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4177, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -259,7 +263,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('http://127.0.0.1:4177/e2e/fixtures/tutorial.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
     await expect(page.getByLabel('ワールドマップ')).toBeVisible();
     const portrait = page.getByRole('img', { name: 'Blueskyちゃんの会話イラスト' });
     // D-STORY-007: 地図は最初から黒で覆われ、？？？は逆光シルエットだけ (会話イラストなし)。

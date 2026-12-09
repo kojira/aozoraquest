@@ -3,14 +3,18 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4295);
 
 /** なんでも屋の「中古」「出品」(D-MARKET-001) と店に うる「うる」(D-GEAR-SELL-001) が 390px で切れない。MARKET_SHOTS を指定するとスクリーンショットを残す。 */
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
-    server: { host: '127.0.0.1', port: 4295, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/shop-market.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 const shots = process.env.MARKET_SHOTS;
@@ -21,7 +25,7 @@ const shot = async (page: Page, name: string) => {
 };
 const open = async (page: Page, view: string) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`http://127.0.0.1:4295/e2e/fixtures/shop-market.html?view=${view}`);
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/shop-market.html?view=${view}`);
   await expect(page.getByRole('tab', { name: 'みせ' })).toBeAttached();
 };
 /** 店主のあいさつ (セリフ窓) を送り終える。 */

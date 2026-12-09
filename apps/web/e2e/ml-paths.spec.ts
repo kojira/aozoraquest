@@ -4,18 +4,19 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { COGNITIVE_WGSL_MODEL_URL, RURI_WGSL_MODEL_URL } from '../src/lib/cognitive-wgsl/weights';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
 
 /**
  * 投稿の解析 / 診断 (日本語が足りない (c) の prototype 方式) / TL 気質分析 で onnxruntime を一切取りに行かない (#774)。
  * - 1 本目 (CI と同じ headless = WebGPU adapter なし): 投稿は成功し解析だけ飛ぶ。診断と TL は WebGPU 非対応のエラー。
  * - 2 本目 (WebGPU あり、AQ_WGSL_LOCAL_DIR に model.aqw と ruri-v3-30m.aqw がある時だけ): 3 経路が実際に推論まで通る。
  */
-const PORT = 4285;
+const PORT = fixturePort(4285);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/ml-paths.html`;
 const LOCAL_DIR = process.env.AQ_WGSL_LOCAL_DIR;
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/ml-fixture-api'), 'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:ml.invalid') },
@@ -23,6 +24,7 @@ test.beforeAll(async () => {
     optimizeDeps: { entries: ['e2e/fixtures/ml-paths.tsx'], include: ['@huggingface/tokenizers'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/ml-paths.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 

@@ -4,16 +4,20 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { BASE_PARTS, encodeTileArt, encodeWorldMap, emptyTileArt, starterTownInterior, starterTownGates, worldOverlay, type NpcDef } from '@aozoraquest/core';
 import { starterTownNpcs } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4271);
 
 let vite: ViteDevServer;
-const URL = 'http://127.0.0.1:4271/e2e/fixtures/admin-npc-placement.html';
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/admin-npc-placement.html`;
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:npcadmin'), 'import.meta.env.VITE_EDGE_URL': JSON.stringify('/npc-fixture-api'), 'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid') },
-    server: { host: '127.0.0.1', port: 4271, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   }); await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/admin-npc-placement.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 

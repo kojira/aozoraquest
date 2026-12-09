@@ -12,6 +12,9 @@ import {
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4187);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 // E2: an NPC line tagged `[fx:fade-black]` blacks out the map through the scenario-notice effect layer,
@@ -23,8 +26,8 @@ const OUT = process.env.LINE_FX_OUT ?? 'test-results/npc-line-effects';
 const FIRST_LINE = 'ねえ、きいて。';
 const FADE_LINE = 'あたりが まっくらに なった。';
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir,
     configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
@@ -34,9 +37,10 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4187, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -95,7 +99,7 @@ test('[fx:fade-black] の行で地図が暗転し、タグは出ず、会話が�
   const next = () => page.locator('.aq-dialogue-pane').last().click();
   try {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('http://127.0.0.1:4187/e2e/fixtures/tutorial.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
     await expect(page.getByLabel('ワールドマップ')).toBeVisible();
     await page.keyboard.press('ArrowUp'); // First visit: reunion lines, then menu.
     await expect(window).toContainText('来てくれたんだね。');

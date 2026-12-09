@@ -2,19 +2,23 @@ import { test, expect } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4274);
 
 /** D-STORY-007: シナリオのお知らせに演出 (プリセット) を足して保存すると PUT body に effects が載る。 */
 let vite: ViteDevServer;
-const URL = 'http://127.0.0.1:4274/e2e/fixtures/admin-scenario.html';
+const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/admin-scenario.html`;
 const SCENARIO = 'app.aozoraquest.dev.world.scenario';
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:villageadmin') },
-    server: { host: '127.0.0.1', port: 4274, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/admin-scenario.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
