@@ -3,11 +3,14 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4198);
 
 /** ジョブのせつめい (D-JOB-GUIDE-001) の 390px。JOB_GUIDE_SHOTS を指定するとスクリーンショットを残す。 */
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -15,8 +18,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4198, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/job-guide.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 } });
@@ -26,7 +30,7 @@ const shot = async (page: Page, name: string) => {
   mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: path.join(shots, name) });
 };
-const open = (page: Page, view: string) => page.goto(`http://127.0.0.1:4198/e2e/fixtures/job-guide.html?view=${view}`);
+const open = (page: Page, view: string) => page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/job-guide.html?view=${view}`);
 /** 横に はみ出していない (ページも、せつめいの窓の中も)。 */
 async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

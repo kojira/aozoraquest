@@ -4,6 +4,7 @@ import { test, expect, chromium, type BrowserContext, type Page } from '@playwri
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * Gemini Nano の無いブラウザ (= iOS / Android と同じ条件) で、召喚済みユーザーが精霊タブの儀式で確認シートを承諾してブルスコン (LFM2.5) を導入し、
@@ -13,13 +14,13 @@ import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
  * - キャッシュが消えたら翻訳時に勝手にダウンロードせず、翻訳 UI を消して精霊タブの儀式ボタンを戻す。
  * WebGPU と重み (AQ_SLM_LOCAL_DIR = HF の wgsl/lfm2.5-1.2b-jp-q4 と同じ中身) が要るので CI では skip。
  */
-const PORT = 4286;
+const PORT = fixturePort(4286);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/slm-translation.html`;
 const LOCAL_DIR = process.env.AQ_SLM_LOCAL_DIR;
 const SHOTS = process.env.SLM_SHOTS;
 let vite: ViteDevServer;
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     optimizeDeps: { entries: ['e2e/fixtures/slm-translation.tsx'], include: ['react-dom/client'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });

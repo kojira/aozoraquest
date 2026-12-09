@@ -3,15 +3,19 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4188);
 
 // 依頼の一覧 (どの依頼のこと？) が 390px の会話窓からはみ出し、「戻る」が窓の下で切れて抜けられないように見えた。
 // 1 ページの依頼と、下端に張りつけた 前へ・次へ・話す・戻る が、スクロールせずに窓の中に見えること。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
-    server: { host: '127.0.0.1', port: 4188, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/quest-choices.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 const shots = process.env.CHOICE_SHOTS;
@@ -19,7 +23,7 @@ const shots = process.env.CHOICE_SHOTS;
 test('依頼の一覧の選択肢がすべて窓の中に見える (390px)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('http://127.0.0.1:4188/e2e/fixtures/quest-choices.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/quest-choices.html`);
   const pane = page.locator('.aq-dialogue-pane').last();
   const expectAllInside = async () => {
     const frame = (await pane.boundingBox())!;
@@ -53,7 +57,7 @@ test('依頼の一覧の選択肢がすべて窓の中に見える (390px)', asy
 test('320px で収まらない依頼は ▼ で知らせ、戻る は窓の下端に見えたまま', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('http://127.0.0.1:4188/e2e/fixtures/quest-choices.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/quest-choices.html`);
   const pane = page.locator('.aq-dialogue-pane').last();
   const back = page.getByRole('button', { name: '戻る', exact: true });
   await expect(back).toBeAttached();

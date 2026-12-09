@@ -3,6 +3,9 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4183);
 
 /**
  * 戦闘の窓の 390×844 の実測 (#1004・D-PARTY-005)。fixture は world.tsx と同じ四角い地図枠と戦闘オーバーレイ。
@@ -12,11 +15,12 @@ import react from '@vitejs/plugin-react';
  * - 敵 5 体の段は、絵・名前・HP がたがいに重ならない。
  */
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
-    server: { host: '127.0.0.1', port: 4183, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/battle-target-picker.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 const shots = process.env.PICKER_SHOTS;
@@ -25,7 +29,7 @@ const shot = async (page: Page, name: string) => {
   mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: path.join(shots, name) });
 };
-const open = (page: Page, q: string) => page.goto(`http://127.0.0.1:4183/e2e/fixtures/battle-target-picker.html?${q}`);
+const open = (page: Page, q: string) => page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/battle-target-picker.html?${q}`);
 
 /** 行が枠なし。タップできる高さ (左のコマンドは下段 7.8em を 4 等分したセルの高さで、枠があったときと同じ約 27px)。 */
 async function expectFrameless(page: Page, names: string[], minH = 30) {

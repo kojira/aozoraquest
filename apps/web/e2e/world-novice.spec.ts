@@ -12,6 +12,9 @@ import {
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
 import { handleTurn, sealEncounter } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4197);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 // D-DIAG-GATE-001 (#1073): いまの名前空間に気質診断が無い人も、世界を歩いて戦える (見習い: とくぎ無し・弱い)。
@@ -21,15 +24,16 @@ const NOW = 1_700_000_000;
 const OUT = process.env.NOVICE_OUT ?? 'test-results/world-novice';
 const NOVICE_LINE = 'ギルドで診断してもらうと、きみに合ったジョブが割り当てられて、ぐっと強くなるよ！';
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'), 'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4197, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -133,7 +137,7 @@ async function run(page: Page, mode: 'battle' | 'guild') {
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => { localStorage.setItem('aq-world-onboarding-done', '1'); localStorage.setItem('aq-world-menu-hint-done', '1'); });
-    await page.goto('http://127.0.0.1:4197/e2e/fixtures/world-shell.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
     await expect(page.getByLabel('ワールドマップ', { exact: true })).toBeVisible();
     // HUD に見習いと出る。
     await expect(page.locator('[data-hud-job]')).toHaveText('見習い Lv1');

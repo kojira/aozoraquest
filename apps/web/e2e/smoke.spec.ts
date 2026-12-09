@@ -27,6 +27,12 @@ for (const route of ROUTES) {
       errors.push(`pageerror: ${err.message}`);
     });
 
+    // 外 (Google Fonts・dev の client-metadata.json) は CI から取れたり取れなかったりする
+    // (ERR_EMPTY_RESPONSE が出て落ちた)。外へは出さず、毎回同じ失敗 (ERR_FAILED = 上で無視) にする。
+    await page.route('**/*', (r) => {
+      const host = new URL(r.request().url()).hostname;
+      return host === '127.0.0.1' || host === 'localhost' ? r.continue() : r.abort();
+    });
     await page.goto(route);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
     // 最低限、root に React がマウントされていること

@@ -3,19 +3,23 @@ import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { worldOverlay } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4196);
 
 // D-PDS-READ-001 (#1068): 管理者の世界は管理者の PDS から読む。読めなければ壊れた世界で歩かせず、
 // 「せかいを読みこめませんでした」と再読み込みを出す。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'), 'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4196, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -52,7 +56,7 @@ test('管理者の PDS が世界を返せないと「せかいを読みこめま
     await route.fulfill({ status: 404, json: { error: 'not_found' } });
   });
   await page.addInitScript(() => localStorage.setItem('aq-world-onboarding-done', '1'));
-  await page.goto('http://127.0.0.1:4196/e2e/fixtures/world-shell.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
   await expect(page.getByText('せかいを読みこめませんでした。通信を確認してもう一度どうぞ。')).toBeVisible();
   await expect(page.getByLabel('ワールドマップ', { exact: true })).toHaveCount(0);
   expect(errors.length).toBeGreaterThan(0);

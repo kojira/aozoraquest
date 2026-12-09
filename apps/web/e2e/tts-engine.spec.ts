@@ -4,17 +4,18 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { zenTtsAssetsPlugin } from '../vite-zen-tts-assets';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * D-TTS-001: 本物の wrapper (tts-client → tts.worker → ZEN-TTS) が、HF の声 (commit 固定・sha256 照合) と
  * 自分のオリジンの G2P を tts-v1 に入れ、Blueskyちゃんの実際の台詞を合成できる。約41MB を取るので
  * 手元で AQ_TTS_E2E=1 の時だけ走らせる (CI では skip)。AQ_TTS_WAV_DIR があれば WAV を書き出す。
  */
-const PORT = 4291;
+const PORT = fixturePort(4291);
 let vite: ViteDevServer;
 test.skip(!process.env.AQ_TTS_E2E, 'downloads ~41MB; run locally with AQ_TTS_E2E=1');
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react(), zenTtsAssetsPlugin()], optimizeDeps: { exclude: ['zen-tts'] },
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react(), zenTtsAssetsPlugin()], optimizeDeps: { exclude: ['zen-tts'] },
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();

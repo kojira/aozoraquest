@@ -15,14 +15,17 @@ import { applyBattleOutcome } from '../../edge/src/battle-reward';
 import { shopCraft } from '../../edge/src/shop';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { readFileSync } from 'node:fs';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4175);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 const DID = 'did:plc:tutorial';
 const ADMIN = 'did:plc:tutorialadmin';
 const NOW = 1_700_000_000;
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir,
     configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
@@ -32,9 +35,10 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4175, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -123,7 +127,7 @@ test('Worldの本物の会話・受注・復帰・報告・制作/装備を隔�
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('http://127.0.0.1:4175/e2e/fixtures/tutorial.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
     await expect(page.getByLabel('ワールドマップ')).toBeVisible();
     await readAll(page); // 救護導入 + 操作ガイド
     await page.keyboard.press('ArrowUp');

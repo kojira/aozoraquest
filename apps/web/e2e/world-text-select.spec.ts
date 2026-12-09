@@ -6,12 +6,15 @@ import { tutorialEnv } from '../../edge/test/support/tutorial-env';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { worldOverlay, setInteriors, setNpcs, setGameQuests, setScenario, type NpcDef } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4195);
 
 // #996: スマホでワールドの文字 (ヘッダー・会話・HUD) が選択されると、そのあと移動できなくなることがある。
 // ワールドを開いている間は 画面全体で文字選択が始まらず、入力欄だけは選べる。選択が残っていても 歩き出せば消える。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -19,8 +22,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4195, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -72,7 +76,7 @@ test('ワールドでは文字選択が始まらず、入力欄は選べ、選�
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('aq-world-onboarding-done', '1'));
-  await page.goto('http://127.0.0.1:4195/e2e/fixtures/world-shell.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
   const map = page.getByLabel('ワールドマップ', { exact: true });
   await expect(map).toBeVisible();
   await expect(page.getByText('HP', { exact: true })).toBeVisible();

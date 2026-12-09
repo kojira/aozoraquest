@@ -8,11 +8,14 @@ import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { setInteriors, setNpcs,
   setGameQuests, setScenario, encodeWorldMap, encodeTileArt, setWorldMap, BASE_PARTS, WORLD_SIZE } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4178);
 const ONBOARDING_DONE_KEY = 'aq-world-onboarding-done';
 
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -20,8 +23,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4178, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -86,7 +90,7 @@ test('real World successful steps are visible, stable on return, and never signa
       records['app.aozoraquest.dev.world.interiors'] = { interiors: [{ ...interior, tiles: undefined, gz: Buffer.from(await encodeWorldMap(tiles)).toString('base64') }], gates: [] };
       records['app.aozoraquest.dev.world.tileArt'] = { arts: terrain === 'custom' ? { plains: encodeTileArt({ size: 16, palette: ['', '#ae8657'], pixels: new Uint8Array(256).fill(1) }) } : {} };
       state = { ...state, x: 15, y: 15 }; responseMode = 'normal';
-      await page.goto('http://127.0.0.1:4178/e2e/fixtures/tutorial.html'); await expect(map).toBeVisible();
+      await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`); await expect(map).toBeVisible();
       const before = await map.screenshot({ path: `test-results/movement-${terrain}-before.png` });
       await page.keyboard.press('ArrowRight'); await expect.poll(() => state.x, { intervals: [10, 10, 20] }).toBe(16);
       const layer = map.locator('[data-world-scroll]');

@@ -13,6 +13,9 @@ import { starterTownNpcs, starterTownQuests, starterTownScenario } from '../../.
 import { cidFor } from '../../../packages/core/src/__tests__/helpers/npc-images';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4180);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 // D-DIALOGUE-004: guild steps (welcome → menu → 話す) must keep one dialogue surface: the dimmed
@@ -22,8 +25,8 @@ const ADMIN = 'did:plc:tutorialadmin';
 const NOW = 1_700_000_000;
 const OUT = process.env.D004_OUT ?? 'test-results/guild-dialogue-steps';
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir,
     configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
@@ -33,9 +36,10 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4180, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -122,7 +126,7 @@ test('ギルドの会話送りで背景が明滅せず、会話イラストが�
   const mark = (label: string) => page.evaluate((l) => (globalThis as unknown as { __frames: Frame[] }).__frames.push({ t: Math.round(performance.now()), mark: l }), label);
   try {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('http://127.0.0.1:4180/e2e/fixtures/tutorial.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
     await expect(page.getByLabel('ワールドマップ')).toBeVisible();
     await page.keyboard.press('ArrowUp'); // First visit: reunion lines, then onDone → menu.
     await expect(window).toContainText('来てくれたんだね。');
