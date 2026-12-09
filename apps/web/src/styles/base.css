@@ -130,7 +130,9 @@ body {
   line-height: 1.6;
   letter-spacing: 0.02em;
   -webkit-font-smoothing: antialiased;
-  /* 青空 (上) + 水平線 + 草地 (下) の 3 層グラデーション。スクロールしても動かない。 */
+  /* 青空 (上) + 水平線 + 草地 (下) の 3 層グラデーション。スクロールしても動かない。
+     PC ではこの上に components/deck-sky.tsx (styles/deck-sky.css) の空・雲・地面が載る。
+     ここは JS が動く前と、背景が出ないときの下地。 */
   background:
     linear-gradient(
       to bottom,
@@ -142,19 +144,6 @@ body {
       #3f7a32 100%
     ) fixed;
   background-size: 100% 100vh;
-}
-
-/* 遠くに雲を薄く散らす */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(180px 40px at 15% 12%, rgba(255,255,255,0.55), rgba(255,255,255,0) 70%),
-    radial-gradient(260px 60px at 75% 22%, rgba(255,255,255,0.5), rgba(255,255,255,0) 70%),
-    radial-gradient(160px 36px at 45% 34%, rgba(255,255,255,0.4), rgba(255,255,255,0) 70%);
-  z-index: 0;
 }
 
 a {

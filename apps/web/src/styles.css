@@ -3,6 +3,7 @@
 /* 800 行ルール (Refs #718) で画面/機能ごとに分割。カスケード順を保つため、
    元の styles.css と同じ順序でここから読み込む (順序を入れ替えないこと)。 */
 @import './styles/base.css';
+@import './styles/deck-sky.css';
 @import './styles/layout-columns.css';
 @import './styles/mobile-swipe.css';
 @import './styles/window-nav-effects.css';
