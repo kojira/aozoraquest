@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  activeEquipment, activeItems, allyAutoAction, monsterCombatant, playerCombatant, setItemOverrides, setMonsterOverrides, skillsForJob, startBattle,
+  activeEquipment, activeItems, allyAutoAction, gearDeltaIfEquipped, gearDeltaParts, monsterCombatant, playerCombatant, setItemOverrides, setMonsterOverrides, skillsForJob, startBattle,
   type BattleState, type Combatant, type EquipmentDef, type MonsterDef, type TurnEvent,
 } from '../index.js';
 import { doAttack } from '../battle-attack.js';
@@ -53,6 +53,12 @@ describe('確定ダメージの武器 (装備の fixedDamage。D-METAL-001)', ()
       expect(dealt.length).toBeGreaterThan(50);
       expect(new Set(dealt), d.name).toEqual(new Set([1]));
     }
+  });
+
+  it('装備の画面の差: はりのつるぎ に持ちかえると「こうげきは かならず 1 ダメージ」', () => {
+    withNeedle();
+    const d = gearDeltaIfEquipped('warrior', {}, 'weapon', { id: 'wp-needle', level: 0 });
+    expect(gearDeltaParts(d).notes).toContain('こうげきは かならず 1 ダメージ');
   });
 
   it('仲間が はりのつるぎ を持っても 1 (仲間の装備は partyMemberGear → playerCombatant を通る)', () => {
