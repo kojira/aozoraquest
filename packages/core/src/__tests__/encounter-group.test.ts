@@ -143,4 +143,10 @@ describe('encounterGroupSize', () => {
     expect(startBattle('warrior', 8, 8, 'x', 3, 1, 0, undefined, { monsterId: 'f', group: { partySize: 4 } }).enemies).toBeUndefined();
     expect(startBattle('warrior', 8, 8, 'x', 3, 1, 0, undefined, { monsterId: 'f', extraEnemies: 2 }).enemies).toHaveLength(3);
   });
+
+  it('早い帯の 2 人の群れは 1 人より少しだけ多い (b2 の 2 体 10%・b3 の 2 体以上 16%。D-EARLY-003)', () => {
+    const g = BATTLE_TUNING.groupChance;
+    expect(g.b2![2]).toEqual([0.1, 0, 0, 0]);
+    expect(g.b3![2]![0] + g.b3![2]![1]).toBeCloseTo(0.16);
+  });
 });

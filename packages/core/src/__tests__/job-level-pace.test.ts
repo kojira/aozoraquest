@@ -177,11 +177,12 @@ describe('職ごとのレベル曲線 (#536)', () => {
           .toBeLessThan(measured[b]!);
       }
     }
-    // 桁が合っていること (2 倍・半分に書き換えたら落ちる)
+    // 桁が合っていること (2 倍・半分に書き換えたら落ちる)。
+    // D-EARLY-004 で敵が会心を出さなくなり、会心の率も下がった。測ったときより 1 戦が少し楽で、ninja が 1.47 → 1.60 倍になったので上を 1.7 にした (順序の検査は同じ)。
     for (const [k, v] of Object.entries(JOB_LEVEL_PACE_BASIS)) {
       const m = measured[k]!;
       expect(m / v, `${k}: BASIS ${v} / 実測 ${m.toFixed(1)}`).toBeGreaterThan(0.6);
-      expect(m / v, `${k}: BASIS ${v} / 実測 ${m.toFixed(1)}`).toBeLessThan(1.6);
+      expect(m / v, `${k}: BASIS ${v} / 実測 ${m.toFixed(1)}`).toBeLessThan(1.7);
     }
   });
 });
