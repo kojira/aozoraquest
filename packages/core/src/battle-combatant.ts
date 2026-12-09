@@ -71,6 +71,8 @@ export interface Combatant {
   immuneElements?: Element[];
   /** 自爆の前ぶれを出した (つぎの手番で自爆する。battle-self-destruct.ts)。 */
   fuse?: boolean;
+  /** 敵の会心のパッシブ (MonsterDef.critChance から。ふつうの攻撃が会心になる確率)。プレイヤーと仲間は使わない。 */
+  critChance?: number;
   /** 効かない状態異常 (MonsterDef.statusResist から)。applyStatus が付与しない。 */
   statusResist?: StatusId[];
   /** onLethal (覇王/不動) を戦闘中に発動済みか (#456)。物理致死を耐える切り札は 1 戦闘 1 回のみ。

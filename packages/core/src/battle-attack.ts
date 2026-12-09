@@ -102,9 +102,10 @@ export function doAttack(
   // 2026-07-20)。敵の会心を守備無視にすると、タンク職 (guardian) の「固く受ける」存在意義が
   // 壊れ拮抗帯で事故死が倍増するため、敵の会心は 1.5 倍のみ (バランス ★★★)。ぼうぎょ/見切り
   // **コマンドの半減はどちらも貫通しない** — 貫くと「予告を見て防御」の読み合いが崩れる (設計 ★★★)。
-  // 敵は ふつうの判定で会心を出さない (ドラクエと同じ。D-EARLY-004)。乱数は同じく 1 つ引く (乱数の並びを変えない)。
-  const critRoll = rng() < t.critBase + attacker.luk * t.critLukScale;
-  const crit = applyCritCalc(actor === 'player' && critRoll, attacker, atkCtx); // 九字切り=確定会心
+  // 敵は ふつうの判定で会心を出さない (ドラクエと同じ。D-EARLY-004)。会心のパッシブ (critChance) を持つ敵だけ、
+  // ふつうの攻撃 (技の名前のない攻撃) がその確率で会心になる。乱数はどちらも 1 つ引く (乱数の並びを変えない)。
+  const critRate = actor === 'player' ? t.critBase + attacker.luk * t.critLukScale : opts.label ? 0 : (attacker.critChance ?? 0);
+  const crit = applyCritCalc(rng() < critRate, attacker, atkCtx); // 九字切り=確定会心
   const critAtk = crit ? t.critAtkMultiplier : 1;
   const defValue = crit && actor === 'player' ? 0 : defender.def * (opts.defFactor ?? 1);
   // DQ の減算式 (攻撃÷2 − 防御÷4) 流: **防御の係数 (defCoef) を攻撃の半分 (2:1)** にしてインフレを
