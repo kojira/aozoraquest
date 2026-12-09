@@ -1,6 +1,7 @@
 import { EQUIPMENT_BY_ID, ITEMS, withCharacterNames } from '@aozoraquest/core';
 import type { ServerAward } from '@/lib/world-server';
 import { bondUpLines } from '@/lib/bond-view';
+import { emptyPowerResultLines } from '@/lib/power-hint';
 
 /**
  * 決着後の報酬メッセージ行 (経験値・素材・敗北・レベルアップ)。報酬を「同じ固定サイズの
@@ -29,7 +30,8 @@ export function battleResultLines(
   if (awarded.unrewarded) {
     resultLines.push('あおぞらパワーが足りなかった…');
     resultLines.push('けいけんちも素材も得られなかった。');
-    resultLines.push('投稿するとパワーがたまる。');
+    // わけ と ひとこと は物語のことばで (会話データ power.empty。D-EARLY-003)。
+    resultLines.push(...emptyPowerResultLines());
   }
   if (awarded.xp && awarded.xp > 0) resultLines.push(`けいけんちを${awarded.xp}獲得！`);
 
