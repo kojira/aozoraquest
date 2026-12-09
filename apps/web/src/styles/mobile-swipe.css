@@ -8,8 +8,6 @@
   /* 青空/草原を出さない。body を不透明ダークにして、どの隙間 (外枠・footer 下・
      カラム下端) からも地面/空が透けない (= 緑のにじみ・外枠透け・隙間を一掃)。 */
   body { background: var(--color-mobile-bg); }
-  /* base body::before の白い雲もモバイルでは消す (ダーク統一の徹底) */
-  body::before { display: none; }
 
   /* app-shell は全ルートで全幅 (通常の 420px 中央寄せキャップを外す) */
   .app-shell { max-width: 100%; }
