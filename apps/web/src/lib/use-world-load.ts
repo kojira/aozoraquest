@@ -9,7 +9,7 @@ import { serverState, type ServerParty } from '@/lib/world-server';
 import { loadCraftInventory, type CraftedPiece } from '@/lib/crafting';
 import { loadGearRefs, type GearRefs } from '@/lib/gear';
 import { AuthoredWorldLoadError, loadAuthoredWorld } from '@/lib/world-authoring';
-import { handoffAvailable, openingAvailable } from '@/lib/world-opening';
+import { handoffAvailable, openingAvailable, openingSeen } from '@/lib/world-opening';
 import { ONBOARDING_DONE_KEY, WELCOME_BLESSING_PENDING_KEY } from '@/lib/onboarding-reset';
 import { questStateOf, type QuestState } from '@/lib/game-quest';
 import { piecesFromServer } from '@/lib/use-world-shop';
@@ -76,6 +76,8 @@ export function useWorldLoad(d: WorldLoadDeps) {
         let px = state.x, py = state.y;
         /** サーバー権威の mapId (#424)。内部マップに居るならその id。 */
         let serverMapId: string | undefined;
+        /** サーバーの物語のフラグ (冒頭を見たかの判定に使う)。読めなければ undefined。 */
+        let serverFlags: string[] | undefined;
         // サーバー gameState を在庫/HP/位置の**唯一の正**とする (#372)。取得失敗時のみ world-record にフォールバック。
         try {
           const ss = await serverState(agent);
@@ -84,6 +86,7 @@ export function useWorldLoad(d: WorldLoadDeps) {
             setServerPower(ss.state.power ?? 0);
             setQuest(questStateOf(ss.state));
             flagsRef.current = ss.state.flags ?? [];
+            serverFlags = ss.state.flags ?? [];
             setParty(ss.state.party ?? { ids: [] });
             inventory.openedRef.current = ss.state.openedSpots ?? [];
             serverMapId = ss.state.mapId;
@@ -145,7 +148,9 @@ export function useWorldLoad(d: WorldLoadDeps) {
         }
         try {
           // 冒頭の場面が無ければ始めず、印も立てない (データが入った後に開くと 1 回流れる。D-DIALOGUE-006)。
-          if (typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_DONE_KEY) !== '1' && openingAvailable()) {
+          // 見たかは この端末の印か サーバーの物語のフラグ (新しいブラウザでも流さない。D-DEVPLAY-BUGS-001)。
+          const localDone = typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
+          if (typeof localStorage !== 'undefined' && !openingSeen(localDone, serverFlags) && openingAvailable()) {
             setOnboarding(true);
             onboardingRef.current = true;
           }

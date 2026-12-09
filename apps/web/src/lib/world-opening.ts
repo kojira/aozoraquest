@@ -16,6 +16,13 @@ export function openingAvailable(): boolean {
   return sceneLines('opening.prologue').length > 0 && sceneLines('opening.rescue').length > 0;
 }
 
+/** 冒頭をもう見たか。この端末の印 (localStorage) か、サーバーの gameState に物語のフラグが 1 つでもあれば見たことにする
+ *  (D-DEVPLAY-BUGS-001。新しいブラウザで開くと 3 章を終えた人にも流れていた)。フラグは戦い・依頼・しらべる で初めて立つので、
+ *  冒頭を途中で閉じた新しい人 (フラグがまだ無い) には もう一度 流れる。 */
+export function openingSeen(localDone: boolean, serverFlags: readonly string[] | undefined): boolean {
+  return localDone || (serverFlags?.length ?? 0) > 0;
+}
+
 /** 手渡しの窓を出せるか。場面が無ければ出さない (道具は今までどおり渡る)。 */
 export function handoffAvailable(): boolean {
   return sceneLines('opening.handoff').length > 0;

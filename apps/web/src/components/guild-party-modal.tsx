@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { jobDisplayName, npcTownTier, overLevelPower, partyCapacity, partyDefsOf, recruitById, tierRecommendLabel, type AdventurerProgress, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
+import { jobDisplayName, npcTown, npcTownTier, overLevelPower, partyCapacity, partyDefsOf, recruitById, tierRecommendLabel, townRecommendLabel, type AdventurerProgress, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
 import { ModalShell } from './world-item-modals';
 import { PartyMemberList, starText, type PartyLoad } from './party-modal';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
@@ -64,6 +64,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
     setBusy(true);
     setSwapIn(null);
     setParting(null);
+    setLine(PARTY_LINES.sending);
     try {
       const { party, power } = await (pay ? save(ids, newRkey()) : save(ids));
       setData({ ...data, party });
@@ -97,6 +98,8 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   const cap = data ? partyCapacity(data.rank) - 1 : 0;
   const offered = (offer?.candidates ?? []).filter((c) => !ids.includes(c.id));
   const canReroll = !!offer && offer.power >= offer.rerollPower;
+  // おすすめは同じ街の なんでも屋 の見出しと同じ (店が売る段から。D-DEVPLAY-BUGS-001)。
+  const guildTown = npcTown(guild);
   const add = (c: RecruitCandidate) => {
     if (ids.length >= cap) { setSwapIn(c); setLine(PARTY_LINES.full); return; }
     void send([...ids, c.id], PARTY_LINES.joined(c.name), overLevelPower(c.minLevel, jobLevel) > 0);
@@ -129,7 +132,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
             <section aria-label={PARTY_LINES.heading}>
               <div style={{ fontSize: '0.8em', margin: '0 0 2px' }}>{PARTY_LINES.heading}</div>
               <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 4px' }}>{PARTY_LINES.onceOnly}</div>
-              <div data-testid="tier-recommend" style={{ fontSize: '0.72em', ...muted, margin: '0 0 4px' }}>{tierRecommendLabel(npcTownTier(guild))}</div>
+              <div data-testid="tier-recommend" style={{ fontSize: '0.72em', ...muted, margin: '0 0 4px' }}>{guildTown ? townRecommendLabel(guildTown) : tierRecommendLabel(npcTownTier(guild))}</div>
               {offered.length === 0 ? <p style={{ fontSize: '0.85em', margin: '0.2em 0' }}>{PARTY_LINES.goneToday}</p> : offered.map((c) => {
                 const price = overLevelPower(c.minLevel, jobLevel);
                 const locked = price > 0;
