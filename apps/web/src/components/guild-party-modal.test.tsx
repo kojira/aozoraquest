@@ -99,6 +99,25 @@ describe('GuildPartyModal (D-PARTY-002)', () => {
     expect(region('いまの パーティ').textContent).toContain('Lv7');
   });
 
+  it('くわえる を送るあいだは「声を かけている…」と出し、200 が返ったら 2/2 になって ボタンが また押せる (D-DEVPLAY-BUGS-001)', async () => {
+    const yuki = member(C(9, 'ユキノ', 'guardian'));
+    let reply!: () => void;
+    const save = vi.fn((ids: string[]) => new Promise<{ party: ServerParty; power: number }>((done) => {
+      reply = () => done({ party: { ids, members: [yuki, member(TODAY[0]!)].filter((m) => ids.includes(m.id)) }, power: 12 });
+    }));
+    await open({ ids: [yuki.id], members: [yuki] }, rank3, { save });
+    expect(region('いまの パーティ').textContent).toContain('いまの パーティ（1/2）');
+    await act(async () => { fireEvent.click(button('カイトを くわえる')); });
+    expect(screen.getByText(PARTY_LINES.sending)).toBeTruthy();
+    expect(button('ミオを くわえる').disabled).toBe(true);
+    await act(async () => { reply(); });
+    expect(screen.queryByText(PARTY_LINES.sending)).toBeNull();
+    expect(screen.getByText(PARTY_LINES.joined('カイト'), { normalizer: (t) => t })).toBeTruthy();
+    expect(region('いまの パーティ').textContent).toContain('いまの パーティ（2/2）');
+    expect(button('ミオを くわえる').disabled).toBe(false);
+    expect(button('ユキノを はずす').disabled).toBe(false);
+  });
+
   it('はずすときは確かめが出る。「やめる」なら送らず、「はずす」で送る', async () => {
     const m = member(TODAY[1]!);
     const { save } = await open({ ids: [m.id], members: [m] }, rank3);

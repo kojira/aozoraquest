@@ -8,7 +8,8 @@
  */
 import type { Archetype } from './types.js';
 import { ARCHETYPES } from './types.js';
-import { canEquip, type EquipmentDef } from './equipment.js';
+import { canEquip, townShopGrade, type EquipmentDef } from './equipment.js';
+import type { Town } from './world.js';
 import { shopForbiddenDef } from './revive.js';
 
 /** 装備の段階。grade g の品は tier g の店から並ぶ (`maxShopGradeForTier`)。 */
@@ -99,6 +100,11 @@ export function tierRecommend(tier: number): { grade: GearGrade; level: number }
 export function tierRecommendLabel(tier: number): string {
   const r = tierRecommend(tier);
   return `おすすめ：${r.grade}段目の装備・Lv${r.level}`;
+}
+
+/** その街の店とギルドに出す 1 行。店が売る段 (`townShopGrade`) の帯のおすすめ。壁の手前の店 (jobSet) は 1 つ先の帯の目安になる (D-DEVPLAY-BUGS-001)。 */
+export function townRecommendLabel(town: Town): string {
+  return tierRecommendLabel(townShopGrade(town));
 }
 
 /** grade ごとに、その職が装備できる武器と胴が 1 つもないところ。データを書く前の検査に使う

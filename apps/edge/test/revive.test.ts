@@ -143,4 +143,18 @@ describe('倒れた仲間 (D-REVIVE-001)', () => {
     expect(r!.outcome).toBe('lose');
     expect(m.gs().party?.hp).toBeUndefined();
   });
+
+  it('戦う前から倒れていて戦いに出なかった仲間も、全滅すれば起きる (宿では起きない。D-DEVPLAY-BUGS-001)', async () => {
+    const env = await makeEnv();
+    const m = pds(GS({ ...rankState(3), party: { ids: ['g:k', 'g:m'], members: [KAI, MIO], hp: { 'g:k': 0, 'g:m': 2 }, mp: { 'g:m': 1 } } }));
+    globalThis.fetch = m.fn;
+    const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-x'));
+    expect(enc.state.allies?.map((a) => a.name)).not.toContain('カイ'); // 倒れた仲間は戦いに出ない
+    let r;
+    for (let t = 0; t < 50; t++) { r = await handleTurn(env, USER, enc.battleId, t, 'attack', NOW); if (r.outcome !== 'ongoing') break; }
+    expect(r!.outcome).toBe('lose');
+    expect(m.gs().party?.hp).toBeUndefined();
+    expect(m.gs().party?.mp).toBeUndefined();
+    expect(r!.party?.hp).toBeUndefined();
+  });
 });

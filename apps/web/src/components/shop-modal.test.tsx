@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { EQUIPMENT, EQUIPMENT_BY_ID, ITEMS, setItemOverrides, tierForRegion, townShopStock, worldOverlay } from '@aozoraquest/core';
+import { EQUIPMENT, EQUIPMENT_BY_ID, ITEMS, setItemOverrides, setShopOverrides, tierForRegion, townShopStock, worldOverlay } from '@aozoraquest/core';
 import { ShopModal } from './shop-modal';
 
 describe('ShopModal の値段表示', () => {
@@ -41,6 +41,20 @@ describe('ShopModal の「おすすめ」(D-BALANCE-002)', () => {
       expect(screen.getByTestId('tier-recommend').textContent).toBe(want);
       cleanup();
     }
+  });
+});
+
+describe('ShopModal の「おすすめ」は店が売る段から (D-DEVPLAY-BUGS-001)', () => {
+  afterEach(() => { cleanup(); setShopOverrides(null); });
+
+  it('壁の手前の店 (jobSet) は 2 段目を売るので、tier1 の街でも 2 段目の おすすめ を出す', () => {
+    const town = worldOverlay().towns.find((t) => tierForRegion(t.region) === 1)!;
+    setShopOverrides([{ x: town.x, y: town.y, equipment: ['wp-knife'], jobSet: true }]);
+    render(
+      <ShopModal town={town} townIndex={0} archetype="warrior" balance={0} materials={{}} pieces={[]} equippedRkeys={[]}
+        busy={false} lastAction={null} errorText={null} onCraft={vi.fn()} onForge={vi.fn()} onSell={vi.fn()} onBuy={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByTestId('tier-recommend').textContent).toBe('おすすめ：2段目の装備・Lv11');
   });
 });
 

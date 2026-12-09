@@ -560,6 +560,13 @@ export const JOB_HIGH_PER_TOWN = 3;
  *  (その店の grade) を 1 つ足す。権威は edge (診断から職を読む)。 */
 export const JOB_SLOT_MIN_TIER = 4;
 
+/** その街の なんでも屋 が売る いちばん上の段。ふつうは帯の段 (`maxShopGradeForTier`)、壁の手前の店 (上書きの jobSet。D-EARLY-003) は 1 つ上。
+ *  店の並び (`townShopStock`) と見出しの「おすすめ」(D-DEVPLAY-BUGS-001) はここを読む。 */
+export function townShopGrade(town: Town): number {
+  const grade = maxShopGradeForTier(tierForRegion(town.region));
+  return shopOverrideAt(town.x, town.y)?.jobSet ? grade + 1 : grade;
+}
+
 export function townShopStock(town: Town, townIndex: number, archetype?: HeroClass): ShopStock {
   // **店ごとの上書きが最優先** (#422)。指定されたフィールドだけ置き換え、残りは生成。
   // 上書きが無い店は従来どおり = 全 53 店を手で埋めさせない。
@@ -580,7 +587,7 @@ export function townShopStock(town: Town, townIndex: number, archetype?: HeroCla
   // tier2 以上は、買う人の職の その grade の 1 式も足す (job-shop-set.ts)。上書きの店でも足す (店ごとに手で埋めない)。
   const tier = tierForRegion(town.region);
   // 壁の手前の店 (上書きの jobSet。D-EARLY-003) は、買う人の職の 1 つ上の段の 1 式を足す。
-  const set = !archetype ? [] : over?.jobSet ? jobGradeSet(archetype, maxShopGradeForTier(tier) + 1) : tier >= JOB_SET_MIN_TIER ? jobGradeSet(archetype, maxShopGradeForTier(tier)) : [];
+  const set = !archetype ? [] : over?.jobSet || tier >= JOB_SET_MIN_TIER ? jobGradeSet(archetype, townShopGrade(town)) : [];
   // 店に並べてはいけない品 (生き返らせる・割合で回復・貴重なもの・カジノの景品) は、生成でも上書きでも落とす (D-REVIVE-001)。
   // 買う処理 (edge) はこの並びにある品しか売らないので、ここ 1 か所で なんでも屋 から消える。
   const equipment = [...new Set([...stock.equipment, ...(own ? [own] : []), ...set])].filter((id) => !isShopForbiddenEquipment(id));

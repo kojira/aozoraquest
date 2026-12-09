@@ -4,7 +4,7 @@
  * 足す段は その店の tier + 1 (壁の手前の 1 軒だけで使う)。印の無い tier1 の店は今までどおり 1 段目だけ。
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { EQUIPMENT_BY_ID, jobGradeSet, setShopOverrides, tierForRegion, townShopStock, worldOverlay } from '../index.js';
+import { EQUIPMENT_BY_ID, jobGradeSet, setShopOverrides, tierForRegion, townRecommendLabel, townShopGrade, townShopStock, worldOverlay } from '../index.js';
 
 const t1 = () => worldOverlay().towns.find((t) => tierForRegion(t.region) === 1)!;
 
@@ -24,6 +24,16 @@ describe('店の上書きの jobSet (D-EARLY-003)', () => {
     const town = t1();
     setShopOverrides([{ x: town.x, y: town.y, equipment: ['wp-knife'] }]);
     expect(townShopStock(town, 0, 'warrior').equipment).toEqual(['wp-knife']);
+  });
+
+  it('見出しの おすすめ は店が売る段から: jobSet の tier1 の店は 2 段目の帯、印の無い店は 1 段目 (D-DEVPLAY-BUGS-001)', () => {
+    const town = t1();
+    setShopOverrides([{ x: town.x, y: town.y, equipment: ['wp-knife'], jobSet: true }]);
+    expect(townShopGrade(town)).toBe(2);
+    expect(townRecommendLabel(town)).toBe('おすすめ：2段目の装備・Lv11');
+    setShopOverrides([{ x: town.x, y: town.y, equipment: ['wp-knife'] }]);
+    expect(townShopGrade(town)).toBe(1);
+    expect(townRecommendLabel(town)).toBe('おすすめ：1段目の装備・Lv3');
   });
 
   it('jobSet が真偽値でなければ読み込みで弾く', () => {

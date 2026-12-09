@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setDialogue, setNpcs, type DialogueData, type NpcDef } from '@aozoraquest/core';
 import { starterTownNpcs } from '@aozoraquest/core/src/__tests__/helpers/starter-town-fixture';
 import dialogueFixture from '@aozoraquest/core/src/__tests__/fixtures/dialogue.json';
-import { handoffAvailable, openingAvailable, openingLines, OPENING_GUIDE_LINES, starterHandoffLines } from './world-opening';
+import { handoffAvailable, openingAvailable, openingLines, openingSeen, OPENING_GUIDE_LINES, starterHandoffLines } from './world-opening';
 import { sceneDialogue } from './scene-dialogue';
 import { cidFor } from '@aozoraquest/core/src/__tests__/helpers/npc-images';
 
@@ -71,5 +71,19 @@ describe('場面が無いとき (コード側の代わりの文は無い)', () =
       .toEqual([{ speaker: 'ふたばの宿', text: '一晩3パワーです。泊まっていきますか？' }]);
     setDialogue(null);
     expect(sceneDialogue('inn.ask', { vars: { price: 3 } })).toEqual([]);
+  });
+});
+
+describe('冒頭を見たか (D-DEVPLAY-BUGS-001)', () => {
+  it('新しいブラウザ (端末の印なし) でも、サーバーに物語のフラグがあれば見たことにする', () => {
+    expect(openingSeen(false, ['ch1_start', 'ch3_proof'])).toBe(true);
+  });
+  it('端末の印があれば見たことにする (サーバーが読めなくても)', () => {
+    expect(openingSeen(true, undefined)).toBe(true);
+    expect(openingSeen(true, [])).toBe(true);
+  });
+  it('途中で閉じた新しい人 (印もフラグも無い) と、サーバーが読めない新しい端末には もう一度 流す', () => {
+    expect(openingSeen(false, [])).toBe(false);
+    expect(openingSeen(false, undefined)).toBe(false);
   });
 });

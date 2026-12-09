@@ -18,7 +18,7 @@ import {
   salePowerFor,
   signed,
   tierForRegion,
-  tierRecommendLabel,
+  townRecommendLabel,
   townShopStock,
   type HeroClass,
   type EquipmentDef,
@@ -287,7 +287,7 @@ export function ShopModal({
           <span style={{ minWidth: 0 }}>
             <strong style={{ fontSize: '0.95em' }}>🔨 {town.name}のなんでも屋</strong>
             {/* この帯のおすすめ (D-BALANCE-002 TIER_RECOMMEND)。店名の下に小さく 1 行 */}
-            <span data-testid="tier-recommend" style={{ display: 'block', fontSize: '0.72em', color: 'var(--color-muted)' }}>{tierRecommendLabel(tierForRegion(town.region))}</span>
+            <span data-testid="tier-recommend" style={{ display: 'block', fontSize: '0.72em', color: 'var(--color-muted)' }}>{townRecommendLabel(town)}</span>
           </span>
           <button ref={closeBtnRef} type="button" onClick={onClose} style={{ fontSize: '0.8em', padding: '0.3em 0.9em' }}>
             とじる
