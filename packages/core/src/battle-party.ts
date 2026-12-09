@@ -83,6 +83,7 @@ function healPick(skills: readonly { kind: string }[], ally: Combatant, pred: (k
 }
 
 const isHealSkill = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'heal');
+const isCritCharge = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'status' && e.status === 'critCharge');
 const isDamageSkill = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'damage' || e.kind === 'fixedDamage');
 
 /** 仲間の 1 手。targetIndex は「生きている敵の中で何番目か」(resolveTargets の数え方)。
@@ -142,6 +143,9 @@ function baseAutoAction(state: BattleState, allyIndex: number, turnSeed: number 
   const worth = isSupportWorth(living, livingAllies, !!state.story);
   const support = supportPick(skills, (k) => ally.mp >= skillMpCostOf(ally, k), () => worth, livingAllies, living);
   if (support) return { command: 'skill', ...support };
+  // メタル 1 体には 確定会心 (九字切り) をためてから たたく (D-METAL-001。確定ダメージの武器なら ためても 1 なので使わない)。
+  const kuji = skills.findIndex((k) => isCritCharge(k.kind));
+  if (living.length === 1 && living[0]!.ironDef && !ally.weaponFixedDamage && kuji >= 0) return (ally.statuses ?? []).some((x) => x.id === 'critCharge') || ally.mp < skillMpCostOf(ally, skills[kuji]!.kind) ? { command: 'attack', skillIndex: 0, targetIndex: 0 } : { command: 'skill', skillIndex: kuji, targetIndex: 0 };
   const area = skills.findIndex((k) => isAreaAttack(k.kind));
   if (canCast && area >= 0 && living.length >= 2) return { command: 'skill', skillIndex: area, targetIndex: 0 };
   if (living.length === 0) return { command: 'attack', skillIndex: 0, targetIndex: 0 };

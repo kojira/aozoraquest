@@ -6,7 +6,7 @@
 import type { HeroClass } from './novice.js';
 import { ELEMENT_LABELS, type Element } from './elements.js';
 import { BONUS_STAT_LABELS, EQUIPMENT_BY_ID, equipHands, gearBonusFromGear, signed, type BonusStat, type EquipSlot, type GearPiece, type GearSelection } from './equipment.js';
-import { armorDye, armorElementMultiplier, weaponElement } from './gear-element.js';
+import { armorDye, armorElementMultiplier, weaponElement, weaponFixedDamage } from './gear-element.js';
 import type { Archetype } from './types.js';
 
 const ELEMENTS: readonly Element[] = ['earth', 'water', 'fire', 'wind', 'void'];
@@ -32,6 +32,8 @@ export interface GearDelta {
   weaker: Element[];
   /** 通常攻撃の属性が変わるなら変わった後 (null = 無属性)。変わらなければ undefined。 */
   weaponElement?: Element | null;
+  /** 武器の確定ダメージが変わるなら変わった後 (null = なし。D-METAL-001)。 */
+  weaponFixedDamage?: number | null;
 }
 
 /**
@@ -64,7 +66,9 @@ export function gearDeltaIfEquipped(
   }
   const w0 = weaponElement(before) ?? null;
   const w1 = weaponElement(after) ?? null;
-  return { stats, stronger, weaker, ...(w0 !== w1 ? { weaponElement: w1 } : {}) };
+  const f0 = weaponFixedDamage(before) ?? null;
+  const f1 = weaponFixedDamage(after) ?? null;
+  return { stats, stronger, weaker, ...(w0 !== w1 ? { weaponElement: w1 } : {}), ...(f0 !== f1 ? { weaponFixedDamage: f1 } : {}) };
 }
 
 /** 差の文: 「こうげき +6」「まもり -3」と、属性の一言 (「火に つよく」「水に よわく」「こうげきが 水に」)。 */
@@ -74,5 +78,6 @@ export function gearDeltaParts(d: GearDelta): { stats: Array<{ text: string; up:
   if (d.stronger.length) notes.push(`${names(d.stronger)}に つよく`);
   if (d.weaker.length) notes.push(`${names(d.weaker)}に よわく`);
   if (d.weaponElement !== undefined) notes.push(d.weaponElement ? `こうげきが ${ELEMENT_LABELS[d.weaponElement]}に` : 'こうげきが 無属性に');
+  if (d.weaponFixedDamage !== undefined) notes.push(d.weaponFixedDamage ? `こうげきは かならず ${d.weaponFixedDamage} ダメージ` : 'こうげきの ダメージが ふつうに');
   return { stats: d.stats.map((s) => ({ text: `${BONUS_STAT_LABELS[s.stat]} ${signed(s.delta)}`, up: s.delta > 0 })), notes };
 }

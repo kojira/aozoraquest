@@ -180,6 +180,7 @@ function validateEquipment(defs: readonly EquipmentDef[]): readonly EquipmentDef
       if (new Set(e.statusResist).size !== e.statusResist.length) throw new ItemDataError(`${where}: statusResist が重複している`);
     }
     if (e.passive !== undefined && !(typeof e.passive === 'string' && e.passive in GEAR_PASSIVES)) throw new ItemDataError(`${where}: passive が不正 (${String(e.passive)})`);
+    if (e.fixedDamage !== undefined && !(Number.isInteger(e.fixedDamage) && e.fixedDamage >= 1 && e.slot === 'weapon')) throw new ItemDataError(`${where}: fixedDamage は武器だけ・1 以上の整数`);
     if (e.element !== undefined) {
       if (!['earth', 'water', 'fire', 'wind', 'void'].includes(e.element)) throw new ItemDataError(`${where}: element が不正 (${e.element})`);
       if (e.slot === 'shield') throw new ItemDataError(`${where}: 盾には属性を付けられない (守りの染まりは頭・胴・足・お守り)`);
