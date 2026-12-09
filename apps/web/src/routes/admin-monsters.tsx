@@ -289,6 +289,13 @@ export function AdminMonsters() {
                 <span style={{ color: 'var(--color-muted)', fontSize: '0.85em' }}>ランダムには出ない (ボスなど。world.story の戦闘からだけ戦う)</span>
               </label>
             ))}
+            {field('会心のパッシブ', (
+              <span style={{ display: 'flex', gap: '0.4em', alignItems: 'center' }}>
+                <input type="number" step="0.005" min="0" max="1" value={current.critChance ?? ''} placeholder="なし"
+                  onChange={(e) => update(current.id, { critChance: e.target.value === '' || Number(e.target.value) <= 0 ? undefined : Number(e.target.value) })} style={{ width: '5em' }} />
+                <span style={{ fontSize: '0.85em', color: 'var(--color-muted)' }}>ふつうの攻撃が会心になる確率 (空欄 = 会心なし。1/32 = 0.031・1/16 = 0.063)</span>
+              </span>
+            ))}
             {currentAbilities.includes('fleer') && paramField('逃走の基礎確率', 'fleeBase', 0.35)}
             {field('能力', (
               <span style={{ display: 'flex', flexDirection: 'column', gap: '0.15em' }}>

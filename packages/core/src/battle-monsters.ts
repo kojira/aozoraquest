@@ -194,6 +194,9 @@ export interface MonsterDef {
   /** **ストーリー専用** (D-STORY-009)。ランダム遭遇・「このあたり多い」・tier の判定・
    *  しらべるの地方素材には出さない。ボスなど、戦闘定義 (world.story の battles) からだけ戦う敵。 */
   storyOnly?: boolean;
+  /** **会心のパッシブ** (D-EARLY-004)。ふつうの攻撃がこの確率 (0〜1) で会心になる。敵は持っていなければ会心を出さない
+   *  (会心の式 critBase + うん はプレイヤーと仲間だけ)。強い敵・めずらしい敵・一部のボスに 1/32〜1/16 くらい。 */
+  critChance?: number;
   /** **tier1 の中の早い帯** (D-BALANCE-003。1 = ふたばのまわり、2 = ほむら、3 = こだま。`bandForRegion`)。
    *  ここに書いた帯の地方にだけ出る。省略はどの帯にも出る。tier1 の敵だけが持てる。 */
   bands?: readonly number[];
@@ -545,6 +548,7 @@ export function monsterCombatant(def: MonsterDef, variance: number, rng: () => n
   if (def.element !== undefined) c.element = def.element;
   if (def.resistAllMagic) c.resistAllMagic = true;
   if (def.statusResist?.length) c.statusResist = [...def.statusResist];
+  if (def.critChance) c.critChance = def.critChance;
   if (def.immune?.length) c.immuneElements = [...def.immune];
   c.monsterId = def.id; // マルチ戦闘で敵個体ごとに ability/spell を引く (#453)
   return c;
