@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearStraySelection } from '@/lib/world-text-select';
+import { createWalkPacer, type WalkDir, type WalkPacer } from '@/lib/walk-pace';
 
 /**
  * 仮想スティック (あおぞらワールドの移動操作)。
@@ -8,30 +10,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * 十字キーはスマホで非常に操作しづらい ための置き換え。
  *
  * - 4 方向 (支配軸 + ヒステリシス)。デッドゾーン未満は入力なし。
- * - 歩調: 方向確定で 1 歩 → そこから STEP_INTERVAL_MS 周期。方向転換で周期を
- *   張り直し、即時歩行にも最小間隔を課す (斜め付近のジッタで軸が反転するたびに
- *   歩く「連歩バースト」の防止。レビュー指摘)。
+ * - 歩調は矢印キーと共通の lib/walk-pace (方向確定で 1 歩 → 一定周期。方向転換で
+ *   周期を張り直し、即時歩行にも最小間隔を課す = ジッタ由来の連歩バースト防止)。
  * - 描画は「タッチ地点に基準リング + 指に追従するノブ」のフローティング式。
  * - 初回だけマップ下部にゴーストリングのガイドを出す (操作 UI が不可視なため)。
  * - 親は onMove を渡すだけ。戦闘中などの移動禁止は親の move() 側ガードに従う。
  */
 
-export type StickDir = 'up' | 'down' | 'left' | 'right';
+export type StickDir = WalkDir;
 
 /** この距離 (px) 未満の倒しは入力にしない (タップの誤爆防止)。 */
 const DEADZONE_PX = 14;
 /** ノブが基準リングから離れられる最大距離 (px)。 */
 const KNOB_RADIUS_PX = 44;
-/** 連続歩行の間隔 (十字キー時代の HOLD_REPEAT_INTERVAL と同じ体感)。 */
-const STEP_INTERVAL_MS = 170;
 /** マップの外周この幅 (px) はスティックが反応しない素通しゾーン。
  *  端から始まるタッチはページスクロールに渡る (「スクロールしたいのに移動に
  *  なってしまう」= 実機で起きた)。
  *  注: touch-action は要素単位の宣言なので、イベントを無視するだけでは
  *  スクロールは復活しない — 反応領域そのものを inset で絞る必要がある。 */
 const EDGE_PASS_PX = 36;
-/** 即時歩行 (方向転換時) の最小間隔。ジッタ由来の軸反転バーストを抑える。 */
-const MIN_STEP_GAP_MS = Math.floor(STEP_INTERVAL_MS / 2);
 /** 軸を切り替えるのに必要な優位マージン (現在軸の 1.25 倍を要求)。
  *  斜め 45° 付近で up/right が毎フレーム反転するのを防ぐ。 */
 const AXIS_HYSTERESIS = 1.25;
@@ -94,9 +91,6 @@ export function VirtualStick({
       return false;
     }
   });
-  const dirRef = useRef<StickDir | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastStepAtRef = useRef(0);
   /** ドラッグ原点 (client 座標)。rect を毎 move 読むとレイアウト強制 + ドラッグ中の
    *  コンテナ移動でベクトルが歪む (レビュー指摘) ため、ベクトルは client 座標差分。 */
   const originRef = useRef<{ clientX: number; clientY: number } | null>(null);
@@ -109,22 +103,14 @@ export function VirtualStick({
   const downRef = useRef<{ t: number; x: number; y: number; cx: number; cy: number; minSide: number } | null>(null);
   const movedRef = useRef(false);
 
-  const step = useCallback((dir: StickDir) => {
-    lastStepAtRef.current = Date.now();
+  const pacerRef = useRef<WalkPacer | null>(null);
+  pacerRef.current ??= createWalkPacer((dir) => {
     movedRef.current = true; // 1 歩でも歩いたらタップではない
     onMoveRef.current(dir);
-  }, []);
-
-  const restartInterval = useCallback(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      if (dirRef.current) step(dirRef.current);
-    }, STEP_INTERVAL_MS);
-  }, [step]);
+  });
 
   const stop = useCallback(() => {
-    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-    dirRef.current = null;
+    pacerRef.current?.stop();
     pointerIdRef.current = null;
     originRef.current = null;
     setStick(null);
@@ -134,16 +120,10 @@ export function VirtualStick({
   /** ベクトルを方向に反映する (setState の updater 外で呼ぶこと — updater は純粋に保つ)。 */
   const applyVector = useCallback(
     (dx: number, dy: number) => {
-      const dir = stickDirFor(dx, dy, dirRef.current);
-      if (dir === dirRef.current) return;
-      dirRef.current = dir;
-      if (dir) {
-        // 方向確定/転換: 最小間隔を守って 1 歩 + 周期を張り直す (2 連歩防止)
-        if (Date.now() - lastStepAtRef.current >= MIN_STEP_GAP_MS) step(dir);
-        restartInterval();
-      }
+      const pacer = pacerRef.current!;
+      pacer.setDir(stickDirFor(dx, dy, pacer.dir));
     },
-    [restartInterval, step],
+    [],
   );
 
   const dismissHint = useCallback(() => {
@@ -156,12 +136,14 @@ export function VirtualStick({
       if (pointerIdRef.current !== null) return; // マルチタッチの 2 本目は無視
       if (e.pointerType === 'mouse' && e.button !== 0) return; // 右/中ドラッグでは歩かない
       e.preventDefault();
+      // 残っている文字選択があると、スマホでは指の動きが選択の伸ばしに取られる (#996)
+      clearStraySelection();
       e.currentTarget.setPointerCapture(e.pointerId);
       pointerIdRef.current = e.pointerId;
       originRef.current = { clientX: e.clientX, clientY: e.clientY };
       const rect = e.currentTarget.getBoundingClientRect();
       setStick({ ox: e.clientX - rect.left, oy: e.clientY - rect.top, dx: 0, dy: 0 });
-      dirRef.current = null;
+      pacerRef.current?.stop();
       movedRef.current = false;
       downRef.current = {
         t: Date.now(),
@@ -171,10 +153,9 @@ export function VirtualStick({
         cy: rect.top + rect.height / 2,
         minSide: Math.min(rect.width, rect.height),
       };
-      restartInterval();
       dismissHint();
     },
-    [restartInterval, dismissHint],
+    [dismissHint],
   );
 
   const onPointerMove = useCallback(

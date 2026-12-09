@@ -22,6 +22,7 @@ import {
 } from './statuses.js';
 import type { Element } from './elements.js';
 import { resolveTargets, type SkillTarget, type CombatSides } from './combat-target.js';
+import { rolledHeal } from './heal-roll.js';
 
 /** ダメージの基準にする支配ステータス。int は魔撃 (必中・防御半減)、agi/luk は物理。 */
 export type DamageStat = 'atk' | 'int' | 'agi' | 'luk' | 'def';
@@ -95,15 +96,16 @@ export type SkillEffect =
     }
   | {
       kind: 'heal';
-      /** maxHp に対する回復割合 */
-      ratio: number;
+      /** maxHp に対する回復割合 (とくぎ)。どうぐは amount (決まった量。D-REVIVE-001) を使う */
+      ratio?: number;
+      amount?: number;
       /** 対象。self=使用者 / oneAlly=選んだ味方 1 人 (1 人戦は自分) / allAllies=味方全体 (巫女の全体回復)。未指定は self。 */
-      target?: 'self' | 'oneAlly' | 'allAllies';
+      target?: 'self' | 'oneAlly' | 'allAllies' | 'oneDownAlly';
     }
   | {
       kind: 'cleanse';
-      /** 状態異常回復 (浄化/払串)。self=使用者 / oneAlly=選んだ味方 (治療のどうぐ) / allAllies=味方全体。デバフのみ除去 (バフは残す)。 */
-      target: 'self' | 'oneAlly' | 'allAllies';
+      /** 状態異常回復 (浄化/払串)。self=使用者 / oneAlly=選んだ味方 (治療のどうぐ) / allAllies=味方全体。デバフのみ除去 (バフは残す)。敵へは強化を消す (うちけし。cancel-statuses.ts) */
+      target: 'self' | 'oneAlly' | 'allAllies' | 'oneEnemy' | 'allEnemies';
     }
   | {
       kind: 'restoreMp';
@@ -121,13 +123,14 @@ export type SkillEffect =
       status: StatusId;
       /** 対象。self=使用者 / enemy=単体敵 / allEnemies=敵全体 (デバフ) / allAllies=味方全体 (バフ)。
        *  マルチ戦闘 (#453) 用に allEnemies/allAllies を追加。ソロでは enemy=allEnemies=単体。 */
-      target: 'self' | 'enemy' | 'allEnemies' | 'allAllies';
+      target: 'self' | 'enemy' | 'allEnemies' | 'allAllies' | 'oneAlly'; // oneAlly = 選んだ味方 1 人 (補助の じゅもん D-SUPPORT-001)
       chance?: number;
       turns?: number;
       magnitude?: number;
       /** magnitude への int 連動 (破滅の予言など。付与時に +round(attacker.int × magIntBonus))。
        *  ダメージ系状態 (doomMark/poison) を int キャスターのステで伸ばすのに使う。 */
       magIntBonus?: number;
+      lasting?: boolean; // 戦いのおわりまで続く (能力で消されるまで。補助の じゅもん D-SUPPORT-002。cancel-statuses.ts)
     };
 
 export interface SkillDef {
@@ -290,16 +293,14 @@ const fixedDamageHandler: EffectHandler = (effect, ctx) => {
   });
 };
 
-/** 回復のとくぎで戻る HP (対象の maxHp の割合)。戦闘とフィールド (D-PARTY-003) で同じ値。 */
-export const healAmount = (maxHp: number, ratio: number): number => Math.round(maxHp * ratio);
 /** heal: 対象 (resolveTargets 済みの ctx.defender) の maxHp 割合ぶん回復。self は defender=attacker、
  *  allAllies は各味方に解決される (runSkillMulti が対象ごとに defender を差し替える)。 */
 const healHandler: EffectHandler = (effect, ctx) => {
   if (effect.kind !== 'heal') return;
   const { defender, events, skillName } = ctx;
-  const heal = healAmount(defender.maxHp, effect.ratio);
+  const heal = rolledHeal(effect, defender.maxHp, ctx.attacker.luk, ctx.rng), down = defender.hp <= 0; // 幅と うん (D-HEAL-RANGE-001)・倒れた人を起こす (D-REVIVE-001)
   defender.hp = Math.min(defender.maxHp, defender.hp + heal);
-  events.push({ actor: ctx.actorSide ?? 'player', text: `${defender.name}は${skillName}! HPが${heal}回復。` });
+  events.push({ actor: ctx.actorSide ?? 'player', text: down ? `${skillName}で ${defender.name}が いきかえった! (HP ${defender.hp})` : `${defender.name}は${skillName}! HPが${heal}回復。` });
 };
 
 /** cleanse: 味方対象のデバフを除去 (浄化)。バフは残す。self は使用者、それ以外は解決済みの味方。 */

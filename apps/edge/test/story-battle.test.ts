@@ -47,7 +47,7 @@ function pds(seed: GameState) {
     const k = key(b.collection), cur = store.get(k);
     if (b.swapRecord === null && cur) return json(400, { error: 'InvalidSwap' });
     if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
-    if (url.includes('deleteRecord')) { store.delete(k); return json(200, {}); }
+    if (url.includes('deleteRecord')) { store.delete(k); return json(200, cur ? { commit: { cid: 'cm', rev: 'r' } } : {}); }
     store.set(k, { value: b.record, cid: `c${++n}` });
     return json(200, { uri: 'x', cid: `c${n}` });
   }) as unknown as typeof fetch;
@@ -56,9 +56,10 @@ function pds(seed: GameState) {
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'),
-  mon('weak', { storyOnly: true, hp: 1, stats: [1, 1, 1, 1, 1] }),
+  // weak・runner は tier2 (下駄 4.3)。tier1 の下駄は 10 なので、弱い敵の stats が効かなくなる (D-BALANCE-002)。
+  mon('weak', { storyOnly: true, tier: 2, hp: 1, stats: [1, 1, 1, 1, 1] }),
   mon('strong', { storyOnly: true, tier: 3, level: 99, hp: 9999, stats: [999, 999, 1, 1, 1] }),
-  mon('runner', { storyOnly: true, hp: 9999, stats: [1, 999, 999, 1, 1], ability: 'fleer' })];
+  mon('runner', { storyOnly: true, tier: 2, hp: 9999, stats: [1, 999, 999, 1, 1], ability: 'fleer' })];
 
 /** walkable な (10,10) の隣を探す。 */
 function step() {
@@ -94,9 +95,9 @@ describe('ストーリー戦 (D-STORY-009)', () => {
   afterAll(() => { setStory(null); setGameQuests(null); setNpcs(null); setMonsterOverrides(TEST_MONSTERS); });
   afterEach(() => { globalThis.fetch = orig; });
 
-  const sealed = async (env: ResolverEnv, id: string) => {
+  const sealed = async (env: ResolverEnv, id: string, state = GS()) => {
     const { storyBattleById } = await import('@aozoraquest/core');
-    return sealEncounter(env, USER, GS(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById(id));
+    return sealEncounter(env, USER, state, 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById(id));
   };
 
   it('パワー 0 でも勝てば winFlag が立つ。canFlee:false は flee を 400 で拒否し、撃破タイルは記録しない', async () => {
@@ -120,10 +121,12 @@ describe('ストーリー戦 (D-STORY-009)', () => {
     globalThis.fetch = m.fn;
     expect((await fight(env, (await sealed(env, 'b-strong')).battleId, 'attack')).outcome).toBe('lose');
     expect(m.gs().flags).toEqual(['lost-strong']);
-    const m2 = pds(GS());
+    // HP の多い主人公にする。にげるは 25% (fleeMin) なので、HP 28 では逃げきる前に倒れることがあった (#857)。
+    const sturdy = GS({ jobXp: { warrior: 5000 } });
+    const m2 = pds(sturdy);
     globalThis.fetch = m2.fn;
     // fleer の敵でも monster-fled にならない。数ターン様子を見てから こちらが逃げる
-    const run = await sealed(env, 'b-run');
+    const run = await sealed(env, 'b-run', sturdy);
     let outcome = 'ongoing';
     for (let turn = 0; outcome === 'ongoing'; turn++) outcome = (await handleTurn(env, USER, run.battleId, turn, turn < 5 ? 'guard' : 'flee', NOW)).outcome;
     expect(outcome).toBe('fled');

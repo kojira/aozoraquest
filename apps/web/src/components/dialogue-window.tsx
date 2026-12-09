@@ -30,6 +30,7 @@ import { StoryEffectLayer } from './story-effect-layer';
 import { storyEffectState, transientStoryEffects } from '@/lib/story-effects';
 import { useLineVoice } from '@/lib/tts/use-line-voice';
 import { VoiceToggle } from './voice/voice-toggle';
+import { soundPlayer } from '@/lib/sound/sound-player';
 
 const CHAR_MS = 45;
 
@@ -235,7 +236,11 @@ export function DialogueWindow({
   // 窓全体の絵は、その持ち主 (同じ名前) の行だけに使う。ほかの話者の行に流用しない (#907: 会話イラストの
   // 無い NPC の名前の横に、話しかけた相手の絵が出ていた)。
   const ownerPortrait: DialogueLine['portrait'] = portrait && { ...portrait, name: withCharacterNames(portrait.name) };
-  const shownPortrait = line.speaker ? line.portrait ?? (ownerPortrait?.name === line.speaker ? ownerPortrait : undefined) : undefined;
+  const storyState = effectsShown ? storyEffectState(lines, st.index) : undefined;
+  const speakerPortrait = line.speaker ? line.portrait ?? (ownerPortrait?.name === line.speaker ? ownerPortrait : undefined) : undefined;
+  // 場面の絵 (show) が出ているあいだは、マップのドット絵を拡大した代わりの絵を重ねない (D-STORY-X-002: 大きな仮面の
+  // あごに小さな顔が乗って見えた)。話者は名前の札で分かる。会話イラストはこれまでどおり絵の前に出す。
+  const shownPortrait = speakerPortrait?.mapSprite && storyState?.shown ? undefined : speakerPortrait;
 
   const renderChoice = (c: DialogueChoice) => (
     <button
@@ -261,6 +266,7 @@ export function DialogueWindow({
           }
         };
         const retry = () => { if (choosingRef.current === chosen) choosingRef.current = null; };
+        soundPlayer.playSe('confirm');
         try {
           const result = c.onSelect();
           if (result && typeof result.then === 'function') {
@@ -298,8 +304,8 @@ export function DialogueWindow({
         className="aq-dialogue-backdrop"
         style={{ position: 'fixed', inset: 0, zIndex: DIALOGUE_BACKDROP_Z, cursor: 'pointer' }}
       />
-      {effectsShown && (
-        <StoryEffectLayer state={storyEffectState(lines, st.index)} transient={transientStoryEffects(line, reduced)}
+      {storyState && (
+        <StoryEffectLayer state={storyState} transient={transientStoryEffects(line, reduced)}
           playKey={`${stepKey(step)}:${st.index}`} reduced={reduced} />
       )}
       {/* 窓本体: 'viewport' は footer 際に固定、'map' は直近の position:relative 祖先

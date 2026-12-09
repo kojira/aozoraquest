@@ -1,5 +1,5 @@
 import type { Agent } from '@atproto/api';
-import { assertNpcImage, assertNpcImageDimensions, inspectNpcImage, npcExpressionImage, NPC_IMAGE_BYTES, parseNpcLine, type NpcDef, type NpcImage, type NpcImageKind } from '@aozoraquest/core';
+import { assertNpcImage, assertNpcImageDimensions, inspectNpcImage, isNarrationLine, npcExpressionImage, NPC_IMAGE_BYTES, parseNpcLine, type NpcDef, type NpcImage, type NpcImageKind } from '@aozoraquest/core';
 import type { DialogueLine } from './dialogue';
 import { getPrimaryAdminDid } from './runtime-config';
 import { npcVoice } from './tts/tts-voice';
@@ -26,12 +26,15 @@ export function npcImageUrl(id: string, kind: NpcImageKind, image: NpcImage, exp
  * 登録済みの表情画像があればその行だけの portrait にする。無ければ窓の通常 portrait のまま。
  * 演出タグ `[fx:…]` (E2) はその行の effects にする (お知らせと同じ演出層が再生する)。
  * Blueskyちゃん (見た目 bluesky) の行には声の印 voice を付ける (D-TTS-001)。
+ * 全体が「（…）」の行は地の文: 話者・絵・声を付けない (core の isNarrationLine。D-HOMURA-SHOW-001)。
  */
 export function npcDialogueLines(npc: Pick<NpcDef, 'id' | 'name' | 'expressionImages' | 'spritePreset'>, lines: readonly string[],
   imageUrl: (expression: string, image: NpcImage) => string = (expression, image) => npcImageUrl(npc.id, 'portrait', image, expression)): DialogueLine[] {
   const voice = npcVoice(npc);
   return lines.map((raw) => {
     const { expression, effects, text } = parseNpcLine(raw);
+    // 全体が（…）の行は地の文 (D-HOMURA-SHOW-001)。名前・絵・声を付けない。
+    if (isNarrationLine(raw)) return { text, ...(effects ? { effects } : {}) };
     const image = npcExpressionImage(npc, expression);
     return { speaker: npc.name, text, ...(image && expression ? { portrait: { src: imageUrl(expression, image), name: npc.name } } : {}),
       ...(effects ? { effects } : {}), ...(voice ? { voice: { voice, ...(expression ? { expression } : {}) } } : {}) };

@@ -3,13 +3,17 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4179);
 
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
-    server: { host: '127.0.0.1', port: 4179, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/dialogue-window.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ hasTouch: true });
@@ -27,7 +31,7 @@ for (const width of [320, 390, 1280]) {
     // check could let it finish. Freeze page timers; the rest of the test advances by clicks.
     await page.clock.install();
     await page.clock.pauseAt(Date.now() + 1000);
-    await page.goto('http://127.0.0.1:4179/e2e/fixtures/dialogue-window.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/dialogue-window.html`);
     const body = page.locator('.aq-dialogue-pane').last();
     const backdrop = page.locator('.aq-dialogue-backdrop');
     const image = page.getByRole('img');
@@ -102,7 +106,7 @@ for (const width of [320, 390, 1280]) {
 test('DialogueWindow viewport remains content-sized and footer-anchored', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('http://127.0.0.1:4179/e2e/fixtures/dialogue-window.html?viewport');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/dialogue-window.html?viewport`);
   const body = page.locator('.aq-dialogue-pane').last();
   await expect(page.locator('.aq-dialogue-next')).toBeVisible();
   const before = (await body.boundingBox())!;

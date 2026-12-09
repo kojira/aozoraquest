@@ -2,18 +2,29 @@ import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, ty
 import type { Agent } from '@atproto/api';
 import type { InteriorMap } from '@aozoraquest/core';
 import type { DialogueChoice, DialogueLine } from '@/lib/dialogue';
-import { serverInnRest, WorldServerError } from '@/lib/world-server';
+import { serverInnRest, serverShrinePray, WorldServerError, type ServerInnRestResult, type ServerParty } from '@/lib/world-server';
+import { restedParty } from '@/lib/use-field-heal';
 import { hereName, sceneDialogue } from '@/lib/scene-dialogue';
 import type { Vitals } from '@/lib/world-view';
+import { soundPlayer } from '@/lib/sound/sound-player';
 
-/** 宿屋の会話の段 (#766)。ask の段だけ はい/いいえ を出す。 */
-export interface InnTalk { lines: DialogueLine[]; ask?: { price: number } }
+/** 宿屋・ほこら の会話の段 (#766・D-REVIVE-001)。ask の段だけ はい/いいえ を出す。 */
+export interface InnTalk { lines: DialogueLine[]; ask?: { price: number; shrine?: boolean } }
+
+const newRkey = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** 宿の人の一言: 倒れた仲間は宿では起きないので、ほこら を教える (D-REVIVE-001)。 */
+export function innDownedLine(who: string, downed: ServerInnRestResult['downed']): DialogueLine[] {
+  if (!downed?.count) return [];
+  const where = downed.shrineTown ? `「${downed.shrineTown}」の ほこら` : 'ほこら';
+  return [{ speaker: who, text: `たおれた おなかまは、ここで ねても めを さましません。${where}で おいのりを してもらいなさい。` }];
+}
 
 /**
  * 宿屋の扉に入ったら開く会話 (#766)。扉に入るだけでは泊まらず、「はい」のときだけ
  * `/api/inn/rest` を呼ぶ。満タンか・残高が足りるかは edge が決める (client で先に止めない)。
  */
-export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef }: {
+export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef, setParty }: {
   agent: Agent | null;
   moveBusyRef: MutableRefObject<boolean>;
   tokenRef: MutableRefObject<string | undefined>;
@@ -22,6 +33,8 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
   setServerPower: Dispatch<SetStateAction<number | null>>;
   scheduleSave: () => void;
   waitForFreshDirectionRef: MutableRefObject<boolean>;
+  /** ほこらで起きた仲間・宿屋で休んだ仲間を world の party に (D-REVIVE-001・D-HUD-PARTY-001)。 */
+  setParty?: Dispatch<SetStateAction<ServerParty>>;
 }) {
   const [innTalk, setInnTalkState] = useState<InnTalk | null>(null);
   // 入力ガードは state の再描画を待たずに読む (選んだ直後の onDone もこれで比べる)。
@@ -39,6 +52,36 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
     setInnTalk({ lines, ask: { price: inn.price } });
   }, [setInnTalk]);
 
+  /** ほこらのマスに立ったら、おそなえ をして いのるか聞く (D-REVIVE-001)。 */
+  const openShrine = useCallback((shrine: { price: number; name?: string }) => {
+    const who = shrine.name ?? 'ほこらの まもりびと';
+    whoRef.current = who;
+    setInnTalk({ lines: [{ speaker: who, text: `たおれた おなかまを、かみさまに おこしてもらいましょうか。おそなえは ${shrine.price} パワーです。` }], ask: { price: shrine.price, shrine: true } });
+  }, [setInnTalk]);
+
+  const pray = async () => {
+    if (!agent || moveBusyRef.current) return;
+    const who = whoRef.current;
+    moveBusyRef.current = true;
+    setInnBusy(true);
+    try {
+      const res = await serverShrinePray(agent, newRkey(), tokenRef.current);
+      setServerPower(res.power);
+      if (res.party && setParty) setParty(res.party);
+      if (res.denied) setInnTalk({ lines: [{ speaker: who, text: `おそなえは ${res.denied.price} パワーです。…パワーが たりない (今${res.power})。` }] });
+      else if (res.revived.length === 0) setInnTalk({ lines: [{ speaker: who, text: 'いまは たおれている おなかまは いないようですね。' }] });
+      else {
+        soundPlayer.playJingle('inn');
+        setInnTalk({ lines: [{ text: `おそなえを した (パワー -${res.paid})。${res.revived.map((r) => `${r.name}が いきかえった! (HP ${r.hp})`).join(' ')}` }] });
+      }
+    } catch (e) {
+      setInnTalk({ lines: [{ text: e instanceof WorldServerError ? e.message : '通信に失敗した…' }] });
+    } finally {
+      moveBusyRef.current = false;
+      setInnBusy(false);
+    }
+  };
+
   const rest = async () => {
     if (!agent || moveBusyRef.current) return;
     const who = whoRef.current;
@@ -49,6 +92,7 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
       if (res.inn) {
         setServerPower(res.inn.power);
         if (res.inn.paid > 0) {
+          soundPlayer.playJingle('inn');
           const cur = wsRef.current;
           if (cur) {
             const next = { ...cur, hp: null, mp: null };
@@ -56,14 +100,16 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
             setWs(next);
             scheduleSave();
           }
+          setParty?.(restedParty);
           setInnTalk({ lines: [
-            { text: `${who}に泊まった (パワー -${res.inn.paid})。すっかり元気になった!` },
+            { text: `${who}に泊まった (パワー -${res.inn.paid})。${res.downed?.count ? '' : 'すっかり元気になった!'}` },
             ...sceneDialogue('inn.thanks', { here: hereName(who) }),
+            ...innDownedLine(who, res.downed),
           ] });
-        } else setInnTalk({ lines: [{ text: `「${who}」…今はよく眠れているようだ。` }] });
+        } else setInnTalk({ lines: [{ text: `「${who}」…今はよく眠れているようだ。` }, ...innDownedLine(who, res.downed)] });
       } else if (res.innDenied) {
         setServerPower(res.innDenied.power);
-        setInnTalk({ lines: [{ text: `${who}「一晩${res.innDenied.price}パワーだよ」…パワーが足りない (今${res.innDenied.power})。` }] });
+        setInnTalk({ lines: [{ text: `${who}「一晩${res.innDenied.price}パワーだよ」…パワーが足りない (今${res.innDenied.power})。` }, ...innDownedLine(who, res.downed)] });
       }
     } catch (e) {
       setInnTalk({ lines: [{ text: e instanceof WorldServerError ? e.message : '通信に失敗した…' }] });
@@ -74,8 +120,9 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
   };
 
   const innChoices: DialogueChoice[] | undefined = innTalk?.ask ? [
-    { label: 'はい', onSelect: rest },
+    { label: 'はい', onSelect: innTalk.ask.shrine ? pray : rest },
     { label: 'いいえ', onSelect: () => {
+      if (innTalk.ask?.shrine) { waitForFreshDirectionRef.current = true; setInnTalk(null); return; }
       // inn.decline が無ければ窓を出さずに閉じる。
       const lines = sceneDialogue('inn.decline', { here: hereName(whoRef.current) });
       if (lines.length) setInnTalk({ lines });
@@ -90,5 +137,5 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
     setInnTalk(null);
   };
 
-  return { innTalk, innTalkRef, innBusy, innChoices, openInn, innDone };
+  return { innTalk, innTalkRef, innBusy, innChoices, openInn, openShrine, innDone };
 }

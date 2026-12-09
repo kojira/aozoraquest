@@ -15,11 +15,17 @@
  */
 
 import { ITEMS } from './battle.js';
+import { isShopForbiddenItem, shopForbiddenDef } from './revive.js';
+import type { StatusId } from './statuses.js';
+import { JOB_SET_MIN_TIER, jobGradeSet } from './job-shop-set.js';
 import type { Archetype } from './types.js';
+import { isNovice, type HeroClass } from './novice.js';
 import { tierForRegion, worldOverlay } from './world.js';
 import { shopOverrideAt } from './shop-data.js';
 import type { Town } from './world.js';
 import { ELEMENT_LABELS, type Element } from './elements.js';
+import { STONE_IDS, allStoneIds, stonePrice } from './mana-stones.js';
+import { townTheme } from './town-theme.js';
 
 /** mulberry32 (battle.ts の createRng と同型)。battle → equipment の import を
  *  可能にするため循環を避けてローカルに持つ。 */
@@ -106,14 +112,21 @@ export interface EquipmentDef {
   hands?: 1 | 2;
   /** 1 職専用 (指定があればカテゴリ不問でそのジョブのみ装備可)。 */
   jobOnly?: Archetype;
-  /** 品揃え生成の階級。1=初級 2=中位 3=上位 (特色枠)。 */
-  grade: 1 | 2 | 3;
+  /** 装備の段階 (1〜6。D-ENDGAME-001)。grade g の品は tier g 以上の店に並ぶ。値の目安は gear-ladder.ts。 */
+  grade: 1 | 2 | 3 | 4 | 5 | 6;
   /** 値札: あおぞらパワー + 素材個数 (素材の種類は店側が地域ドロップから決める)。 */
   price: { power: number; materials: number };
   /** 属性 (D-ELEM-001)。武器は通常攻撃の属性、防具 (頭・胴・足・お守り) は守りの染まり (gear-element.ts)。 */
   element?: Element;
   /** カジノの景品 (D-CASINO-001)。店の品ぞろえ・置きアイテムには出せない。 */
   casinoOnly?: boolean;
+  /** **貴重な装備** (D-RARE-GEAR-001)。店・生成の品ぞろえ・職の枠・バザーに出ない (isShopForbiddenEquipment)。値札は 0。
+   *  まれなドロップ・本編の報酬・宝箱・サイドストーリーの選ぶ報酬で手に入る。 */
+  precious?: boolean;
+  /** 着ている間 効かない状態異常 (戦闘の Combatant.statusResist に入る。gear-passives.ts)。 */
+  statusResist?: StatusId[];
+  /** 着ている間のパッシブ (GEAR_PASSIVES の id。gear-passives.ts)。 */
+  passive?: string;
 }
 
 /** 装備適性マトリクス。common/cloth/charm は暗黙 ○。 */
@@ -135,6 +148,9 @@ export const JOB_EQUIP_KINDS: Record<Archetype, readonly EquipKind[]> = {
   artist: ['dagger', 'lucky', 'light', 'robe'],
   miko: ['staff', 'lucky', 'robe'],
 };
+
+/** 見習い (D-DIAG-GATE-001) が着られる種類 (common/cloth/charm のほか)。職の専用品は着られない。 */
+export const NOVICE_EQUIP_KINDS: readonly EquipKind[] = ['sword', 'dagger', 'light'];
 
 /** ジョブ専用武器 (中位 +8 / 上位 +14)。効果は原則支配ステータスだが、職の
  *  構造的弱点は bonusMid/bonusHigh の複合効果で補完できる (将軍: 支配ステの
@@ -181,7 +197,7 @@ export const EQUIPMENT: EquipmentDef[] = [
   { id: 'wp-travel-sword', name: 'たびのつるぎ', slot: 'weapon', kind: 'common', bonus: { atk: 7 }, grade: 2, price: { power: 14, materials: 3 } },
   // 両手武器 (#609): 盾を捨てるぶん同 grade の片手より atk 高め (数値は暫定)
   { id: 'wp-great-club', name: 'おおきづち', slot: 'weapon', kind: 'common', hands: 2, bonus: { atk: 7 }, grade: 1, price: { power: 12, materials: 2 } },
-  { id: 'wp-great-sword', name: 'グレートソード', slot: 'weapon', kind: 'sword', hands: 2, bonus: { atk: 13 }, grade: 2, price: { power: 24, materials: 4 } },
+  { id: 'wp-great-sword', name: 'グレートソード', slot: 'weapon', kind: 'sword', hands: 2, bonus: { atk: 13 }, grade: 2, price: { power: 11, materials: 4 } },
   // ─── 系統カテゴリ武器 (初級 +4、意匠なしの汎用) ───
   { id: 'wp-axe', name: '戦斧', slot: 'weapon', kind: 'axe', bonus: { atk: 4 }, grade: 1, price: { power: 10, materials: 2 } },
   { id: 'wp-swift-dagger', name: '疾風の短刀', slot: 'weapon', kind: 'dagger', bonus: { agi: 4 }, grade: 1, price: { power: 10, materials: 2 } },
@@ -213,26 +229,26 @@ export const EQUIPMENT: EquipmentDef[] = [
   // ─── 盾 (#609)。片手が空いているときだけ持てる。両手盾は武器と併用不可 ───
   { id: 'sh-wood', name: '木の盾', slot: 'shield', kind: 'shield', bonus: { def: 3 }, grade: 1, price: { power: 6, materials: 1 } },
   { id: 'wp-iron-shield', name: '鉄の盾', slot: 'shield', kind: 'shield', bonus: { def: 4 }, grade: 1, price: { power: 10, materials: 2 } },
-  { id: 'sh-tower', name: '騎士の大盾', slot: 'shield', kind: 'shield', hands: 2, bonus: { def: 12 }, grade: 2, price: { power: 22, materials: 4 } },
+  { id: 'sh-tower', name: '騎士の大盾', slot: 'shield', kind: 'shield', hands: 2, bonus: { def: 12 }, grade: 2, price: { power: 9, materials: 4 } },
   // ─── 頭 (#609) ───
   { id: 'hd-leather-hat', name: 'かわのぼうし', slot: 'head', kind: 'cloth', bonus: { def: 2 }, grade: 1, price: { power: 5, materials: 1 } },
-  { id: 'hd-iron-helm', name: '鉄かぶと', slot: 'head', kind: 'heavy', bonus: { def: 7 }, grade: 2, price: { power: 16, materials: 3 } },
-  { id: 'hd-sage-hood', name: 'かしこさのずきん', slot: 'head', kind: 'robe', bonus: { def: 4, int: 2 }, grade: 2, price: { power: 16, materials: 3 } },
+  { id: 'hd-iron-helm', name: '鉄かぶと', slot: 'head', kind: 'heavy', bonus: { def: 7 }, grade: 2, price: { power: 5, materials: 3 } },
+  { id: 'hd-sage-hood', name: 'かしこさのずきん', slot: 'head', kind: 'robe', bonus: { def: 4, int: 2 }, grade: 2, price: { power: 5, materials: 3 } },
   // ─── 足 (#609) ───
   { id: 'ft-cloth-shoes', name: 'ぬののくつ', slot: 'feet', kind: 'cloth', bonus: { def: 1, agi: 1 }, grade: 1, price: { power: 4, materials: 1 } },
-  { id: 'ft-leather-boots', name: 'かわのブーツ', slot: 'feet', kind: 'light', bonus: { def: 3, agi: 2 }, grade: 2, price: { power: 14, materials: 3 } },
-  { id: 'ft-iron-greaves', name: '鉄のすねあて', slot: 'feet', kind: 'heavy', bonus: { def: 6 }, grade: 2, price: { power: 16, materials: 3 } },
+  { id: 'ft-leather-boots', name: 'かわのブーツ', slot: 'feet', kind: 'light', bonus: { def: 3, agi: 2 }, grade: 2, price: { power: 5, materials: 3 } },
+  { id: 'ft-iron-greaves', name: '鉄のすねあて', slot: 'feet', kind: 'heavy', bonus: { def: 6 }, grade: 2, price: { power: 5, materials: 3 } },
   // ─── 防具 ───
   { id: 'ar-cloth', name: 'ぬののふく', slot: 'armor', kind: 'cloth', bonus: { def: 5 }, grade: 1, price: { power: 4, materials: 1 } },
   { id: 'ar-leather', name: 'かわのよろい', slot: 'armor', kind: 'cloth', bonus: { def: 5 }, grade: 1, price: { power: 8, materials: 2 } },
   { id: 'ar-travel-cloak', name: 'たびのマント', slot: 'armor', kind: 'cloth', bonus: { def: 15 }, grade: 2, price: { power: 14, materials: 3 } },
-  { id: 'ar-iron', name: '鉄のよろい', slot: 'armor', kind: 'heavy', bonus: { def: 15 }, grade: 2, price: { power: 20, materials: 4 } },
-  { id: 'ar-nimble', name: 'かるわざの衣', slot: 'armor', kind: 'light', bonus: { def: 15, agi: 3 }, grade: 2, price: { power: 20, materials: 4 } },
-  { id: 'ar-scholar', name: 'まなびのローブ', slot: 'armor', kind: 'robe', bonus: { def: 15, int: 3 }, grade: 2, price: { power: 20, materials: 4 } },
-  { id: 'ar-fortune', name: 'しあわせの衣', slot: 'armor', kind: 'light', bonus: { def: 15, luk: 3 }, grade: 2, price: { power: 20, materials: 4 } },
+  { id: 'ar-iron', name: '鉄のよろい', slot: 'armor', kind: 'heavy', bonus: { def: 15 }, grade: 2, price: { power: 8, materials: 4 } },
+  { id: 'ar-nimble', name: 'かるわざの衣', slot: 'armor', kind: 'light', bonus: { def: 15, agi: 3 }, grade: 2, price: { power: 8, materials: 4 } },
+  { id: 'ar-scholar', name: 'まなびのローブ', slot: 'armor', kind: 'robe', bonus: { def: 15, int: 3 }, grade: 2, price: { power: 8, materials: 4 } },
+  { id: 'ar-fortune', name: 'しあわせの衣', slot: 'armor', kind: 'light', bonus: { def: 15, luk: 3 }, grade: 2, price: { power: 8, materials: 4 } },
   // ─── お守り (W6a はステータス系のみ。挙動系 (回避/にげる/ドロップ/MP減) は
   //     戦闘エンジンへのフック実装とセットで後続 PR — 効かない品は店に出さない) ───
-  { id: 'ch-life', name: 'いのちのペンダント', slot: 'charm', kind: 'charm', bonus: { maxHp: 3 }, grade: 2, price: { power: 16, materials: 3 } },
+  { id: 'ch-life', name: 'いのちのペンダント', slot: 'charm', kind: 'charm', bonus: { maxHp: 3 }, grade: 2, price: { power: 6, materials: 3 } },
   { id: 'ch-traveler', name: 'たびびとのおまもり', slot: 'charm', kind: 'charm', bonus: { def: 2 }, grade: 1, price: { power: 6, materials: 1 } },
   // ─── カジノの景品 (D-CASINO-001 r2)。コインでしか手に入らない (店に並ばない・値札はカジノの表) ───
   { id: 'wp-star-sword', name: 'ほしのつるぎ', slot: 'weapon', kind: 'common', bonus: { atk: 18, luk: 4 }, element: 'void', grade: 3, price: { power: 0, materials: 0 }, casinoOnly: true },
@@ -243,12 +259,18 @@ export const EQUIPMENT: EquipmentDef[] = [
 
 export const EQUIPMENT_BY_ID: Record<string, EquipmentDef> = Object.fromEntries(EQUIPMENT.map((e) => [e.id, e]));
 
+/** **店に並べてはいけない装備** (カジノの景品・貴重な装備)。きまりは どうぐ と同じ shopForbiddenDef (revive.ts) の 1 か所。 */
+export function isShopForbiddenEquipment(id: string): boolean {
+  const def = EQUIPMENT_BY_ID[id];
+  return !!def && shopForbiddenDef(def);
+}
+
 /** 装備できるか。jobOnly があればそれだけで判定 (カテゴリ不問)。 */
-export function canEquip(archetype: Archetype, def: EquipmentDef): boolean {
+export function canEquip(archetype: HeroClass, def: EquipmentDef): boolean {
   if (def.jobOnly) return def.jobOnly === archetype;
   if (def.kind === 'exclusive') return false; // jobOnly の付け忘れは安全側 (誰も装備不可)
   if (def.kind === 'common' || def.kind === 'cloth' || def.kind === 'charm') return true;
-  return JOB_EQUIP_KINDS[archetype].includes(def.kind);
+  return (isNovice(archetype) ? NOVICE_EQUIP_KINDS : JOB_EQUIP_KINDS[archetype]).includes(def.kind);
 }
 
 export interface GearBonus {
@@ -261,7 +283,7 @@ export interface GearBonus {
 }
 
 /** 装備 (id 列) の合計ボーナス。未知 id と装備不可の品は無視 (壊れたレコード耐性)。 */
-export function gearBonus(archetype: Archetype, equipIds: readonly string[]): GearBonus {
+export function gearBonus(archetype: HeroClass, equipIds: readonly string[]): GearBonus {
   const total: GearBonus = { atk: 0, def: 0, agi: 0, int: 0, luk: 0, maxHp: 0 };
   for (const id of equipIds) {
     const def = EQUIPMENT_BY_ID[id];
@@ -275,13 +297,12 @@ export function gearBonus(archetype: Archetype, equipIds: readonly string[]): Ge
 
 // ─── 素材のひきとり (素材 → パワー変換) ─────────────────────
 
-/** ひきとりチューニング (素材 → あおぞらパワー。無限ループ防止のためレートは低め)。
- *  レート根拠: 1 戦 = パワー 1 に対し**売却可能素材** (消耗品除く) の期待値は
- *  最大 ~0.7 個 (luk 上振れ cap 0.95) → 5:1 なら回収 ≤0.19 パワーの強い赤字 =
- *  戦闘→換金ループは成立しない (テストで cap 基準の最悪値を固定)。 */
+/** ひきとりチューニング (魔石 → あおぞらパワー。無限ループ防止のためレートは低め)。
+ *  レート根拠 (D-MATERIAL-001・#1069): 1 戦 = パワー 1 に対し、1 戦でもらえる魔石は平均 0.5〜1.4 個
+ *  (ひとり・群れなし・うん 16) → 15:1 なら回収 ≤0.1 パワーの強い赤字 = 戦闘→換金ループは成立しない。 */
 export const SALE_TUNING = {
-  /** この個数の素材 = パワー 1 */
-  materialsPerPower: 5,
+  /** この個数の魔石 = パワー 1 */
+  materialsPerPower: 15,
 } as const;
 
 /** 消耗品 (ひきとり対象外 — それぞれ固有の使い道がある)。後ろ 8 品は戦闘用のどうぐ (D-ITEM-001)。 */
@@ -290,23 +311,8 @@ export const CONSUMABLE_ITEMS: readonly string[] = [
   'nemuri-kona', 'shibire-bari', 'doku-bin', 'kemuri-dama', 'yowari-gusa', 'moroi-suna', 'chikara-no-mi', 'mamori-no-ha',
 ];
 
-/** ひきとり対象 (モンスター素材のみ)。battle.ts の MONSTERS drops と同期
- *  (equipment→battle は循環になるため静的リスト。整合はテストで固定)。 */
-export const SELLABLE_MATERIALS: readonly string[] = [
-  'slime-drop',
-  'red-jelly',
-  'metal-shard',
-  'bat-wing',
-  'dusk-wing',
-  'mush-spore',
-  'crimson-spore',
-  'golem-core',
-  'wisp-ember',
-  'serpent-scale',
-  'raven-feather',
-  'oni-horn',
-  'dragon-fang',
-];
+/** ひきとり対象 = 属性の魔石 5 種 (D-MATERIAL-001)。 */
+export const SELLABLE_MATERIALS: readonly string[] = allStoneIds();
 
 export function isSellableMaterial(id: string): boolean {
   // **だいじなもの (シナリオアイテム) は換金しない** (#426)。売れると進行に要るものを
@@ -372,15 +378,22 @@ export function craftLevelRoll(seed: number, luk: number): number {
   return pool[pool.length - 1]![0];
 }
 
-/** 強化値を適用した装備ボーナス: 主効果 (最大のボーナス) に +level (最低 1 は保証)。 */
+/** 強化 1 段あたりの伸び = 主効果の この割合 (D-ENDGAME-001 §A3)。+10 で 2 倍になり、1 段上の
+ *  grade の品と同じくらいになる (鍛えれば 1 段は飛べる)。以前は「主効果 + level」だったので、
+ *  値の小さい g1〜3 では +5 が 2 段ぶんになり、値の大きい g6 では +10 でも 1 割しか伸びなかった。 */
+export const FORGE_STEP_RATIO = 0.1;
+
+/** 強化値を適用した装備ボーナス: 主効果 (最大のボーナス) に 段 × 主効果 × FORGE_STEP_RATIO
+ *  (合計を四捨五入。強化していれば最低 ±1)。主効果は 1 未満にならない。 */
 export function bonusWithLevel(def: EquipmentDef, level: number): EquipmentDef['bonus'] {
   const lv = Math.max(CRAFT_TUNING.craftMin, Math.min(CRAFT_TUNING.levelMax, Math.round(level)));
   const entries = Object.entries(def.bonus).filter(([, v]) => v !== undefined) as Array<[string, number]>;
   if (entries.length === 0 || lv === 0) return { ...def.bonus };
   let primary = entries[0]!;
   for (const e of entries) if (e[1] > primary[1]) primary = e;
+  const delta = Math.sign(lv) * Math.max(1, Math.round(Math.abs(primary[1]) * FORGE_STEP_RATIO * Math.abs(lv)));
   const out: EquipmentDef['bonus'] = { ...def.bonus };
-  out[primary[0] as keyof EquipmentDef['bonus']] = Math.max(1, primary[1] + lv);
+  out[primary[0] as keyof EquipmentDef['bonus']] = Math.max(1, primary[1] + delta);
   return out;
 }
 
@@ -450,7 +463,7 @@ export function dropShieldIfHandsExceeded<T extends { weapon?: unknown; shield?:
  * **スロットと装備の slot が一致する品だけ**数える (weapon 枠に武器以外を書く・
  * 同じ強武器を 3 枠に書く、といったレコード直編集チートを弾く。W6c の正式入口)。
  */
-export function gearBonusFromGear(archetype: Archetype, gear: GearSelection): GearBonus {
+export function gearBonusFromGear(archetype: HeroClass, gear: GearSelection): GearBonus {
   const total: GearBonus = { atk: 0, def: 0, agi: 0, int: 0, luk: 0, maxHp: 0 };
   // 手数超過 (両手武器 + 盾) はここでも落とす — 戦闘値の入口なので、レコードを
   // 直接偽造されても超過分は 1 ポイントも効かない (#609)。
@@ -480,33 +493,15 @@ export interface ShopStock {
   consumables: string[];
   /** 装備 (EQUIPMENT の id)。特色枠のジョブ専用品を含む */
   equipment: string[];
-  /** この店の値札で要求される素材の種類 (price.materials の個数分)。
-   *  地域のモンスター素材から決定的に選ぶ — 「その地域で狩って買う」ループ */
+  /** 町のテーマの属性 (D-MATERIAL-001)。値札は `shopPriceStones` で、この属性と品の属性から決まる。 */
+  theme: Element;
+  /** 町の魔石 (= STONE_IDS[theme])。属性の無い品・どうぐは、値札の数だけこの魔石で払う。 */
   materialId: string;
 }
 
-/** 店が値札に使う素材の種類 (街ハッシュから決定的)。**その街の危険度で狩れる
- *  モンスターの素材から選ぶ** — 初版は全素材からのハッシュ乱択で、低危険度の
- *  街 23 件中 11 件が周辺で狩れない tier2 素材を要求し「素材が必要だから装備まで
- *  たどり着けない」詰みを作っていた。
- *  街の tier は `tierForRegion` (遭遇と同じ単一の正)。`tierForDanger` を直接呼ぶと
- *  リージョン固有の上書きが反映されず、遭遇 tier7 の街が tier3 の素材を要求する。
- *  素材 id は battle.ts の MONSTERS ドロップ表の直書き複製 — battle → equipment の
- *  既存依存があり MONSTERS から derive すると循環するため。テスト (equipment.test)
- *  が全街ぶんドロップ表と突き合わせて同期を保証する。 */
-/** 店の素材は tier ごと。**その帯の敵が実際に落とすものだけ**を並べる。
- *  帯を 2 tier ぶん幅で丸めていた頃は、tier1 の街が tier2 でしか落ちない
- *  wisp-ember を要求していた (= 一段上の地方まで行かないと値札が読めない)。 */
-const SHOP_MATERIALS_BY_TIER: readonly [readonly string[], readonly string[], readonly string[]] = [
-  ['slime-drop', 'bat-wing', 'mush-spore'], // tier1 (spawn 近辺)
-  ['dusk-wing', 'crimson-spore', 'wisp-ember'], // tier2
-  ['golem-core', 'serpent-scale', 'metal-shard'], // tier3 以上 (中盤〜)
-];
-/** tier → 素材帯。**equipment.test がこの関数で期待値を組む**ので、帯の定義を
- *  ここ 1 か所に閉じる (テスト側に同じ式を複製すると、敵の tier を動かしたときに
- *  片方だけ直して「テストは緑なのに店が地元で狩れない素材を要求する」に戻る)。 */
-export function shopMaterialBand(tier: number): 0 | 1 | 2 {
-  return Math.min(2, Math.max(0, tier - 1)) as 0 | 1 | 2;
+/** 帯 (tier → 0 始まりの段)。**equipment.test がこの関数で期待値を組む**ので、帯の定義をここ 1 か所に閉じる。 */
+export function shopMaterialBand(tier: number): number {
+  return Math.min(5, Math.max(0, tier - 1));
 }
 
 /**
@@ -519,13 +514,16 @@ export function shopMaterialBand(tier: number): 0 | 1 | 2 {
  * 実測で全 53 街のうち tier1 の 24 街に grade2 が 69 品・grade3 が 10 品並んでいた。
  */
 export function maxShopGradeForTier(tier: number): number {
-  return Math.min(3, Math.max(1, tier));
+  return Math.min(6, Math.max(1, tier));
 }
+/** 店の値札の魔石 (町の魔石の id)。 */
 export function shopMaterialFor(town: Town): string {
-  const tier = tierForRegion(town.region);
-  const pool = SHOP_MATERIALS_BY_TIER[shopMaterialBand(tier)]!;
-  const rng = shopRng(((town.x * 40503) ^ (town.y * 89917)) >>> 0);
-  return pool[Math.floor(rng() * pool.length)]!;
+  return STONE_IDS[townTheme(town, tierForRegion(town.region))];
+}
+
+/** その店で、その品を作る/買うときの魔石 (魔石の id → 個数)。品の属性があれば 3 分の 1 をその属性で払う。 */
+export function shopPriceStones(stock: Pick<ShopStock, 'theme'>, price: { materials: number }, element?: Element): Record<string, number> {
+  return stonePrice(price.materials, stock.theme, element);
 }
 
 /**
@@ -557,21 +555,43 @@ function rankAmongTier(town: Town, minTier: number): number {
  *  1 軒 1 品だと 16 職ぶんが世界に並ばない (7 < 16)。 */
 export const JOB_HIGH_PER_TOWN = 3;
 
-export function townShopStock(town: Town, townIndex: number): ShopStock {
+/** **自分のジョブの枠を足す帯** (D-ENDGAME-001・d-gear-002 決めること 4)。tier4 以上の街は 4 つしかなく、
+ *  16 職 × g4〜6 の専用品は店の並びに入りきらない。そこで tier4 以上の店では、買う人の職の専用品
+ *  (その店の grade) を 1 つ足す。権威は edge (診断から職を読む)。 */
+export const JOB_SLOT_MIN_TIER = 4;
+
+export function townShopStock(town: Town, townIndex: number, archetype?: HeroClass): ShopStock {
   // **店ごとの上書きが最優先** (#422)。指定されたフィールドだけ置き換え、残りは生成。
   // 上書きが無い店は従来どおり = 全 53 店を手で埋めさせない。
   const over = shopOverrideAt(town.x, town.y);
-  const generated = over && over.equipment && over.consumables && over.materialId
+  const generated = over && over.equipment && over.consumables
     ? null // 全フィールド上書きなら生成をスキップ (無駄な計算をしない)
     : generatedShopStock(town, townIndex);
-  if (over) {
-    return {
-      consumables: over.consumables ?? generated!.consumables,
-      equipment: over.equipment ?? generated!.equipment,
-      materialId: over.materialId ?? generated!.materialId,
-    };
-  }
-  return generated!;
+  const theme = townTheme(town, tierForRegion(town.region));
+  const stock = over
+    ? {
+        consumables: over.consumables ?? generated!.consumables,
+        equipment: over.equipment ?? generated!.equipment,
+        theme,
+        materialId: STONE_IDS[theme],
+      }
+    : generated!;
+  const own = archetype ? ownJobItemFor(town, archetype) : undefined;
+  // tier2 以上は、買う人の職の その grade の 1 式も足す (job-shop-set.ts)。上書きの店でも足す (店ごとに手で埋めない)。
+  const tier = tierForRegion(town.region);
+  const set = archetype && tier >= JOB_SET_MIN_TIER ? jobGradeSet(archetype, maxShopGradeForTier(tier)) : [];
+  // 店に並べてはいけない品 (生き返らせる・割合で回復・貴重なもの・カジノの景品) は、生成でも上書きでも落とす (D-REVIVE-001)。
+  // 買う処理 (edge) はこの並びにある品しか売らないので、ここ 1 か所で なんでも屋 から消える。
+  const equipment = [...new Set([...stock.equipment, ...(own ? [own] : []), ...set])].filter((id) => !isShopForbiddenEquipment(id));
+  return { ...stock, equipment, consumables: stock.consumables.filter((id) => !isShopForbiddenItem(id)) };
+}
+
+/** tier4 以上の店で足す、その職の専用品 (その店の grade の武器)。無ければ undefined。 */
+function ownJobItemFor(town: Town, archetype: HeroClass): string | undefined {
+  const tier = tierForRegion(town.region);
+  if (tier < JOB_SLOT_MIN_TIER) return undefined;
+  const grade = maxShopGradeForTier(tier);
+  return EQUIPMENT.find((e) => e.jobOnly === archetype && e.grade === grade && e.slot === 'weapon' && !shopForbiddenDef(e))?.id;
 }
 
 function generatedShopStock(town: Town, townIndex: number): ShopStock {
@@ -584,7 +604,7 @@ function generatedShopStock(town: Town, townIndex: number): ShopStock {
   const equipment: string[] = [];
   // 地域枠: 共用 + カテゴリ品から 3〜4 品 (grade1 中心、たまに grade2)
   const maxGrade = maxShopGradeForTier(tier);
-  const generic = EQUIPMENT.filter((e) => !e.jobOnly && !e.casinoOnly && e.slot !== 'charm' && e.grade <= maxGrade);
+  const generic = EQUIPMENT.filter((e) => !e.jobOnly && !shopForbiddenDef(e) && e.slot !== 'charm' && e.grade <= maxGrade);
   const genericCount = 3 + Math.floor(rng() * 2);
   const pool = [...generic];
   for (let i = 0; i < genericCount && pool.length > 0; i++) {
@@ -593,7 +613,7 @@ function generatedShopStock(town: Town, townIndex: number): ShopStock {
     pool.splice(idx, 1);
   }
   // お守り (低確率で 1 品)
-  const charms = EQUIPMENT.filter((e) => e.slot === 'charm' && !e.casinoOnly && e.grade <= maxGrade);
+  const charms = EQUIPMENT.filter((e) => e.slot === 'charm' && !shopForbiddenDef(e) && e.grade <= maxGrade);
   if (rng() < 0.4 && charms.length > 0) {
     equipment.push(charms[Math.floor(rng() * charms.length)]!.id);
   }
@@ -601,8 +621,8 @@ function generatedShopStock(town: Town, townIndex: number): ShopStock {
   // 上位は 1/3 の街だけが持つレア枠だが、こちらも巡回 (歩幅 11) で **全 16 職の
   // 上位品が世界のどこかに必ず並ぶ** (初版のハッシュ乱択は sage/mage/guardian の
   // 上位が全店欠品する恒久欠けを起こした — レビュー実測)
-  const jobMid = EQUIPMENT.filter((e) => e.jobOnly && e.grade === 2);
-  const jobHigh = EQUIPMENT.filter((e) => e.jobOnly && e.grade === 3);
+  const jobMid = EQUIPMENT.filter((e) => e.jobOnly && e.grade === 2 && !shopForbiddenDef(e));
+  const jobHigh = EQUIPMENT.filter((e) => e.jobOnly && e.grade === 3 && !shopForbiddenDef(e));
   // **中位 (grade2) は tier2 以上の街だけ。** 巡回割当は tier2+ の街の中での通し番号で行う
   // (全街の index で回すと、tier1 を飛ばしたぶん割当が歯抜けになって並ばない職が出る)。
   if (maxGrade >= 2 && jobMid.length > 0) {
@@ -618,5 +638,6 @@ function generatedShopStock(town: Town, townIndex: number): ShopStock {
     }
   }
 
-  return { consumables, equipment, materialId: shopMaterialFor(town) };
+  const theme = townTheme(town, tier);
+  return { consumables, equipment, theme, materialId: STONE_IDS[theme] };
 }

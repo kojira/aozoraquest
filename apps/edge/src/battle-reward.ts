@@ -13,8 +13,9 @@
  * **seed 秘匿 (#348)**: ドロップ/敗北ロスの seed は**サーバーが独立に引いた rewardSeed/lossSeed** を使う
  * (戦闘 seed は client に返さない・再利用しない)。呼び出し側が entropyU32 で引いて渡す。
  */
-import { battleXpFor, splitBattleXp, rollDrops, rollDefeatLoss, jobLevelFromXp, levelUpGains, skillsForJob, BATTLE_TUNING, type Archetype, type StatArray , gameQuestById } from '@aozoraquest/core';
+import { battleXpFor, splitBattleXp, rollDrops, rollDefeatLoss, jobLevelFromXp, levelUpGains, skillsForJob, BATTLE_TUNING, heroJobXpOf, type HeroClass, type StatArray , gameQuestById } from '@aozoraquest/core';
 import type { GameState } from './game-state';
+import { grantGearDrops } from './battle-gear-drop';
 
 /** BattleOutcome から 'ongoing' を除いた決着。'monster-fled' = 敵が逃げた (無報酬・無消費)。 */
 export type BattleDecision = 'win' | 'lose' | 'fled' | 'monster-fled';
@@ -66,6 +67,10 @@ export interface AwardBreakdown {
     learned?: string[];
   };
   drops?: string[];
+  /** まれなドロップで手に入れた貴重な装備 (D-RARE-GEAR-001)。 */
+  gearDrops?: string[];
+  /** 落ちたが、持ち物がいっぱいで持ちかえれなかった貴重な装備。 */
+  gearDropsLost?: string[];
   materialsLost?: string[];
   powerSpent?: number;
 }
@@ -95,10 +100,10 @@ function levelUpOf(
   archetype: string,
   baseStats?: StatArray,
 ): NonNullable<AwardBreakdown['leveledUp']> | undefined {
-  const from = jobLevelFromXp(before.jobXp[archetype] ?? 0, archetype);
-  const to = jobLevelFromXp(after.jobXp[archetype] ?? 0, archetype);
+  const from = jobLevelFromXp(heroJobXpOf(before.jobXp, archetype), archetype);
+  const to = jobLevelFromXp(heroJobXpOf(after.jobXp, archetype), archetype);
   if (to <= from) return undefined;
-  const arch = archetype as Archetype;
+  const arch = archetype as HeroClass;
   // **baseStats が無ければ内訳を省く** — 職の基準値だけで出すと、その人の実際の伸びと
   // 違う数値を見せることになる (実測: あり MP+1.1/こうげき+1.1 → なし MP+0.7/こうげき+1.3)。
   // `SealedMeta.baseStats` は optional なので、デプロイを跨いだ進行中のガードで実際に
@@ -148,18 +153,20 @@ export function applyBattleOutcome(state: GameState, o: BattleOutcomeInput): { n
       const kills = objective?.kind === 'defeat' ? ids.filter(id => id === objective.monsterId).length : 0;
       return kills ? { ...q, progress: q.progress + kills } : q;
     });
+    const gear = grantGearDrops(state, ids, o.luk, o.rewardSeed, o.dropBonus ?? 0);
     const next: GameState = {
       ...state,
+      ...(gear.pieces ? { pieces: gear.pieces } : {}),
       // #507/#508: プレイヤー XP は**加算しない**。プレイヤーレベルは戦闘力に一切影響しない
       // ことにしたので (docs/19)、増え続ける数字だけが残ると「上げると強くなる」と誤解させる。
       // 既存の値は互換のため保持する (state からフィールドを消すと古い client が壊れる)。
-      jobXp: { ...state.jobXp, [o.archetype]: (state.jobXp[o.archetype] ?? 0) + xp },
+      jobXp: { ...state.jobXp, [o.archetype]: heroJobXpOf(state.jobXp, o.archetype) + xp },
       materials: addItems(state.materials, drops, 1),
       power: Math.max(0, state.power - POWER_COST),
       activeQuests,
     };
     const lv = levelUpOf(state, next, o.archetype, o.baseStats);
-    return { next, awarded: { xp, drops, powerSpent: POWER_COST, ...(lv ? { leveledUp: lv } : {}) } };
+    return { next, awarded: { xp, drops, powerSpent: POWER_COST, ...(gear.gearDrops.length ? { gearDrops: gear.gearDrops } : {}), ...(gear.gearDropsLost.length ? { gearDropsLost: gear.gearDropsLost } : {}), ...(lv ? { leveledUp: lv } : {}) } };
   }
 
   if (o.outcome === 'lose') {
@@ -170,7 +177,7 @@ export function applyBattleOutcome(state: GameState, o: BattleOutcomeInput): { n
     const next: GameState = {
       ...state,
       // xp が 0 なら jobXp を触らない (差分も「0 XP」表示も出さない)。
-      ...(xp > 0 ? { jobXp: { ...state.jobXp, [o.archetype]: (state.jobXp[o.archetype] ?? 0) + xp } } : {}), // playerXp は増やさない (#507/#508)
+      ...(xp > 0 ? { jobXp: { ...state.jobXp, [o.archetype]: heroJobXpOf(state.jobXp, o.archetype) + xp } } : {}), // playerXp は増やさない (#507/#508)
       materials: addItems(state.materials, materialsLost, -1),
       power: Math.max(0, state.power - POWER_COST),
     };

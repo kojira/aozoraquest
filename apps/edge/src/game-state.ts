@@ -9,14 +9,26 @@
  * 読み取りは public getRecord (SERVER_PDS_URL/SERVER_DID、認証不要)。**書き込みは M2.5 の OAuth
  * (DPoP) トークン経由** (server-pds)。ユーザー由来のリクエストは書き込みトークンを持てない。
  */
-import { dropShieldIfHandsExceeded, EQUIPMENT_BY_ID, GEAR_SLOTS, isGeneratedRecruitId, partyDefsOf, recruitById, worldOverlay, type AllyMode, type GearSelection, type PartyRecruit } from '@aozoraquest/core';
+import { dropShieldIfHandsExceeded, EQUIPMENT_BY_ID, GEAR_SLOTS, isGeneratedRecruitId, partyDefsOf, recruitById, withoutLegacyMaterials, worldOverlay, type AllyMode, type GearSelection, type PartyRecruit } from '@aozoraquest/core';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { getRecord, PdsError } from './pds';
-import { readServerTokens } from './oauth-store';
-import { serverPutRecord, ServerWriteError, type ServerPdsEnv } from './server-pds';
+import { getRecord } from './pds';
+import { readServerRepo } from './oauth-store';
+import { ServerWriteError, type ServerPdsEnv } from './server-pds';
+import { casRecordLoop } from './cas-record';
+import { decodeRecordNumbers } from './record-numbers';
+import { adminNsidRoot, type WorldAuthoringEnv } from './world-authoring';
 
-export const GAME_STATE_COLLECTION = 'app.aozoraquest.gameState';
+/**
+ * 権威 state の collection (D-ENV-002)。**Worker env で dev と本番を分ける**:
+ * dev エッジ (ADMIN_NSID_ENV="dev") = `app.aozoraquest.dev.gameState`、本番 = `app.aozoraquest.gameState`。
+ * world.* と同じ 1 つの規則 (`adminNsidRoot`)。リクエストの Origin では決めない — Origin の無い
+ * 呼び出しや偽の Origin でも、dev エッジが本番の state に触れないため。ローカル (127.0.0.1) は
+ * dev エッジを叩くので dev と同じ collection を使う。
+ */
+export function gameStateCollection(env: GameStateEnv): string {
+  return `${adminNsidRoot(env)}.gameState`;
+}
 export const GAME_STATE_VERSION = 1;
 
 /**
@@ -26,9 +38,9 @@ export const GAME_STATE_VERSION = 1;
  * **`version` を使ってはいけない。** `readModifyWrite` は書き込みのたびに `version` を
  * 現在値で上書きするので、片道の移行マーカーにならない。実際に困るのは 2 つ:
  *
- * - **dev と本番が同じ権威レコードを共有している** (`GAME_STATE_COLLECTION` は ns 前置きされず、
- *   repo はサーバーアカウント。docs/22)。dev だけ新コードの期間、本番で 1 歩動くたびに
- *   旧 version が刻まれ、次に dev を開くと **jobXp がまた 0 になる**
+ * - 旧コードと新コードが同じレコードを書く期間がある (当時は dev と本番が同じ権威レコードを
+ *   共有していた。D-ENV-002 で collection を env ごとに分けた)。旧コードが 1 歩動くたびに
+ *   旧 version が刻まれ、次に新コードで開くと **jobXp がまた 0 になる**
  * - 本番をロールバックすると同じことが起きる
  *
  * `xpEpoch` は旧コードが知らないフィールドだが、`{...cur}` のスプレッドで保存されるので
@@ -39,8 +51,9 @@ export const XP_EPOCH = 1;
 /** openedSpots の上限。置きアイテムの上限 (400) より大きいので、普段は溢れない。 */
 export const MAX_OPENED_SPOTS = 600;
 
-/** 権威 state の読み書きに必要な env (OAuth トークン KV)。読み書きとも repo はトークン由来で一致。 */
-export type GameStateEnv = ServerPdsEnv;
+/** 権威 state の読み書きに必要な env (OAuth トークン KV + collection を決める ADMIN_NSID_ENV)。
+ *  読み書きとも repo はトークン由来で一致。 */
+export type GameStateEnv = ServerPdsEnv & Pick<WorldAuthoringEnv, 'ADMIN_NSID_ENV'>;
 
 /** 所持装備の 1 個体 (#551 段階 2)。rkey は制作時に client が採番した冪等キーと同じ値で、
  *  ユーザー PDS 側の記帳レコードと対応づけるために持つ。 */
@@ -49,6 +62,31 @@ export interface OwnedPiece {
   itemId: string;
   /** 強化値 (+N)。サーバーが抽選/合成して決めた値だけが入る。 */
   level: number;
+}
+
+/** 出品中の 1 品 (D-MARKET-001)。id は出品者の端末が決める rkey。品を戻すときは pieceRkey で pieces に戻す。 */
+export interface MarketListing {
+  id: string;
+  town: { x: number; y: number };
+  pieceRkey: string;
+  itemId: string;
+  level: number;
+  price: number;
+  /** サーバーの時刻 (epoch 秒)。 */
+  listedAt: number;
+}
+
+/** 買う途中の預かり (D-MARKET-001 §2)。op は買い手の端末が決めた rkey。 */
+export interface MarketHold {
+  op: string;
+  listingId: string;
+  seller: string;
+  town: { x: number; y: number };
+  itemId: string;
+  level: number;
+  price: number;
+  /** 預かった時刻 (epoch 秒)。 */
+  at: number;
 }
 
 export interface PartyState {
@@ -82,6 +120,20 @@ export function healedParty(party: PartyState | undefined): PartyState | undefin
   if (!party) return undefined;
   const { hp: _hp, mp: _mp, ...rest } = party;
   return { ...rest, ids: [...party.ids] };
+}
+
+/** 休んだ party (宿屋・街・そらのはね・主人公のレベルアップ)。生きている仲間だけ全快し、**倒れた仲間 (HP 0) は倒れたまま** (D-REVIVE-001)。
+ *  起こすのは ほこら・目覚めの祈り・生き返らせるどうぐ だけ。負けて町へ戻るときは healedParty (全員全快)。 */
+export function restedParty(party: PartyState | undefined): PartyState | undefined {
+  if (!party) return undefined;
+  const { hp: _hp, mp: _mp, ...rest } = party;
+  const down = Object.fromEntries(Object.entries(party.hp ?? {}).filter(([id, v]) => v <= 0 && party.ids.includes(id)));
+  return { ...rest, ids: [...party.ids], ...(Object.keys(down).length ? { hp: down } : {}) };
+}
+
+/** 倒れている仲間の id (party.hp が 0)。 */
+export function downedIds(party: PartyState | undefined): string[] {
+  return (party?.ids ?? []).filter((id) => (party?.hp?.[id] ?? 1) <= 0);
 }
 
 /** 仲間の Lv が上がった内訳 (決着の応答に載せる)。 */
@@ -163,6 +215,10 @@ export interface GameState {
    *  client の申告を**所持の検証なしで**保存していたため、`{weapon:{id:'wp-shogun-high',plus:99}}`
    *  を送るだけで戦闘に効いた。ここに無い個体は装備できない。 */
   pieces?: OwnedPiece[];
+  /** 街に出品中の品 (D-MARKET-001)。売れるか取り下げるまで残る。pieces と合わせて MAX_OWNED_PIECES まで。 */
+  listings?: MarketListing[];
+  /** 買っている途中の品の預かり (D-MARKET-001 §2)。パワーは引いてある。成立すれば品に、しなければパワーに戻す。 */
+  marketHolds?: MarketHold[];
   /** 今いるマップ (#424)。省略 = フィールド ('world')。内部マップ (街の中・城) に居るとき id が入る。 */
   mapId?: string;
   /** 進行フラグ (#545/#426)。**サーバーだけが立てる** — client の自己申告で章が進むと
@@ -175,6 +231,11 @@ export interface GameState {
   activeQuests: Array<{ id: string; progress: number }>;
   /** 達成済みクエスト id (再受注させない)。全履歴を追記のみで保持 (#709)。 */
   questsDone?: string[];
+  /** 戦闘で勝った回数 (冒険者ランクのしきい。D-RANK-002)。決着の書き込みで edge が +1 する。 */
+  battleWins?: number;
+  /** 冒険者ランク (D-RANK-002)。ギルドの依頼を報告したときだけ edge が rankAfterGuildReport で書く (下げない)。
+   *  無ければ 1 (勝った回数は 0 から数えるので、前からの state も しきいで数えなおすと 1)。 */
+  adventurerRank?: number;
   /** カジノのコイン (D-CASINO-001)。サーバーだけが増減する。上限 CASINO_COIN_MAX。パワーには戻せない。 */
   casinoCoins?: number;
   /** 処理済みのカジノ操作の rkey (直近 MAX_CASINO_OPS 件)。再送で二重に払わない。 */
@@ -210,10 +271,10 @@ export function emptyState(did: string, now: string): GameState {
  */
 export async function readState(env: GameStateEnv, targetDid: string): Promise<{ state: GameState; cid: string } | null> {
   if (!env.OAUTH_TOKENS) throw new ServerWriteError('KV 未 binding', 'no-kv');
-  const tokens = await readServerTokens(env.OAUTH_TOKENS);
+  const tokens = await readServerRepo(env.OAUTH_TOKENS);
   if (!tokens) throw new ServerWriteError('サーバートークン未 bootstrap (管理画面で OAuth 連携が必要)', 'not-bootstrapped');
-  const rec = await getRecord<GameState>(tokens.pdsUrl, tokens.did, GAME_STATE_COLLECTION, rkeyForDid(targetDid));
-  return rec ? { state: normalizeState(rec.value), cid: rec.cid } : null;
+  const rec = await getRecord<GameState>(tokens.pdsUrl, tokens.did, gameStateCollection(env), rkeyForDid(targetDid));
+  return rec ? { state: normalizeState(decodeRecordNumbers(rec.value)), cid: rec.cid } : null; // 小数は文字列で書いてある (#998)
 }
 
 /**
@@ -233,6 +294,9 @@ export function normalizeState(state: GameState): GameState {
     state = { ...rest, activeQuests: state.activeQuests ?? [] };
   }
   if (state.openedSpots && new Set(state.openedSpots).size !== state.openedSpots.length) state = { ...state, openedSpots: [...new Set(state.openedSpots)] };
+  // 魔石になる前の素材は捨てる (D-MATERIAL-001。dev は誰も遊んでいないので移しかえない)。
+  const materials = withoutLegacyMaterials(state.materials ?? {});
+  if (materials !== state.materials) state = { ...state, materials };
   if ((state.xpEpoch ?? 0) >= XP_EPOCH) return state;
   // **位置も spawn に戻す。** Lv1 に戻したのに立ち位置が奥地のままだと、想定 Lv8 以上の
   // 敵に Lv1 で遭遇し、負けるたびに素材を失う死にループに入る (帰還先の lastTown も
@@ -284,30 +348,22 @@ export async function readModifyWrite(
   mutate: (current: GameState) => GameState,
   opts: RmwOptions,
 ): Promise<GameState> {
-  const rkey = rkeyForDid(targetDid);
   const init = opts.init ?? emptyState;
-  const retries = opts.retries ?? 5;
   const nowIso = new Date(opts.now * 1000).toISOString();
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const existing = await readState(env, targetDid);
-    const current = existing?.state ?? normalizeState(await init(targetDid, nowIso));
-    const mutated = mutate(current);
-    if (existing && mutated === current) return current; // 変更なし: 書かない (契約は doc 参照)
-    const next: GameState = { ...mutated, did: targetDid, version: GAME_STATE_VERSION, updatedAt: nowIso };
-    // 既存があればその CID を期待 (CAS)、無ければ null (新規作成のみ) で二重作成も防ぐ。
-    const swap = existing ? existing.cid : null;
-    try {
-      await serverPutRecord(env, opts.now, GAME_STATE_COLLECTION, rkey, next, swap);
-      return next;
-    } catch (e) {
-      if (e instanceof PdsError && e.xrpcError === 'InvalidSwap') {
-        if (attempt < retries) continue; // 競合 → 再読込して mutate をやり直し
-        throw new PdsError('CAS リトライ上限 (競合が解消しない)', 409, 'CasExhausted');
-      }
-      throw e; // 非 InvalidSwap (ServerWriteError 含む) は即 throw
-    }
-  }
-  throw new PdsError('unreachable'); // ループは必ず return/throw する
+  return casRecordLoop<GameState>(env, {
+    collection: gameStateCollection(env),
+    rkey: rkeyForDid(targetDid),
+    now: opts.now,
+    retries: opts.retries ?? 5,
+    read: async () => {
+      const rec = await readState(env, targetDid);
+      return rec ? { value: rec.state, cid: rec.cid } : null;
+    },
+    fresh: async () => normalizeState(await init(targetDid, nowIso)),
+    mutate,
+    stamp: (next) => ({ ...next, did: targetDid, version: GAME_STATE_VERSION, updatedAt: nowIso }),
+    writeWhenCreated: true, // state がまだ無いときは「変更なし」でも書く (レコードの作成自体が変更)
+  });
 }
 
 /**

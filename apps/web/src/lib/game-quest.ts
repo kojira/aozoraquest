@@ -5,7 +5,7 @@
  * 写した値だけで、client は自分で進めない (討伐数は勝利時に edge が数える)。
  * world.tsx はこの写しを state に持ち、NPC 会話と「クエスト」窓の受注一覧に使う。
  */
-import { ITEMS, allNpcs, gameQuestById, interiorById, questObjectiveText, questProgressLine, withCharacterNames, type GameQuestDef } from '@aozoraquest/core';
+import { ITEMS, allNpcs, type AdventurerProgress, gameQuestById, interiorById, questObjectiveText, questProgressLine, withCharacterNames, type GameQuestDef } from '@aozoraquest/core';
 import type { DialogueChoice } from './dialogue';
 
 export interface QuestProgress {
@@ -13,21 +13,28 @@ export interface QuestProgress {
   progress: number;
 }
 
-/** 受注中 (activeQuests) と達成済み (done) の写し。 */
+/** 受注中 (activeQuests) と達成済み (done) の写し。冒険者ランク (書いてある値) と勝った回数も一緒に持つ (D-RANK-002)。 */
 export interface QuestState {
   activeQuests: QuestProgress[];
   done: string[];
+  battleWins?: number;
+  adventurerRank?: number;
 }
 
 export const EMPTY_QUEST_STATE: QuestState = { activeQuests: [], done: [] };
 
-export function questStateOf(res: { activeQuests?: QuestProgress[]; questsDone?: string[] }): QuestState {
-  return { activeQuests: res.activeQuests ?? [], done: res.questsDone ?? [] };
+export function questStateOf(res: { activeQuests?: QuestProgress[]; questsDone?: string[]; battleWins?: number; adventurerRank?: number }): QuestState {
+  return { activeQuests: res.activeQuests ?? [], done: res.questsDone ?? [], battleWins: res.battleWins ?? 0, adventurerRank: res.adventurerRank ?? 1 };
 }
 
-/** Missing snapshot means an unsettled turn; an explicit empty snapshot clears the list. */
-export function questAfterBattle(st: QuestState, activeQuests: QuestProgress[] | undefined, done?: string[]): QuestState {
-  return activeQuests === undefined ? st : { activeQuests, done: done ?? st.done };
+/** Missing snapshot means an unsettled turn; an explicit empty snapshot clears the list. 勝った回数も決着の応答で写す (ランクは変わらない)。 */
+export function questAfterBattle(st: QuestState, activeQuests: QuestProgress[] | undefined, done?: string[], battleWins?: number): QuestState {
+  return activeQuests === undefined ? st : { ...st, activeQuests, done: done ?? st.done, ...(battleWins !== undefined ? { battleWins } : {}) };
+}
+
+/** 冒険者ランクの関数 (core) に渡す形。 */
+export function rankProgress(st: QuestState): AdventurerProgress {
+  return { questsDone: st.done, battleWins: st.battleWins ?? 0, adventurerRank: st.adventurerRank ?? 1 };
 }
 
 /** 「クエスト」窓の 1 項目。区分は発注 NPC がギルド受付 (guildReception) かで決める。 */
@@ -39,7 +46,7 @@ export interface QuestLogEntry {
   giver?: string;
   progress?: string;
   ready: boolean;
-  /** タップで開く「条件: … 報酬: …」 */
+  /** タップで開く「おねがい: … ごほうび: …」 */
   detail?: string;
 }
 
@@ -74,25 +81,27 @@ export function questChoiceTitle(q: GameQuestDef, candidates: readonly GameQuest
   return `${q.title}・${objective}${same.filter(c => questObjectiveText(c) === objective).length > 1 ? `（${q.id}）` : ''}`;
 }
 
-/** 「条件: … 報酬: …。」 ギルド受付の詳細と「クエスト」窓の展開で共有する。 */
+/** 「おねがい: …。ごほうび: …。」 ギルド受付の詳細と「クエスト」窓の展開で共有する。
+ *  とどける物と ごほうびを取り違えないよう、何をするかを動詞まで書く (D-QUEST-WORDING-001)。 */
 export function questTermsLine(q: GameQuestDef): string {
   const reward = [
     q.reward?.itemId ? `${ITEMS[q.reward.itemId]?.name ?? q.reward.itemId} ×${q.reward.count}` : null,
     q.reward?.power ? `あおぞらパワー${q.reward.power}` : null,
-  ].filter(Boolean).join('と') || 'なし';
-  return withCharacterNames(`条件: ${questObjectiveText(q)}。報酬: ${reward}。`);
+  ].filter(Boolean).join(' と ') || 'なし';
+  const verb = q.objective.kind === 'collect' ? ' あつめて とどける' : q.objective.kind === 'defeat' ? ' たおす' : '';
+  return withCharacterNames(`おねがい: ${questObjectiveText(q)}${verb}。ごほうび: ${reward}。`);
 }
 
 export const QUEST_ASK = 'うけますか？';
 
-/** 受付でも管理データの条件・報酬を表示し、納品による消費を受注前に伝える。 */
+/** 受付でも管理データの おねがい・ごほうびを表示し、とどけた物を ひきとることを受注前に伝える。
+ *  おねがい・ごほうびの後は 1 行にまとめる (同じことを何ページも送らせない。I-07)。 */
 export function guildQuestDetailLines(q: GameQuestDef): string[] {
-  return [
-    `『${q.title}』`, ...q.intro,
-    questTermsLine(q),
-    ...(q.objective.kind === 'collect' ? [`報告が成功すると${questObjectiveText(q)}渡します。今の所持品も使えます。`] : []),
-    '一人一度の依頼です。',
-  ];
+  const o = q.objective;
+  const handIn = o.kind === 'collect'
+    ? withCharacterNames(`とどけた ${ITEMS[o.itemId]?.name ?? o.itemId} ${o.count}こは ひきとるよ（いま持っている分も つかえる）。`)
+    : '';
+  return [`『${q.title}』`, ...q.intro, questTermsLine(q), `${handIn}一人一度の依頼です。`];
 }
 
 /** 依頼のセリフ。読み終えたら「うけますか？」で はい/いいえ を聞く。 */

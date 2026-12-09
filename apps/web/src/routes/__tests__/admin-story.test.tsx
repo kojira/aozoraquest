@@ -5,6 +5,10 @@
  * - 既存の id は入力欄にしない (改名すると全員の宝箱が閉じた状態に戻る)
  * - 壁・ゲート・NPC の上には置けない。存在しない報酬は保存できない
  * - 保存は戦闘と固定モンスターをそのまま書き戻す
+ *
+ * 配置の地図 (NpcPlacementMap) は空にする。地図はタイルの絵で数千の SVG 要素になり、getByLabelText が
+ * そのたびに全部を見るので、全体のテストの負荷で 5 秒を超えることがあった (D-FLAKY-001)。ここで見る
+ * 置き方は座標の入力からで、地図は使わない (地図そのものは e2e/admin-npc-placement.spec.ts で見る)。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -20,6 +24,7 @@ vi.mock('@/lib/world-authoring', async (orig) => ({
   loadStoryAuthoringRecords: vi.fn(),
   saveStoryPlacedItems: vi.fn(),
 }));
+vi.mock('@/components/admin/npc-placement-map', () => ({ NpcPlacementMap: () => null }));
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 
 const DID = 'did:plc:storyadmin';

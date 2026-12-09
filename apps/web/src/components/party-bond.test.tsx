@@ -22,7 +22,7 @@ afterEach(cleanup);
 describe('きずな の表示 (D-PARTY-004)', () => {
   it('なかま一覧の名前の右に ♥。詳細に きずな と つぎの ♥ まで', async () => {
     const party: ServerParty = { ids: [MIO.id, KAI.id], members: [MIO, KAI], bond: { [MIO.id]: 72 } };
-    render(<PartyModal jobLevel={3} load={async () => ({ party, flags: [] })} onClose={() => {}} />);
+    render(<PartyModal jobLevel={3} load={async () => ({ party, rank: {} })} onClose={() => {}} />);
     await act(async () => {});
     expect(screen.getByLabelText('きずな ♥2').textContent).toBe('♥♥♡');
     expect(screen.getByLabelText('きずな ♥0').textContent).toBe('♡♡♡');

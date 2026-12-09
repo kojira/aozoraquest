@@ -7,10 +7,10 @@
  *   - 達成済みは再受注・再達成できない (二重報酬防止)
  *   - 報酬パワーは定義の値だけ。上限 MAX_QUEST_REWARD_POWER で clamp
  */
-import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, afterEach, afterAll, beforeAll } from 'vitest';
 import { p256 } from '@noble/curves/p256';
 import { base64urlnopad } from '@scure/base';
-import { starterTownShop, setShopOverrides, worldOverlay, townShopStock, MONSTERS, setGameQuests, setNpcs, setScenario, allNpcs, type GameQuestDef } from '@aozoraquest/core';
+import { starterTownShop, setShopOverrides, worldOverlay, townShopStock, MONSTERS, setGameQuests, setNpcs, setScenario, setDialogue, allNpcs, activeEquipment, activeItems, setItemOverrides, type EquipmentDef, type GameQuestDef, type PartyRecruit } from '@aozoraquest/core';
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
 import { handleQuestAccept, handleQuestComplete, GameQuestError } from '../src/game-quest';
 import { applyBattleOutcome } from '../src/battle-reward';
@@ -331,6 +331,20 @@ describe('シナリオ連動 (#545)', () => {
     setScenario(null); setNpcs(before);
   });
 
+  it('advanceScenario は場面 (scene) の行を話者・演出つきで並べる。場面が無ければお知らせ (D-HOMURA-SHOW-001)', () => {
+    const REQ = ['opening.prologue', 'opening.rescue', 'opening.invitation', 'opening.handoff', 'opening.blessing', 'guild.first', 'guild.return', 'inn.ask', 'inn.thanks', 'inn.decline', 'shop.tutorial'];
+    setDialogue({ scenes: [...REQ.map((id) => ({ id, lines: [{ text: 'x' }] })), { id: 'story.arrive', lines: [
+      { text: 'ごう……', effects: [{ kind: 'show', art: 'monster:xr', motion: 'descend' }, { kind: 'shake' }] }, { npcId: 'homura-bird', text: 'くるぞ' }, { speaker: '？？？', text: 'どけ' }] }] });
+    setScenario([
+      { id: 'e1', title: 'a', when: [{ kind: 'questDone', questId: 'q-defeat' }], setFlags: ['ch1'], notice: 'よる', scene: 'story.arrive' },
+      { id: 'e2', title: 'b', when: [{ kind: 'questDone', questId: 'q-defeat' }], setFlags: ['ch2'], notice: 'ふつう', scene: 'story.none' },
+    ]);
+    const r = advanceScenario(stateAt({ questsDone: ['q-defeat'] }));
+    expect(r?.messages).toEqual([
+      { text: 'ごう……', effects: [{ kind: 'show', art: 'monster:xr', motion: 'descend' }, { kind: 'shake' }] }, { text: 'くるぞ', npcId: 'homura-bird' }, { text: 'どけ', speaker: '？？？' }, { text: 'ふつう' }]);
+    setScenario(null); setDialogue(null);
+  });
+
   it('既にフラグが立っていれば同じお知らせを二度出さない', async () => {
     setScenario([{ id: 'e1', title: '第1章', when: [{ kind: 'questDone', questId: 'q-collect' }], setFlags: ['ch1'], notice: 'もう出ない' }]);
     const m = statefulPds(stateAt({ materials: { herb: 5 }, activeQuests: [{ id: 'q-collect', progress: 0 }], flags: ['ch1'] }));
@@ -386,13 +400,13 @@ describe('ふたばの村: 受注から報告・制作・次の依頼へ', () =>
     await handleQuestAccept(env, DID, 'futaba-herbs', NOW);
     m.store.set(rkeyForDid(DID), { value: { ...stored(m.store), materials: { herb: 2 } }, cid: 'collected-2' });
     await expect(handleQuestComplete(env, DID, 'futaba-herbs', NOW)).rejects.toMatchObject({ code: 'not_ready' });
-    m.store.set(rkeyForDid(DID), { value: { ...stored(m.store), materials: { herb: 3, 'bat-wing': 2 } }, cid: 'collected-3' });
+    m.store.set(rkeyForDid(DID), { value: { ...stored(m.store), materials: { herb: 3, 'stone-wind': 2 } }, cid: 'collected-3' });
     await handleQuestComplete(env, DID, 'futaba-herbs', NOW);
     expect(stored(m.store).materials.herb).toBe(1);
     expect(stored(m.store).flags).toContain('futaba_herbs_done');
     await handleQuestAccept(env, DID, 'futaba-wings', NOW);
     await handleQuestComplete(env, DID, 'futaba-wings', NOW);
-    expect(stored(m.store).materials['bat-wing'] ?? 0).toBe(0);
+    expect(stored(m.store).materials['stone-wind'] ?? 0).toBe(0);
     expect(stored(m.store).flags).toContain('futaba_wings_done');
     expect(stored(m.store).questsDone).toEqual(['futaba-slimes', 'futaba-herbs', 'futaba-wings']);
     expect(stored(m.store).activeQuests).toEqual([]);
@@ -406,7 +420,7 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
 
   it('不足・未受注では消費せず、成功時のみ消費2/やくそう2/power5、並行/再送は一度だけ', async () => {
     setNpcs(starterTownNpcs()); setGameQuests(starterTownQuests());
-    const m = statefulPds(stateAt({ materials: { 'slime-drop': 1, herb: 4 } }));
+    const m = statefulPds(stateAt({ materials: { 'stone-water': 1, herb: 4 } }));
     globalThis.fetch = m.fn;
     const env = await makeEnv();
     const id = 'futaba-tool-care';
@@ -415,10 +429,10 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
     const before = stored(m.store);
     await expect(handleQuestComplete(env, DID, id, NOW)).rejects.toMatchObject({ code: 'not_ready' });
     expect(stored(m.store)).toEqual(before);
-    m.store.set(rkeyForDid(DID), { value: { ...before, materials: { 'slime-drop': 3, herb: 4 } }, cid: 'gathered' });
+    m.store.set(rkeyForDid(DID), { value: { ...before, materials: { 'stone-water': 3, herb: 4 } }, cid: 'gathered' });
     const results = await Promise.allSettled([handleQuestComplete(env, DID, id, NOW), handleQuestComplete(env, DID, id, NOW)]);
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
-    expect(stored(m.store).materials).toEqual({ 'slime-drop': 1, herb: 6 });
+    expect(stored(m.store).materials).toEqual({ 'stone-water': 1, herb: 6 });
     expect(stored(m.store).power).toBe(15);
     const done = stored(m.store);
     await expect(handleQuestComplete(env, DID, id, NOW)).rejects.toMatchObject({ code: 'already_done' });
@@ -428,7 +442,7 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
 
   it('既存討伐の保存進捗を保持し、直接報告後は受注前の在庫をそのまま納品できる', async () => {
     setNpcs(starterTownNpcs()); setGameQuests(starterTownQuests()); setScenario(starterTownScenario());
-    const m = statefulPds(stateAt({ activeQuests: [{ id: 'futaba-slimes', progress: 3 }], materials: { 'slime-drop': 2 } }));
+    const m = statefulPds(stateAt({ activeQuests: [{ id: 'futaba-slimes', progress: 3 }], materials: { 'stone-water': 2 } }));
     globalThis.fetch = m.fn;
     const env = await makeEnv();
     await handleQuestAccept(env, DID, 'futaba-tool-care', NOW);
@@ -438,7 +452,7 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
     await handleQuestAccept(env, DID, 'futaba-tool-care', NOW);
     await handleQuestComplete(env, DID, 'futaba-tool-care', NOW);
     expect(stored(m.store).questsDone).toEqual(['futaba-slimes', 'futaba-tool-care']);
-    expect(stored(m.store).materials).toEqual({ 'slime-drop': 1, herb: 2 });
+    expect(stored(m.store).materials).toEqual({ 'stone-water': 1, herb: 2 });
     expect(stored(m.store).power).toBe(19);
   });
 });
@@ -449,7 +463,7 @@ describe('D-GUILD-002 multi-active authority', () => {
 
   it('parallel independent acceptance preserves both; guild report preserves defeat progress and story locks', async () => {
     setNpcs(starterTownNpcs()); setGameQuests(starterTownQuests()); setScenario(starterTownScenario());
-    const m = statefulPds(stateAt({ activeQuests: [], materials: { 'slime-drop': 2 } }));
+    const m = statefulPds(stateAt({ activeQuests: [], materials: { 'stone-water': 2 } }));
     globalThis.fetch = m.fn;
     const env = await makeEnv();
     const accepted = await Promise.allSettled(['futaba-slimes', 'futaba-tool-care'].map(id => handleQuestAccept(env, DID, id, NOW)));
@@ -481,14 +495,14 @@ describe('D-GUILD-002 multi-active authority', () => {
   it('selected B alone completes; same-material reward is added after consumption', async () => {
     setNpcs(starterTownNpcs());
     const a = starterTownQuests().find(q => q.id === 'futaba-tool-care')!;
-    const b = { ...a, id: 'fixture-b', reward: { itemId: 'slime-drop', count: 1, power: 8 } };
+    const b = { ...a, id: 'fixture-b', reward: { itemId: 'stone-water', count: 1, power: 8 } };
     setGameQuests([a, b]);
-    const m = statefulPds(stateAt({ activeQuests: [{ id: a.id, progress: 4 }, { id: b.id, progress: 0 }], materials: { 'slime-drop': 2 } }));
+    const m = statefulPds(stateAt({ activeQuests: [{ id: a.id, progress: 4 }, { id: b.id, progress: 0 }], materials: { 'stone-water': 2 } }));
     globalThis.fetch = m.fn;
     const res = await handleQuestComplete(await makeEnv(), DID, b.id, NOW);
     expect(res.activeQuests).toEqual([{ id: a.id, progress: 4 }]);
     expect(res.questsDone).toEqual([b.id]);
-    expect(res.materials).toEqual({ 'slime-drop': 1 });
+    expect(res.materials).toEqual({ 'stone-water': 1 });
     expect(res.power).toBe(18);
   });
 
@@ -497,14 +511,77 @@ describe('D-GUILD-002 multi-active authority', () => {
     const a = starterTownQuests().find(q => q.id === 'futaba-tool-care')!;
     const b = { ...a, id: 'fixture-b', reward: { power: 8 } };
     setGameQuests([a, b]);
-    const m = statefulPds(stateAt({ activeQuests: [a, b].map(q => ({ id: q.id, progress: 0 })), materials: { 'slime-drop': count } }));
+    const m = statefulPds(stateAt({ activeQuests: [a, b].map(q => ({ id: q.id, progress: 0 })), materials: { 'stone-water': count } }));
     globalThis.fetch = m.fn;
     const env = await makeEnv();
     const results = await Promise.allSettled([a, b].map(q => handleQuestComplete(env, DID, q.id, NOW)));
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(count / 2);
-    expect(stored(m.store).materials['slime-drop'] ?? 0).toBe(0);
+    expect(stored(m.store).materials['stone-water'] ?? 0).toBe(0);
     expect(stored(m.store).activeQuests).toHaveLength(2 - count / 2);
     expect(stored(m.store).power).toBe(count === 4 ? 23 : 15);
     if (count === 2) expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'not_ready' } });
   });
 });
+
+describe('クエストの報酬の装備・選べる品 (D-RARE-GEAR-001)', () => {
+  const orig = globalThis.fetch;
+  const PIECE: EquipmentDef = { id: 'pc-test-hood', name: 'べにのずきん', slot: 'head', kind: 'cloth', bonus: { def: 5 }, grade: 2, price: { power: 0, materials: 0 }, precious: true };
+  const SWORD: EquipmentDef = { id: 'pc-test-sword', name: 'そらいろのつるぎ', slot: 'weapon', kind: 'sword', bonus: { atk: 7 }, grade: 1, price: { power: 0, materials: 0 }, precious: true };
+  const STAFF: EquipmentDef = { id: 'pc-test-staff', name: 'そらいろのつえ', slot: 'weapon', kind: 'staff', bonus: { atk: 5, int: 4 }, grade: 1, price: { power: 0, materials: 0 }, precious: true };
+  const STORY_Q: GameQuestDef = { ...TALK_Q, id: 'q-story', reward: { power: 3, equipment: PIECE.id } };
+  const SIDE_Q: GameQuestDef = { ...TALK_Q, id: 'q-side', reward: { power: 3, choices: [SWORD.id, STAFF.id] } };
+  const atSmith = { mapId: 'old-town', x: 5, y: 6 };
+  const accepted = (id: string, over: Partial<GameState> = {}) => stateAt({ ...atSmith, activeQuests: [{ id, progress: 0 }], ...over });
+  beforeAll(() => {
+    setNpcs([
+      { id: 'npc-t1', name: 'そんちょう', x: 5, y: 5, lines: ['こんにちは'] },
+      { id: 'npc-smith', name: 'かじや', mapId: 'old-town', x: 6, y: 6, lines: ['いらっしゃい'] },
+    ]);
+    setItemOverrides({ items: activeItems(), equipment: [...activeEquipment(), PIECE, SWORD, STAFF] });
+    setGameQuests([STORY_Q, SIDE_Q]);
+  });
+  afterAll(() => { setItemOverrides(null); setGameQuests(null); setNpcs(null); });
+  afterEach(() => { globalThis.fetch = orig; });
+  const guardian = { heroArchetype: async () => 'guardian' as const };
+
+  it('本編の 1 品: 達成で持ち物に入る (rkey quest-<id>)', async () => {
+    const m = statefulPds(accepted('q-story'));
+    globalThis.fetch = m.fn;
+    const res = await handleQuestComplete(await makeEnv(), DID, 'q-story', NOW);
+    expect(res.rewarded).toEqual({ power: 3, equipment: PIECE.id });
+    expect(stored(m.store).pieces).toEqual([{ rkey: 'quest-q-story', itemId: PIECE.id, level: 0 }]);
+    expect(stored(m.store).questsDone).toEqual(['q-story']);
+  });
+
+  it('持ち物がいっぱいなら達成しない (pieces_full)', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ rkey: `p${i}`, itemId: 'wp-knife', level: 0 }));
+    const m = statefulPds(accepted('q-story', { pieces: full }));
+    globalThis.fetch = m.fn;
+    await expect(handleQuestComplete(await makeEnv(), DID, 'q-story', NOW)).rejects.toMatchObject({ code: 'pieces_full' });
+    expect(stored(m.store).questsDone ?? []).toEqual([]);
+  });
+
+  it('選べる品: 選ばずに来たら choice_required、主人公にも仲間にも合わない品は choice_invalid (進行中のまま)', async () => {
+    const m = statefulPds(accepted('q-side'));
+    globalThis.fetch = m.fn;
+    const env = await makeEnv();
+    await expect(handleQuestComplete(env, DID, 'q-side', NOW, undefined, undefined, { ...guardian })).rejects.toMatchObject({ code: 'choice_required' });
+    await expect(handleQuestComplete(env, DID, 'q-side', NOW, undefined, undefined, { ...guardian, choice: STAFF.id })).rejects.toMatchObject({ code: 'choice_invalid' });
+    await expect(handleQuestComplete(env, DID, 'q-side', NOW, undefined, undefined, { ...guardian, choice: 'wp-knife' })).rejects.toMatchObject({ code: 'choice_invalid' });
+    expect(stored(m.store).activeQuests).toEqual([{ id: 'q-side', progress: 0 }]);
+  });
+
+  it('選べる品: 主人公の職に合う品を選ぶともらえる。仲間の職に合う品も選べる', async () => {
+    const m = statefulPds(accepted('q-side'));
+    globalThis.fetch = m.fn;
+    const res = await handleQuestComplete(await makeEnv(), DID, 'q-side', NOW, undefined, undefined, { ...guardian, choice: SWORD.id });
+    expect(res.rewarded?.equipment).toBe(SWORD.id);
+    expect(stored(m.store).pieces).toEqual([{ rkey: 'quest-q-side', itemId: SWORD.id, level: 0 }]);
+    const mage: PartyRecruit = { id: 'g:m', name: 'ミナ', archetype: 'mage', star: 2, minLevel: 1, line: 'よろしく。', xp: 0 };
+    const m2 = statefulPds(accepted('q-side', { party: { ids: [mage.id], members: [mage] } }));
+    globalThis.fetch = m2.fn;
+    const res2 = await handleQuestComplete(await makeEnv(), DID, 'q-side', NOW, undefined, undefined, { ...guardian, choice: STAFF.id });
+    expect(res2.rewarded?.equipment).toBe(STAFF.id);
+  });
+});
+

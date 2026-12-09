@@ -13,11 +13,13 @@ import { loadCraftInventory, type CraftedPiece } from '@/lib/crafting';
 import { useJobXp, xpOfJob } from '@/lib/use-job-xp';
 import { loadGearRefs, resolveGear, type GearRefs } from '@/lib/gear';
 import { RadarChart } from '@/components/radar-chart';
+import { JobGuideView } from '@/components/job-guide';
 import { SpiritBubble } from '@/components/spirit-bubble';
 import { Avatar } from '@/components/avatar';
 import { Spinner } from '@/components/spinner';
 import { BookIcon, BoardIcon } from '@/components/icons';
 import { ActionLink } from '@/components/action-link';
+import { PUBLIC_APPVIEW_URL } from '@/lib/atproto-endpoints';
 
 type DiagnosisState =
   | { status: 'idle' }
@@ -66,7 +68,7 @@ export function MyProfile() {
     // 自分の Bluesky プロフィールのアバター画像を取る (公開 AppView 経由)
     (async () => {
       try {
-        const publicAgent = new AtpAgent({ service: 'https://api.bsky.app' });
+        const publicAgent = new AtpAgent({ service: PUBLIC_APPVIEW_URL });
         const res = await publicAgent.getProfile({ actor: did });
         if (!cancelled && res.data.avatar) setAvatarUrl(res.data.avatar);
       } catch (e) {
@@ -445,6 +447,14 @@ export function ResultView({ result, jobXp, onRerun }: { result: DiagnosisResult
           </div>
         )}
       </div>
+
+      {/* 決まったジョブが何をする職か (D-JOB-GUIDE-001)。「適正なジョブ」に意味を持たせる。 */}
+      {result.archetype in JOBS_BY_ID && (
+        <section aria-label="ジョブの せつめい" style={{ margin: '1em auto 0', maxWidth: '28em', textAlign: 'left' }}>
+          <h4 style={{ fontSize: '0.95em', margin: '0 0 0.3em' }}>{jobName}は こんな ジョブ</h4>
+          <JobGuideView id={result.archetype} heading={false} />
+        </section>
+      )}
 
       <h4 style={{ fontSize: '0.95em', marginTop: '1em' }}>考え方のクセ</h4>
       <p style={{ fontSize: '0.75em', color: 'var(--color-muted)', marginTop: '0.2em' }}>

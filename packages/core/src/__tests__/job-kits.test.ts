@@ -14,12 +14,12 @@ describe('魔法使い 確定キット (#456)', () => {
     expect(l3).toContain('火炎術式');
     expect(l3).not.toContain('破式'); // 破式は Lv5
     const l6 = skillsForJob('mage', 6).map((s) => s.name);
-    expect(l6).toEqual(['解式マギア', '火炎術式', '破式', '石射']); // [0] は署名
+    expect(l6).toEqual(['解式マギア', '火炎術式', '破式', '鈍足術式', '石射']); // 鈍足術式 Lv6 (D-SUPPORT-001) // [0] は署名
   });
 
-  it('Lv25 で全 9 技 (メテオまで)。魔力障壁 P は後続', () => {
+  it('Lv25 で全 10 技 (メテオまで。鈍足術式 D-SUPPORT-001 を含む)。魔力障壁 P は後続', () => {
     const names = skillsForJob('mage', 25).map((s) => s.name);
-    expect(names).toEqual(['解式マギア', '火炎術式', '破式', '石射', '氷結術式', 'メルティ', '爆炎術式', 'じわれ', '永久凍土', 'メテオ']);
+    expect(names).toEqual(['解式マギア', '火炎術式', '破式', '鈍足術式', '石射', '氷結術式', 'メルティ', '爆炎術式', 'じわれ', '永久凍土', 'メテオ']);
   });
 
   it('キット技はすべて SKILLS レジストリに定義がある', () => {
@@ -115,7 +115,7 @@ describe('忍者 確定キット (#456)', () => {
 describe('詩人 確定キット (#456)', () => {
   it('レベルで雨音の韻〜心の詩を習得', () => {
     expect(skillsForJob('poet', 3).map((s) => s.name)).toContain('雨音の韻');
-    expect(skillsForJob('poet', 12).map((s) => s.name)).toEqual(['心晴の韻', '雨音の韻', '静心', '昂ぶりの詩', '言の葉縛り', '無心']);
+    expect(skillsForJob('poet', 12).map((s) => s.name)).toEqual(['心晴の韻', '雨音の韻', '静心', '追い風の韻', '昂ぶりの詩', '言の葉縛り', '無心']);
     expect(skillsForJob('poet', 20).map((s) => s.name)).toContain('感情爆発');
     expect(skillsForJob('poet', 22).map((s) => s.name)).toContain('心の詩');
   });
@@ -214,7 +214,9 @@ describe('守護者 確定キット (#456。壁役・def基準)', () => {
     // **防具が要る。** まもりは防具が主役という設計 (#518: defBase/defGrow を意図的に抑えている)
     // なので、Lv3・装備なしだと守護者でも def 2 しかなく、def 基準の技が 0 ダメージになる。
     // 「固さで殴る」技が「まず固くなってから」効くのは設計として正しい。
-    const s = startBattle('guardian', 3, 8, '守', 1, 5, 0, undefined, { equipIds: ['ar-cloth'] });
+    // 相手は遅い敵 (しろヒカリダケ) に決める。D-BALANCE-003 で tier1 の敵ごとの すばやさ が出るようになり、
+    // 速いコウモリには かわされることがある (それは技の性質ではなく敵の個性)。
+    const s = startBattle('guardian', 3, 8, '守', 1, 5, 0, undefined, { equipIds: ['ar-cloth'], monsterId: 'pale-shroom' });
     const idx = s.playerSkills.findIndex((sk) => sk.name === '盾殴り');
     const before = s.monster.hp;
     const next: BattleState = resolveTurn(s, 'skill', 999, idx);
@@ -244,7 +246,7 @@ describe('守護者 確定キット (#456。壁役・def基準)', () => {
 describe('巫女 確定キット (#456。luk支援・全体技のソロ退化)', () => {
   it('レベルで癒しの鈴〜払串を習得', () => {
     expect(skillsForJob('miko', 3).map((s) => s.name)).toContain('癒しの鈴');
-    expect(skillsForJob('miko', 22).map((s) => s.name)).toEqual(['神楽の祈り', '癒しの鈴', '風の舞', '眠りの鈴', '加護', '破魔の舞', '癒し神楽', '払串']);
+    expect(skillsForJob('miko', 22).map((s) => s.name)).toEqual(['神楽の祈り', '癒しの鈴', '風の舞', '守りの鈴', '眠りの鈴', '加護', '破魔の舞', '目覚めの祈り', '癒し神楽', '癒しの大神楽', '払串']);
   });
 
   it('キット技はすべて SKILLS に定義がある', () => {
@@ -259,7 +261,10 @@ describe('巫女 確定キット (#456。luk支援・全体技のソロ退化)',
     const before = s.player.hp;
     const idx = s.playerSkills.findIndex((sk) => sk.name === '癒しの鈴');
     const next: BattleState = resolveTurn(s, 'skill', 999, idx);
-    expect(next.player.hp).toBeGreaterThan(before);
+    // 回復の量は幅つきで乱数を引く (D-HEAL-RANGE-001) ので、敵の 1 撃と比べず回復のしらせで見る。
+    const healed = Number(/巫は癒しの鈴! HPが(\d+)回復/.exec(next.lastEvents.map((e) => e.text).join(' '))?.[1] ?? 0);
+    expect(healed).toBeGreaterThan(0);
+    expect(before).toBeLessThan(s.player.maxHp);
   });
 
   it('眠りの鈴 (sleep allEnemies) はソロで敵を眠らせる', () => {
@@ -277,7 +282,7 @@ describe('巫女 確定キット (#456。luk支援・全体技のソロ退化)',
 describe('吟遊詩人 確定キット (#456。空属性・歌支援)', () => {
   it('レベルでプレリュード〜アプローズを習得', () => {
     expect(skillsForJob('bard', 3).map((s) => s.name)).toContain('プレリュード');
-    expect(skillsForJob('bard', 25).map((s) => s.name)).toEqual(['即興のセレナーデ', 'プレリュード', 'デスペラード', 'ララバイ', 'スケルツォ', 'ディスコード', 'ラプソディ', 'アプローズ']);
+    expect(skillsForJob('bard', 25).map((s) => s.name)).toEqual(['即興のセレナーデ', 'プレリュード', 'デスペラード', 'しずめの歌', 'ララバイ', 'スケルツォ', 'ディスコード', 'ラプソディ', 'アプローズ']);
   });
 
   it('キット技はすべて SKILLS に定義がある', () => {
@@ -355,7 +360,7 @@ describe('将軍 確定キット (#456)', () => {
 describe('予言者 確定キット (#456)', () => {
   it('レベルで未来スイッチ〜蠱毒の王を習得', () => {
     expect(skillsForJob('seer', 3).map((s) => s.name)).toContain('未来スイッチ');
-    expect(skillsForJob('seer', 20).map((s) => s.name)).toEqual(['未来視', '未来スイッチ', '雷の予言', '毒の予言', '破滅の予言', '蠱毒の王']);
+    expect(skillsForJob('seer', 20).map((s) => s.name)).toEqual(['未来視', '未来スイッチ', '雷の予言', '衰えの予言', '毒の予言', '破滅の予言', '蠱毒の王']);
   });
 
   it('キット技はすべて SKILLS に定義がある', () => {
@@ -379,7 +384,7 @@ describe('賢者 確定キット (#456)', () => {
   it('レベルで火炎〜星辰の大魔法を習得 (全5属性)', () => {
     expect(skillsForJob('sage', 3).map((s) => s.name)).toContain('火炎');
     expect(skillsForJob('sage', 22).map((s) => s.name)).toEqual([
-      '天啓の一手', '火炎', '解式', '石射', '氷結', '疾風', '天啓', '賢者の癒し', '星辰の大魔法',
+      '天啓の一手', '火炎', '解式', '石射', '足止めの術', '氷結', '疾風', 'うちけし', '天啓', '賢者の癒し', '賢者の大癒し', '星辰の大魔法',
     ]);
   });
 
@@ -410,7 +415,7 @@ describe('賢者 確定キット (#456)', () => {
 describe('聖騎士 確定キット (#456)', () => {
   it('レベルで聖光の癒し〜浄化を習得', () => {
     expect(skillsForJob('paladin', 3).map((s) => s.name)).toContain('聖光の癒し');
-    expect(skillsForJob('paladin', 18).map((s) => s.name)).toEqual(['聖光の誓い', '聖光の癒し', '光の加護', '光の剣', '聖なる守り', '浄化']);
+    expect(skillsForJob('paladin', 18).map((s) => s.name)).toEqual(['聖光の誓い', '聖光の癒し', '光の加護', '守りの光', '光の剣', '聖なる守り', '浄化']);
   });
 
   it('キット技はすべて SKILLS に定義がある', () => {

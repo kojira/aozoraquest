@@ -16,6 +16,7 @@ import {
   loadTileArts,
   setGameQuests,
   validateGameQuests,
+  preciousIssue,
   validateScenario,
   assertStoryFlagTotal,
   currentStory,
@@ -77,7 +78,8 @@ import {
 import { EDGE_URL } from './edge-config';
 import { ADMIN_COL, ADMIN_WORLD_COL } from './collections';
 import { getPrimaryAdminDid } from './runtime-config';
-import { getRecord, putRecord } from './atproto';
+import { putRecord } from './atproto';
+import { getRecordForDid } from './repo-read';
 
 /**
  * **手編集したワールドを管理者 PDS に保存し、全員が読む** (#421)。
@@ -169,25 +171,52 @@ export async function saveTileArts(agent: Agent): Promise<number> {
   return Object.keys(arts).length;
 }
 
+/** 管理者の世界のレコードが読めなかった (通信・PDS の失敗)。レコードが無いだけ (RecordNotFound) は含めない。 */
+export class AuthoredWorldLoadError extends Error {
+  constructor(readonly failed: readonly AdminWorldRecordName[], readonly errors: readonly unknown[]) {
+    super(`管理者の世界を読めなかった: ${failed.join(', ')}`);
+    this.name = 'AuthoredWorldLoadError';
+  }
+}
+
 /**
  * 保存済みの世界を読み込む。**無ければ同梱の地図に倒す** (生成そのまま)。
  *
- * 起動時に 1 回。失敗しても握り潰す — 手編集が読めなくても、同梱の地図か
- * ノイズ生成で遊べる状態は保たれる。
+ * **管理者の repo は管理者の PDS から無認証で読む** (D-PDS-READ-001)。ログインした人の agent に
+ * 聞くと、その人の PDS が他人の repo を返さない (400 RecordNotFound) とき、レコードが無いのと
+ * 区別できず、はじめの場面も街の中もモンスターも無い世界になっていた。
+ *
+ * **読めなかったら黙って続けない。** 通信・PDS の失敗は console.error を出して
+ * AuthoredWorldLoadError を投げる (画面は「せかいを読みこめませんでした」と再読み込み)。
+ * monsters / monsterArt は edge の last-good に倒れるので数えない (D-MONSTER-001)。
+ * レコードの中身が不正なだけのときは、今までどおりそのレコードだけ飛ばす (warn)。
  */
-export async function loadAuthoredWorld(agent: Agent | null): Promise<void> {
+export async function loadAuthoredWorld(): Promise<void> {
   const adminDid = getPrimaryAdminDid();
-  if (agent && adminDid) {
-    // 順序と適用規則は core の loadAdminWorld が唯一の定義 (edge と同じ。Refs #718)。
-    // 地図が読めなければ同梱の地図に倒れる。BlobRef は保存形の JSON へ戻す (#703)。
-    await loadAdminWorld(
-      async (name) => adminRecordJson(await getRecord(agent, adminDid, ADMIN_WORLD_COL[name], RKEY)),
-      (name, e) => console.warn(`[world] ${name} load failed`, e),
-      edgeRecordCache,
-    );
+  if (!adminDid) {
+    await loadStaticWorldMap().catch((e) => console.warn('[world] static map load failed', e));
     return;
   }
-  await loadStaticWorldMap().catch((e) => console.warn('[world] static map load failed', e));
+  const readFailures = new Map<AdminWorldRecordName, unknown>();
+  // 順序と適用規則は core の loadAdminWorld が唯一の定義 (edge と同じ。Refs #718)。
+  // 地図が読めなければ同梱の地図に倒れる。BlobRef は保存形の JSON へ戻す (#703)。
+  await loadAdminWorld(
+    async (name) => {
+      try {
+        return adminRecordJson(await getRecordForDid(adminDid, ADMIN_WORLD_COL[name], RKEY, { strict: true }));
+      } catch (e) {
+        if (!edgeRecordCache.names.includes(name)) readFailures.set(name, e);
+        throw e;
+      }
+    },
+    (name, e) => console.warn(`[world] ${name} load failed`, e),
+    edgeRecordCache,
+  );
+  if (readFailures.size) {
+    const failed = [...readFailures.keys()];
+    console.error('[world] admin world load failed', failed, [...readFailures.values()]);
+    throw new AuthoredWorldLoadError(failed, [...readFailures.values()]);
+  }
 }
 
 /** **PDS の monsters / monsterArt が読めない / 無いときだけ** edge の last-good (KV) を読む (D-MONSTER-001)。
@@ -216,6 +245,8 @@ export interface MonstersRecord {
 export async function saveMonsters(agent: Agent, monsters: MonsterDef[]): Promise<number> {
   // 保存前に core の検証を通す (壊れた 1 体で全体を落とす)。通れば適用もされる。
   assertCharactersExist('monsters', { monsters });
+  const precious = preciousIssue({ monsters }); // まれなドロップは貴重な装備 (D-RARE-GEAR-001)
+  if (precious) throw new Error(precious);
   setMonsterOverrides(monsters);
   const rec: MonstersRecord = { monsters: encodeMonstersForRecord(monsters), updatedAt: new Date().toISOString() };
   await putRecord(agent, ADMIN_COL.monsters, RKEY, rec);
@@ -234,6 +265,8 @@ export interface ItemsRecordData {
 /** 編集したどうぐ・装備を保存する (core の検証を通る = 壊れた 1 件で全体を落とす)。 */
 export async function saveItems(agent: Agent, items: ItemDefData[], equipment: EquipmentDef[]): Promise<void> {
   assertCharactersExist('items', { items });
+  const precious = preciousIssue({ equipment }); // 貴重な装備の値札・段 (D-RARE-GEAR-001)
+  if (precious) throw new Error(precious);
   setItemOverrides({ items, equipment });
   const rec: ItemsRecordData = { items: encodeItemsForRecord(items), equipment, updatedAt: new Date().toISOString() };
   await putRecord(agent, ADMIN_COL.items, RKEY, rec);
@@ -276,8 +309,8 @@ export async function saveNpcs(agent: Agent, npcs: NpcDef[], isCurrent = () => t
  * 「読み込み失敗 → コード値が並ぶ → 保存 → 保存済みの調整が全職ぶん消える」が起きる。
  * `null` = レコードが無い (初回)。throw = 読めなかった (保存させてはいけない)。
  */
-export async function loadJobsRecord(agent: Agent, adminDid: string): Promise<JobOverride[] | null> {
-  const rec = await getRecord<{ jobs?: JobOverride[] }>(agent, adminDid, ADMIN_COL.jobs, RKEY);
+export async function loadJobsRecord(adminDid: string): Promise<JobOverride[] | null> {
+  const rec = await getAuthoringRecord<{ jobs?: JobOverride[] }>(adminDid, ADMIN_COL.jobs, RKEY);
   if (!rec?.jobs) return null;
   setJobOverrides(rec.jobs);
   return rec.jobs;
@@ -299,8 +332,8 @@ export async function saveInteriors(agent: Agent, maps: InteriorMap[], gates: Ga
 }
 
 /** 内部マップだけを読む (エディタ用。読めたかどうかを返す = 上書き事故を防ぐ)。 */
-export async function loadInteriorsRecord(agent: Agent, adminDid: string): Promise<{ maps: InteriorMap[]; gates: Gate[] }> {
-  const rec = await getRecord<{ interiors?: Array<Omit<InteriorMap, 'tiles'> & { gz: string }>; gates?: Gate[] }>(agent, adminDid, ADMIN_COL.interiors, RKEY);
+export async function loadInteriorsRecord(adminDid: string): Promise<{ maps: InteriorMap[]; gates: Gate[] }> {
+  const rec = await getAuthoringRecord<{ interiors?: Array<Omit<InteriorMap, 'tiles'> & { gz: string }>; gates?: Gate[] }>(adminDid, ADMIN_COL.interiors, RKEY);
   const maps: InteriorMap[] = [];
   for (const m of rec?.interiors ?? []) {
     const { gz, ...rest } = m;
@@ -321,8 +354,8 @@ export async function saveScenario(agent: Agent, events: ScenarioEvent[]): Promi
 }
 
 /** シナリオだけを読む (エディタ用。読めたかどうかを返す = 上書き事故を防ぐ)。 */
-export async function loadScenarioRecord(agent: Agent, adminDid: string): Promise<ScenarioEvent[]> {
-  const rec = await getAuthoringRecord<{ events?: ScenarioEvent[] }>(agent, adminDid, ADMIN_COL.scenario, RKEY);
+export async function loadScenarioRecord(adminDid: string): Promise<ScenarioEvent[]> {
+  const rec = await getAuthoringRecord<{ events?: ScenarioEvent[] }>(adminDid, ADMIN_COL.scenario, RKEY);
   if (rec && !Array.isArray(rec.events)) throw new Error('シナリオ レコードが不正');
   const events = rec?.events ?? [];
   setScenario(events);
@@ -338,6 +371,8 @@ export async function saveJobs(agent: Agent, jobs: JobOverride[]): Promise<void>
 /** ゲーム内クエスト (#423)。setGameQuests が先に検証で落とす (壊れた定義を保存させない)。 */
 export async function saveGameQuests(agent: Agent, quests: GameQuestDef[]): Promise<void> {
   validateGameQuests(quests);
+  const precious = preciousIssue({ quests }); // 報酬の装備 (D-RARE-GEAR-001。edge の管理 API と同じ検査)
+  if (precious) throw new Error(precious);
   assertCharactersExist('quests', { quests });
   const missing = missingStoryBattle([], quests);
   if (missing) throw new Error(missing);
@@ -346,12 +381,12 @@ export async function saveGameQuests(agent: Agent, quests: GameQuestDef[]): Prom
 }
 
 /** 導入データの編集用。読込み失敗を空リストとして保存させない。 */
-export async function loadQuestAuthoringRecords(agent: Agent, adminDid: string): Promise<GameQuestDef[]> {
+export async function loadQuestAuthoringRecords(adminDid: string): Promise<GameQuestDef[]> {
   // Referenced records must be persisted, not another editor's unsaved in-memory draft.
-  const npcs = await getAuthoringRecord<{ npcs: NpcDef[] }>(agent, adminDid, ADMIN_COL.npcs, RKEY);
+  const npcs = await getAuthoringRecord<{ npcs: NpcDef[] }>(adminDid, ADMIN_COL.npcs, RKEY);
   if (npcs && !Array.isArray(npcs.npcs)) throw new Error('NPC レコードが不正');
   setNpcs(npcs?.npcs ?? []);
-  const interiors = await getAuthoringRecord<{ interiors: Array<Omit<InteriorMap, 'tiles'> & { gz: string }>; gates: Gate[] }>(agent, adminDid, ADMIN_COL.interiors, RKEY);
+  const interiors = await getAuthoringRecord<{ interiors: Array<Omit<InteriorMap, 'tiles'> & { gz: string }>; gates: Gate[] }>(adminDid, ADMIN_COL.interiors, RKEY);
   if (interiors && (!Array.isArray(interiors.interiors) || !Array.isArray(interiors.gates))) throw new Error('内部マップ レコードが不正');
   const maps: InteriorMap[] = [];
   for (const m of interiors?.interiors ?? []) {
@@ -359,7 +394,7 @@ export async function loadQuestAuthoringRecords(agent: Agent, adminDid: string):
     maps.push({ ...rest, tiles: await decodeWorldMap(fromBase64(gz)) });
   }
   setInteriors(maps, interiors?.gates ?? []);
-  const rec = await getAuthoringRecord<{ quests: GameQuestDef[] }>(agent, adminDid, ADMIN_COL.quests, RKEY);
+  const rec = await getAuthoringRecord<{ quests: GameQuestDef[] }>(adminDid, ADMIN_COL.quests, RKEY);
   if (rec && !Array.isArray(rec.quests)) throw new Error('クエスト レコードが不正');
   const quests = rec?.quests ?? [];
   setGameQuests(quests);
@@ -377,21 +412,14 @@ function adminRecordJson<T>(value: T): T {
   return value == null ? value : JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** 通信/認証失敗を「まだレコードが無い」と取り違えない編集用読込み。 */
-async function getAuthoringRecord<T>(agent: Agent, repo: string, collection: string, rkey: string): Promise<T | null> {
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo, collection, rkey });
-    return adminRecordJson(res.data.value as T);
-  } catch (e) {
-    const error = e as { error?: string; name?: string };
-    if (error.error === 'RecordNotFound' || error.name === 'RecordNotFoundError') return null;
-    throw e;
-  }
+/** 通信/認証失敗を「まだレコードが無い」と取り違えない編集用読込み (管理者の PDS から。D-PDS-READ-001)。 */
+async function getAuthoringRecord<T>(repo: string, collection: string, rkey: string): Promise<T | null> {
+  return adminRecordJson(await getRecordForDid<T>(repo, collection, rkey, { strict: true }));
 }
 
 /** Strict NPC editor load. No communication/decode failure may masquerade as an empty map. */
-export async function loadNpcAuthoringRecords(agent: Agent, adminDid: string, isCurrent = () => true) {
-  const read = <T,>(collection: string) => getAuthoringRecord<T>(agent, adminDid, collection, RKEY);
+export async function loadNpcAuthoringRecords(adminDid: string, isCurrent = () => true) {
+  const read = <T,>(collection: string) => getAuthoringRecord<T>(adminDid, collection, RKEY);
   const [map, art, items, monsters, npcs, interior, quests] = await Promise.all([
     read<WorldMapRecord>(ADMIN_COL.worldMap), read<TileArtCollectionRecord>(ADMIN_COL.tileArt),
     read<ItemsRecordData>(ADMIN_COL.items), read<MonstersRecord>(ADMIN_COL.monsters),
@@ -401,7 +429,7 @@ export async function loadNpcAuthoringRecords(agent: Agent, adminDid: string, is
   ]);
   // NPC の保存で参照チェックに使う (読めなければ保存させない)。
   const dialogue = await read<DialogueData>(ADMIN_WORLD_COL.dialogue);
-  const characters = await readCharacters(agent, adminDid);
+  const characters = await readCharacters(adminDid);
   if (map && (typeof map.gz !== 'string' || map.size !== WORLD_SIZE)) throw new Error('地図レコードが不正');
   if (art && (!art.arts || typeof art.arts !== 'object' || Array.isArray(art.arts))) throw new Error('絵レコードが不正');
   if (items && (!Array.isArray(items.items) || !Array.isArray(items.equipment))) throw new Error('アイテムレコードが不正');
@@ -443,12 +471,12 @@ export async function loadNpcAuthoringRecords(agent: Agent, adminDid: string, is
 
 /** 会話エディタの読み込み。保存済みの NPC (話者の一覧と参照チェック) と会話。読めなければ throw (保存させない)。
  *  会話が無ければ null (空の状態から始める)。 */
-export async function loadDialogueAuthoringRecords(agent: Agent, adminDid: string): Promise<{ npcs: NpcDef[]; dialogue: DialogueData | null }> {
-  const npcs = await getAuthoringRecord<{ npcs: NpcDef[] }>(agent, adminDid, ADMIN_COL.npcs, RKEY);
+export async function loadDialogueAuthoringRecords(adminDid: string): Promise<{ npcs: NpcDef[]; dialogue: DialogueData | null }> {
+  const npcs = await getAuthoringRecord<{ npcs: NpcDef[] }>(adminDid, ADMIN_COL.npcs, RKEY);
   if (npcs && !Array.isArray(npcs.npcs)) throw new Error('NPC レコードが不正');
-  const rec = await getAuthoringRecord<DialogueData>(agent, adminDid, ADMIN_WORLD_COL.dialogue, RKEY);
+  const rec = await getAuthoringRecord<DialogueData>(adminDid, ADMIN_WORLD_COL.dialogue, RKEY);
   if (rec && !Array.isArray(rec.scenes)) throw new Error('会話レコードが不正');
-  setCharacters(await readCharacters(agent, adminDid));
+  setCharacters(await readCharacters(adminDid));
   setNpcs(npcs?.npcs ?? []);
   return { npcs: npcs?.npcs ?? [], dialogue: rec ? { scenes: rec.scenes } : null };
 }
@@ -466,15 +494,15 @@ export async function saveDialogue(agent: Agent, data: DialogueData, npcIds: Rea
 // ─── 人物の名前 (D-CHAR-001) ─────────────────────────────────
 
 /** 保存済みの人物を厳密に読む (無ければ空、読めなければ throw)。適用はしない。 */
-async function readCharacters(agent: Agent, adminDid: string): Promise<CharacterDef[]> {
-  const rec = await getAuthoringRecord<{ characters?: CharacterDef[] }>(agent, adminDid, ADMIN_WORLD_COL.characters, RKEY);
+async function readCharacters(adminDid: string): Promise<CharacterDef[]> {
+  const rec = await getAuthoringRecord<{ characters?: CharacterDef[] }>(adminDid, ADMIN_WORLD_COL.characters, RKEY);
   if (rec && !Array.isArray(rec.characters)) throw new Error('人物レコードが不正');
   return rec?.characters ?? [];
 }
 
 /** 人物エディタの読み込み。読めたものを適用して返す (読めなければ throw = 保存させない)。 */
-export async function loadCharactersRecord(agent: Agent, adminDid: string): Promise<CharacterDef[]> {
-  const list = await readCharacters(agent, adminDid);
+export async function loadCharactersRecord(adminDid: string): Promise<CharacterDef[]> {
+  const list = await readCharacters(adminDid);
   setCharacters(list);
   return list;
 }
@@ -492,11 +520,11 @@ export async function saveCharacters(agent: Agent, characters: CharacterDef[]): 
 
 /** story の編集用の読み込み。NPC エディタと同じ地図・NPC・内部マップに、シナリオと story を厳密に足す
  *  (読めなければ throw = 保存させない。上書きで物語のキーアイテムが消えるのを防ぐ)。 */
-export async function loadStoryAuthoringRecords(agent: Agent, adminDid: string, isCurrent = () => true) {
-  const base = await loadNpcAuthoringRecords(agent, adminDid, isCurrent);
-  const scenario = await getAuthoringRecord<{ events?: ScenarioEvent[] }>(agent, adminDid, ADMIN_COL.scenario, RKEY);
+export async function loadStoryAuthoringRecords(adminDid: string, isCurrent = () => true) {
+  const base = await loadNpcAuthoringRecords(adminDid, isCurrent);
+  const scenario = await getAuthoringRecord<{ events?: ScenarioEvent[] }>(adminDid, ADMIN_COL.scenario, RKEY);
   if (scenario && !Array.isArray(scenario.events)) throw new Error('シナリオ レコードが不正');
-  const story = await getAuthoringRecord<StoryData>(agent, adminDid, ADMIN_WORLD_COL.story, RKEY);
+  const story = await getAuthoringRecord<StoryData>(adminDid, ADMIN_WORLD_COL.story, RKEY);
   if (story && story.placedItems !== undefined && !Array.isArray(story.placedItems)) throw new Error('story レコードが不正');
   if (!isCurrent()) throw new Error('読み込みを取り消しました');
   const events = scenario?.events ?? [];

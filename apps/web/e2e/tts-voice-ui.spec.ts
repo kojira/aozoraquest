@@ -3,18 +3,19 @@ import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { zenTtsAssetsPlugin } from '../vite-zen-tts-assets';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * D-TTS-001: 390px で、会話窓の「🔊 声」→ 初回ダウンロードの進捗 → ON で実際に声が鳴る、設定のトグルとクレジット。
  * 約41MB を取るので手元で AQ_TTS_E2E=1 の時だけ (CI では skip)。AQ_TTS_SHOT_DIR があればスクショを書く。
  */
-const PORT = 4292;
+const PORT = fixturePort(4292);
 const BASE = `http://127.0.0.1:${PORT}/e2e/fixtures/tts-voice-ui.html`;
 let vite: ViteDevServer;
 test.skip(!process.env.AQ_TTS_E2E, 'downloads ~41MB; run locally with AQ_TTS_E2E=1');
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react(), zenTtsAssetsPlugin()],
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react(), zenTtsAssetsPlugin()],
     optimizeDeps: { exclude: ['zen-tts'] }, resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();

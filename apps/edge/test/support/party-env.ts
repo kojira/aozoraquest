@@ -1,9 +1,10 @@
 /** パーティの edge テストの共通部 (party.test.ts・gacha.test.ts)。PDS は fetch の差し替えで、本物の鍵・KV は読まない。 */
 import { p256 } from '@noble/curves/p256';
 import { base64urlnopad } from '@scure/base';
-import { BASE_PALETTE, type InteriorMap, type NpcDef } from '@aozoraquest/core';
+import { ADVENTURER_RANKS, BASE_PALETTE, type GameQuestDef, type InteriorMap, type NpcDef } from '@aozoraquest/core';
 import type { ResolverEnv } from '../../src/battle-resolver';
 import { writeServerTokens } from '../../src/oauth-store';
+import { guardFromRecord } from '../../src/battle-guard';
 import { signPosition } from '../../src/world-token';
 import { XP_EPOCH, type GameState } from '../../src/game-state';
 
@@ -19,7 +20,6 @@ export async function makeEnv(): Promise<ResolverEnv> {
   await writeServerTokens(kv, { did: 'did:plc:server', accessToken: 'AT', refreshToken: 'RT', tokenType: 'DPoP', expiresAt: NOW + 3600, pdsUrl: 'https://server-pds.example', authServer: 'https://bsky.social', updatedAt: NOW });
   return { OAUTH_CLIENT_PRIVATE_JWK: jwk(3), OAUTH_DPOP_PRIVATE_JWK: jwk(5), SERVER_DID: 'did:plc:server', WORKER_DID: 'did:web:edge.example', OAUTH_TOKENS: kv };
 }
-export const LETTER = 'futaba_letter_done';
 export const GS = (over: Partial<GameState> = {}): GameState => ({ did: USER, activeQuests: [], power: 9, playerXp: 100, jobXp: { warrior: 400 }, materials: {}, gear: [], x: 10, y: 10, xpEpoch: XP_EPOCH, version: 1, updatedAt: '', ...over });
 
 export function pds(seed: GameState) {
@@ -39,11 +39,11 @@ export function pds(seed: GameState) {
     const k = key(b.collection), cur = store.get(k);
     if (b.swapRecord === null && cur) return json(400, { error: 'InvalidSwap' });
     if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
-    if (url.includes('deleteRecord')) { store.delete(k); return json(200, {}); }
+    if (url.includes('deleteRecord')) { store.delete(k); return json(200, cur ? { commit: { cid: 'cm', rev: 'r' } } : {}); }
     store.set(k, { value: b.record, cid: `c${++n}` });
     return json(200, { uri: 'x', cid: `c${n}` });
   }) as unknown as typeof fetch;
-  return { fn, gs: () => store.get('gs')!.value as GameState, guard: () => store.get('guard')?.value as { state: { allies?: unknown[]; enemies?: Array<{ hp: number; maxHp: number }>; monster: { maxHp: number } } } | undefined };
+  return { fn, gs: () => store.get('gs')!.value as GameState, guard: (): { state: { allies?: unknown[]; enemies?: Array<{ hp: number; maxHp: number }>; monster: { maxHp: number } } } | undefined => { const v = store.get('guard')?.value; return v ? guardFromRecord(v as Parameters<typeof guardFromRecord>[0]) as never : undefined; } };
 }
 
 
@@ -53,3 +53,12 @@ export const RECEPTION: NpcDef = { id: 'g-bluesky', name: 'うけつけ', mapId:
 export const near = (env: ResolverEnv, iat = NOW) => signPosition(env, { did: USER, mapId: 'g-town', x: 4, y: 5, counter: 1, iat });
 export const far = (env: ResolverEnv) => signPosition(env, { did: USER, mapId: 'g-town', x: 1, y: 1, counter: 1, iat: NOW });
 
+
+/** 受付 (RECEPTION) が出すギルドの依頼 (冒険者ランクに数える。D-RANK-001)。setNpcs([RECEPTION]) の後に setGameQuests へ。 */
+export const GUILD_QUESTS: GameQuestDef[] = Array.from({ length: ADVENTURER_RANKS.at(-1)!.guildQuests }, (_, i) => ({
+  id: `gq-${i}`, title: `gq-${i}`, npcId: RECEPTION.id, intro: ['たのむ'], done: ['ありがとう'], objective: { kind: 'collect', itemId: 'herb', count: 1 },
+}));
+/** その冒険者ランクの state の部分 (ランク 2 = 2 人、3 = 3 人、4 = 4 人)。依頼と勝ちが しきいどおりで、ランクも書いてある (D-RANK-002)。 */
+export const rankState = (rank: number): Pick<GameState, 'questsDone' | 'battleWins' | 'adventurerRank'> => ({
+  questsDone: GUILD_QUESTS.slice(0, ADVENTURER_RANKS[rank - 1]!.guildQuests).map((q) => q.id), battleWins: ADVENTURER_RANKS[rank - 1]!.battleWins, adventurerRank: rank,
+});

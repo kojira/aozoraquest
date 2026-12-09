@@ -30,6 +30,7 @@ const LXM_SHOP_SELL = LXM.shopSell;
 const LXM_SHOP_BUY = LXM.shopBuy;
 const LXM_SHOP_FORGE = LXM.shopForge;
 const LXM_SHOP_DISCARD = LXM.shopDiscard;
+const LXM_SHOP_EXCHANGE = LXM.shopExchange;
 const LXM_QUEST_ACCEPT = LXM.questAccept;
 const LXM_QUEST_COMPLETE = LXM.questComplete;
 const LXM_STORY_BATTLE = LXM.storyBattle;
@@ -60,10 +61,28 @@ const EDGE_TIMEOUT_MS = 8000;
 /** service auth JWT を lxm ごとにキャッシュ (毎アクション PDS 往復を避ける。exp 30s 前まで再利用)。 */
 const tokenCache = new Map<string, { token: string; exp: number }>();
 
+/** 残りがこれより短ければ、使いながら裏で取り直す (秒)。押したときに getServiceAuth を待たない (dev で 140〜190ms。D-TURN-PERF-001)。 */
+const TOKEN_REFRESH_AHEAD_SEC = 50;
+const refreshing = new Map<string, Promise<string>>();
+
 async function serviceToken(agent: Agent, lxm: string): Promise<string> {
   const nowSec = Date.now() / 1000;
   const cached = tokenCache.get(lxm);
-  if (cached && cached.exp - 30 > nowSec) return cached.token;
+  if (cached && cached.exp - 30 > nowSec) {
+    if (cached.exp - TOKEN_REFRESH_AHEAD_SEC <= nowSec && !refreshing.has(lxm)) void fetchServiceToken(agent, lxm).catch(() => {});
+    return cached.token;
+  }
+  return refreshing.get(lxm) ?? fetchServiceToken(agent, lxm);
+}
+
+function fetchServiceToken(agent: Agent, lxm: string): Promise<string> {
+  const p = requestServiceToken(agent, lxm).finally(() => refreshing.delete(lxm));
+  refreshing.set(lxm, p);
+  return p;
+}
+
+async function requestServiceToken(agent: Agent, lxm: string): Promise<string> {
+  const nowSec = Date.now() / 1000;
   const { data } = await agent.com.atproto.server.getServiceAuth({ aud: EDGE_DID!, lxm });
   let exp = nowSec + 60;
   try {
@@ -104,6 +123,8 @@ export interface ServerEncounter { battleId: string; monsterId: string; state: S
 export interface ServerMoveResult {
   /** 移動後のマップ (#424)。省略 = フィールド。 */
   mapId?: string; x: number; y: number; terrain: string; healed?: boolean; token: string; encounter?: ServerEncounter;
+  /** 遭遇したがサーバーが封印に失敗した (#998)。画面で知らせる。 */
+  encounterFailed?: true;
   /** 到着した街のフィールド座標 (内部マップ座標ではない)。探索メモ用。 */
   townArrival?: { x: number; y: number } }
 /** 権威 GameState (パワー/XP/素材/位置/carry HP-MP 等)。表示はこれを正とする。 */
@@ -116,13 +137,17 @@ export interface ServerParty { ids: string[]; hp?: Record<string, number>; mp?: 
 export interface ServerBondUp { id: string; name: string; hearts: number }
 /** ギルドの今日の候補 (D-PARTY-002)。入れた人は含まない。 */
 export interface ServerPartyCandidates { day: string; candidates: RecruitCandidate[]; power: number; rerollPower: number }
-export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; version: number; updatedAt: string }
+export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; battleWins?: number; adventurerRank?: number; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; version: number; updatedAt: string }
 export interface ServerStateResult { state: ServerGameState; initialized: boolean; token?: string }
 export interface ServerAward {
   /** パワー不足で報酬対象外だった (勝っても逃げても XP・素材が入らない)。 */
   unrewarded?: true;
   xp?: number;
   drops?: string[];
+  /** まれなドロップで手に入れた貴重な装備 (D-RARE-GEAR-001)。持ち物 (pieces) は ServerTurnResult.pieces。 */
+  gearDrops?: string[];
+  /** 落ちたが、持ち物がいっぱいで持ちかえれなかった貴重な装備。 */
+  gearDropsLost?: string[];
   materialsLost?: string[];
   powerSpent?: number;
   /** この決着でジョブ Lv が上がったか (#534)。上がったら HP/MP が全回復している。 */
@@ -138,9 +163,11 @@ export interface ServerAward {
   allyLeveledUp?: Array<{ id: string; name: string; from: number; to: number }>;
   allyBondUp?: ServerBondUp[];
 }
-export interface ServerTurnResult { party?: ServerParty; state: ServerBattleState; events: { actor: string; text: string }[]; outcome: string; awarded?: ServerAward; position?: { x: number; y: number }; token?: string; materials?: Record<string, number>; carryHp?: number; carryMp?: number; flags?: string[]; scenarioNotices?: string[]; scenarioMessages?: ScenarioMessage[];
+export interface ServerTurnResult { pieces?: ServerOwnedPiece[]; party?: ServerParty; state: ServerBattleState; events: { actor: string; text: string }[]; outcome: string; awarded?: ServerAward; position?: { x: number; y: number }; token?: string; materials?: Record<string, number>; carryHp?: number; carryMp?: number; flags?: string[]; scenarioNotices?: string[]; scenarioMessages?: ScenarioMessage[];
   /** 決着の全受注snapshot（空も明示）。未決着では省略。 */
-  activeQuests?: Array<{ id: string; progress: number }>; questsDone?: string[] }
+  activeQuests?: Array<{ id: string; progress: number }>; questsDone?: string[];
+  /** 決着後の 勝った回数 (D-RANK-002)。 */
+  battleWins?: number }
 export interface ServerItemResult { carryHp?: number; carryMp?: number; materials: Record<string, number>; healed: number; party?: ServerParty; allyBondUp?: ServerBondUp[] }
 /** フィールドの回復のとくぎの結果 (D-PARTY-003)。healed は回復した人ごと (全体回復は全員)。 */
 export interface ServerSkillResult { healed: Array<{ id: string; name: string; amount: number }>; casterName: string; skillName: string; carryHp?: number; carryMp?: number; party?: ServerParty; duplicate?: boolean; allyBondUp?: ServerBondUp[] }
@@ -301,10 +328,15 @@ export function serverShopDiscard(agent: Agent, rkeys: string[], rkey: string): 
 export interface ServerQuestResult {
   activeQuests: Array<{ id: string; progress: number }>;
   questsDone?: string[];
+  /** 冒険者ランク (書いてある値) と 勝った回数 (D-RANK-002)。 */
+  adventurerRank?: number;
+  battleWins?: number;
   power: number;
   materials: Record<string, number>;
-  /** 達成時のみ: 付与された報酬。 */
-  rewarded?: { power?: number; itemId?: string; count?: number };
+  /** 達成時のみ: 付与された報酬。equipment = もらった装備 (D-RARE-GEAR-001)。 */
+  rewarded?: { power?: number; itemId?: string; count?: number; equipment?: string };
+  /** 装備をもらったときの持ち物。 */
+  pieces?: ServerOwnedPiece[];
   /** 達成時のみ: きずなの ♥ が増えた仲間と、足したあとの party (D-PARTY-004)。 */
   allyBondUp?: ServerBondUp[];
   party?: ServerParty;
@@ -319,7 +351,7 @@ export interface ServerQuestResult {
 }
 
 /** シナリオのお知らせ 1 行と、その行に付く演出。 */
-export interface ScenarioMessage { text: string; effects?: StoryEffect[]; /** 話す NPC の id (#907)。 */ npcId?: string }
+export interface ScenarioMessage { text: string; effects?: StoryEffect[]; /** 話す NPC の id (#907)。 */ npcId?: string; /** 名前だけの話者 (場面の行。D-HOMURA-SHOW-001)。 */ speaker?: string }
 
 /** 新 edge の scenarioMessages を優先し、旧 edge の文字列だけのお知らせは演出なしで包む。 */
 export function scenarioMessagesOf(messages: ScenarioMessage[] | undefined, notices: string[] | undefined): ScenarioMessage[] {
@@ -342,6 +374,27 @@ export interface ServerInnRestResult {
   inn?: { name?: string; paid: number; power: number };
   /** パワーが足りず泊まれなかった。 */
   innDenied?: { name?: string; price: number; power: number };
+  /** 倒れたままの仲間の数と、いちばん近い ほこら の町 (宿では起きない。D-REVIVE-001)。 */
+  downed?: { count: number; shrineTown?: string };
+}
+
+/** ほこらで いのる (D-REVIVE-001)。ほこらの上にいるか・倒れた仲間・おそなえ は edge が決める。rkey で 1 回だけ。 */
+export interface ServerShrineResult {
+  revived: Array<{ id: string; name: string; hp: number }>;
+  paid: number;
+  power: number;
+  party?: ServerParty;
+  denied?: { price: number };
+  name?: string;
+}
+export function serverShrinePray(agent: Agent, rkey: string, token?: string): Promise<ServerShrineResult> {
+  return callEdge<ServerShrineResult>(agent, LXM.shrinePray, '/api/shrine/pray', { rkey, ...(token ? { token } : {}) });
+}
+
+/** フィールドで 回復のどうぐ・生き返らせるどうぐ を使う (D-REVIVE-001)。target は 'hero' か仲間の id。 */
+export interface ServerFieldUseResult { itemId: string; name: string; amount: number; revived: boolean; materials: Record<string, number>; carryHp?: number; party?: ServerParty; allyBondUp?: ServerBondUp[] }
+export function serverFieldUse(agent: Agent, itemId: string, target: string, rkey: string): Promise<ServerFieldUseResult> {
+  return callEdge<ServerFieldUseResult>(agent, LXM.worldItem, '/api/world/use', { itemId, target, rkey });
 }
 export function serverInnRest(agent: Agent, token?: string): Promise<ServerInnRestResult> {
   return callEdge<ServerInnRestResult>(agent, LXM_INN_REST, '/api/inn/rest', token ? { token } : {});
@@ -349,13 +402,23 @@ export function serverInnRest(agent: Agent, token?: string): Promise<ServerInnRe
 
 /** ゲーム内クエスト (#423): 達成。**条件も報酬もサーバーが検証・付与する** (collect は素材を引き取られる)。
  *  talk は位置トークンで「相手の隣にいる」をサーバーが確かめる (D-STORY-009)。 */
-export function serverQuestComplete(agent: Agent, questId: string, token?: string): Promise<ServerQuestResult> {
-  return callEdge<ServerQuestResult>(agent, LXM_QUEST_COMPLETE, '/api/quest/complete', { questId, ...(token ? { token } : {}) });
+export function serverQuestComplete(agent: Agent, questId: string, token?: string, choice?: string): Promise<ServerQuestResult> {
+  return callEdge<ServerQuestResult>(agent, LXM_QUEST_COMPLETE, '/api/quest/complete', { questId, ...(token ? { token } : {}), ...(choice ? { choice } : {}) });
 }
 
 /** なんでも屋: どうぐを 1 個買う (D-ITEM-001)。品揃え・値段・上限はサーバーが決める。rkey で冪等。 */
 export function serverShopBuy(agent: Agent, itemId: string, rkey: string, token?: string): Promise<ServerShopResult> {
   return callEdge<ServerShopResult>(agent, LXM_SHOP_BUY, '/api/shop/buy', { itemId, rkey, ...(token ? { token } : {}) });
+}
+
+/** 魔石の交換 (D-MATERIAL-001)。品と数はサーバーが町のデータから決める。rkey で冪等。 */
+export function serverShopExchange(agent: Agent, id: string, rkey: string, token?: string): Promise<ServerShopResult> {
+  return callEdge<ServerShopResult>(agent, LXM_SHOP_EXCHANGE, '/api/shop/exchange', { id, rkey, ...(token ? { token } : {}) });
+}
+
+/** なんでも屋: 装備を店に うる (D-GEAR-SELL-001)。値段はサーバーが core の gearSellPrice で決める。rkey で冪等。 */
+export function serverShopSellGear(agent: Agent, rkeys: string[], rkey: string, token?: string): Promise<ServerShopResult> {
+  return callEdge<ServerShopResult>(agent, LXM.shopSellGear, '/api/shop/sell-gear', { rkeys, rkey, ...(token ? { token } : {}) });
 }
 
 /** なんでも屋: 素材のひきとり (#551)。権威側の在庫と残高を動かす。 */
@@ -395,21 +458,31 @@ export function serverAdminGrantPower(agent: Agent, amount: number): Promise<{ p
   return callEdge<{ power: number }>(agent, LXM_POWER_ADMIN_GRANT, '/api/power/admin-grant', { amount });
 }
 
-/** 権威 GameState を読む (表示用: パワー/XP/素材/位置)。GET だが lxm 付き JWT で本人確認。 */
-export async function serverState(agent: Agent): Promise<ServerStateResult> {
+/** edge の GET (lxm 付き JWT で本人確認)。失敗は callEdge と同じ WorldServerError。 */
+async function getEdge<T>(agent: Agent, lxm: string, path: string): Promise<T> {
   if (!EDGE_URL || !EDGE_DID) throw new WorldServerError('サーバー権威 API 未設定', 0, 'not_configured');
-  const token = await serviceToken(agent, LXM_STATE);
+  const token = await serviceToken(agent, lxm);
   let res: Response;
   try {
-    res = await fetch(`${EDGE_URL}/api/me/state`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(EDGE_TIMEOUT_MS) });
+    res = await fetch(`${EDGE_URL}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(EDGE_TIMEOUT_MS) });
   } catch (e) {
     const timedOut = e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
     throw new WorldServerError(timedOut ? 'サーバーが応答しません' : '通信に失敗しました', 0, timedOut ? 'timeout' : 'network');
   }
-  const data = (await res.json().catch(() => ({}))) as ServerStateResult & { error?: string };
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
-    if (res.status === 401) tokenCache.delete(LXM_STATE);
+    if (res.status === 401) tokenCache.delete(lxm);
     throw new WorldServerError(data.error ?? `edge ${res.status}`, res.status, data.error);
   }
   return data;
+}
+
+/** 権威 GameState を読む (表示用: パワー/XP/素材/位置)。GET だが lxm 付き JWT で本人確認。 */
+export function serverState(agent: Agent): Promise<ServerStateResult> {
+  return getEdge<ServerStateResult>(agent, LXM_STATE, '/api/me/state');
+}
+
+/** サーバーのいまの戦闘 (#1006)。読むだけでターンは進まない。戦闘が無ければ battle: null (決着ずみ・置き換え)。 */
+export function serverBattleCurrent(agent: Agent): Promise<{ battle: { battleId: string; turn: number; state: ServerBattleState } | null }> {
+  return getEdge(agent, LXM.battleCurrent, '/api/battle/current');
 }

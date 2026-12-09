@@ -2,19 +2,23 @@ import { test, expect } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4193);
 
 // /me の今の姿・目指す姿・診断結果カードで、ジョブ名の右に 4 文字型を半角括弧・空白なしで添える。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
       'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4186, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/me-job-type-code.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 } });
@@ -27,7 +31,7 @@ test('/me はジョブ名の右に 4 文字型を「賢者(INTJ)」の形で出�
     if (url.pathname.startsWith('/fixture-api/')) { await route.fulfill({ status: 404, json: {} }); return; }
     await route.continue();
   });
-  await page.goto('http://127.0.0.1:4186/e2e/fixtures/me-job-type-code.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/me-job-type-code.html`);
   const header = page.locator('p', { hasText: '今:' }).first();
   await expect(header).toContainText('賢者(INTJ)');
   await expect(header).toContainText('遠くを見通す戦略家');

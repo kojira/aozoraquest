@@ -8,7 +8,7 @@ import { loadBattleStats } from '@/lib/battle-log';
 import { serverState, type ServerParty } from '@/lib/world-server';
 import { loadCraftInventory, type CraftedPiece } from '@/lib/crafting';
 import { loadGearRefs, type GearRefs } from '@/lib/gear';
-import { loadAuthoredWorld } from '@/lib/world-authoring';
+import { AuthoredWorldLoadError, loadAuthoredWorld } from '@/lib/world-authoring';
 import { handoffAvailable, openingAvailable } from '@/lib/world-opening';
 import { ONBOARDING_DONE_KEY, WELCOME_BLESSING_PENDING_KEY } from '@/lib/onboarding-reset';
 import { questStateOf, type QuestState } from '@/lib/game-quest';
@@ -16,12 +16,15 @@ import { piecesFromServer } from '@/lib/use-world-shop';
 import type { WorldInventory } from '@/lib/use-world-inventory';
 import type { Vitals } from '@/lib/world-view';
 
+/** 初期ロードの失敗。'world' = 管理者の世界が読めない (D-PDS-READ-001)、'position' = 現在地などが読めない。 */
+export type WorldLoadErr = 'world' | 'position' | null;
+
 export interface WorldLoadDeps {
   sessionStatus: string;
   agent: Agent | null;
   did: string | null;
   retryNonce: number;
-  setLoadErr: Dispatch<SetStateAction<boolean>>;
+  setLoadErr: Dispatch<SetStateAction<WorldLoadErr>>;
   setServerPower: Dispatch<SetStateAction<number | null>>;
   setQuest: (next: QuestState) => void;
   flagsRef: MutableRefObject<string[]>;
@@ -37,7 +40,8 @@ export interface WorldLoadDeps {
   setNotice: Dispatch<SetStateAction<string | null>>;
   setAvatarUrl: Dispatch<SetStateAction<string | null>>;
   setPlayerName: Dispatch<SetStateAction<string>>;
-  setDiag: Dispatch<SetStateAction<DiagnosisResult | null>>;
+  /** 診断を読み終えたら呼ぶ (無ければ null = 見習い。D-DIAG-GATE-001)。読み終える前は undefined のまま。 */
+  setDiag: Dispatch<SetStateAction<DiagnosisResult | null | undefined>>;
   inventory: WorldInventory;
   flushCraftLog: () => void;
 }
@@ -51,7 +55,7 @@ export function useWorldLoad(d: WorldLoadDeps) {
     const { setLoadErr, setServerPower, flagsRef, setParty, tokenRef, setCraftedPieces, setGearRefs, setWs, setStarterBlessed, setShowStarter, setOnboarding, onboardingRef, setNotice, setAvatarUrl, setPlayerName, setDiag, inventory } = d;
     const { setHerbStock, setTonicStock, setFeatherStock, materialsRef, setMaterialsView } = inventory;
     let cancelled = false;
-    setLoadErr(false);
+    setLoadErr(null);
     let grantStarter = false;
     // サーバー gameState の在庫/HP (取得できれば表示の正)。try の内外で使うのでここで宣言。
     let serverInv: { materials: Record<string, number>; carryHp?: number | undefined; carryMp?: number | undefined } | null = null;
@@ -59,7 +63,7 @@ export function useWorldLoad(d: WorldLoadDeps) {
       try {
         // Internal map/NPC definitions must exist before restoring a saved mapId.
         // Otherwise a fast state response renders village coordinates as a field.
-        await loadAuthoredWorld(agent);
+        await loadAuthoredWorld();
         if (cancelled) return;
         const state = await loadWorldState(agent, did);
         if (cancelled) return;
@@ -153,7 +157,7 @@ export function useWorldLoad(d: WorldLoadDeps) {
         }
       } catch (e) {
         console.warn('[world] load failed', e);
-        if (!cancelled) setLoadErr(true);
+        if (!cancelled) setLoadErr(e instanceof AuthoredWorldLoadError ? 'world' : 'position');
         return;
       }
       // パワー残高はここで読まない (#551)。**権威 state (serverPower) が唯一の正**で、

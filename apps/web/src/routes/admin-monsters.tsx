@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   activeMonsters,
   monsterCountByTier,
-  baselineXp,
+  strengthXp,
   battleXpFor,
   danglingRefs,
   describeDanglingRef,
@@ -18,6 +18,8 @@ import {
 } from '@aozoraquest/core';
 import { useSession } from '@/lib/session';
 import { AdminMonsterDebuffs } from '@/components/admin-monster-debuffs';
+import { MonsterStonesEditor } from '@/components/admin/monster-stones-editor';
+import { MonsterGearDropField } from '@/components/admin/precious-gear-editor';
 import { isAdminDid } from '@/lib/runtime-config';
 import { saveMonsters } from '@/lib/world-authoring';
 import { simulateMonsterWinRate } from '@/lib/monster-simulation';
@@ -44,6 +46,7 @@ const ABILITY_LABELS: Record<string, string> = {
   fleer: 'fleer (逃走)',
   caster: 'caster (魔法)',
   debuffer: 'debuffer (弱体・自分の強化)',
+  canceller: 'canceller (強化・弱体を消す。cancels はデータで)',
 };
 const TARGET_OPTIONS = [['one', '1 人'], ['all', '全員']] as const;
 
@@ -220,7 +223,7 @@ export function AdminMonsters() {
                   >
                     <MonsterSvg species={m.species} tint={m.tint} size={22} monsterId={m.id} />
                     <span style={{ flex: 1 }}>{m.name}</span>
-                    <span style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>xp{battleXpFor(m.id) || baselineXp(m)}</span>
+                    <span style={{ fontSize: '0.8em', color: 'var(--color-muted)' }}>xp{battleXpFor(m.id) || strengthXp(m)}</span>
                   </button>
                 ))}
               </div>
@@ -270,12 +273,12 @@ export function AdminMonsters() {
                 <input
                   type="number"
                   value={current.xp ?? ''}
-                  placeholder={String(baselineXp(current))}
+                  placeholder={String(strengthXp(current))}
                   onChange={(e) => update(current.id, { xp: e.target.value === '' ? undefined : Number(e.target.value) })}
                   style={{ width: '6em' }}
                 />
                 <span style={{ fontSize: '0.85em', color: 'var(--color-muted)' }}>
-                  空欄 = 強さから自動 ({baselineXp(current)})。特別に多く/少なくしたいときだけ入れる
+                  空欄 = 強さから自動 ({strengthXp(current)})。特別に多く/少なくしたいときだけ入れる
                 </span>
               </span>
             ))}
@@ -291,7 +294,7 @@ export function AdminMonsters() {
               <span style={{ display: 'flex', flexDirection: 'column', gap: '0.15em' }}>
                 {/* **複数選べる。優先順は上から** (毎ターン上から聞き、最初に動いた能力を採る)。
                     選択順を保持するので、後から選んだものが末尾に付く。 */}
-                {(['charger', 'healer', 'fleer', 'caster', 'debuffer'] as const).map((id) => {
+                {(['charger', 'healer', 'fleer', 'caster', 'debuffer', 'canceller'] as const).map((id) => {
                   const selected = currentAbilities.includes(id);
                   const order = currentAbilities.indexOf(id);
                   return (
@@ -445,7 +448,9 @@ export function AdminMonsters() {
                 } satisfies ArtSubject]}
               />
             )}
-            {/* ドロップ */}
+            <MonsterStonesEditor monster={current} onChange={(stones) => update(current.id, { stones })} />
+            <MonsterGearDropField value={current} onChange={(patch) => update(current.id, patch)} />
+            {/* ドロップ (消耗品だけ。魔石は上の欄。落とすかどうかは確率 #1069) */}
             <div style={{ fontSize: '0.8em' }}>
               <span style={{ color: 'var(--color-muted)' }}>ドロップ</span>
               {current.drops.map((d, i) => (
@@ -477,7 +482,7 @@ export function AdminMonsters() {
               ))}
               <button
                 type="button"
-                onClick={() => update(current.id, { drops: [...current.drops, { item: 'slime-drop', chance: 0.2 }] })}
+                onClick={() => update(current.id, { drops: [...current.drops, { item: 'herb', chance: 0.2 }] })}
                 style={{ fontSize: '0.8em', marginTop: '0.2em' }}
               >
                 ＋ドロップ

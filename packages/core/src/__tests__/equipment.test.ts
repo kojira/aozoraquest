@@ -7,7 +7,6 @@ import { isSellableMaterial,
   gearBonus,
   gearBonusFromGear,
   townShopStock,
-  shopMaterialBand,
   maxShopGradeForTier,
   JOB_HIGH_PER_TOWN,
 } from '../equipment.js';
@@ -150,7 +149,7 @@ describe('専用装備の弱点補完 (将軍)', () => {
     expect(gear.bonus.maxHp ?? 0).toBeGreaterThan(0);
     let wins = 0;
     for (let seed = 0; seed < 300; seed++) {
-      let s = startBattle('shogun', 15, 1, 'x', 5, seed, BATTLE_TUNING.herbCarryMax, undefined, {
+      let s = startBattle('shogun', 15, 1, 'x', 5, seed, 3, undefined, {
         equipIds: ['wp-shogun-high', 'ar-iron', 'ch-life'],
       });
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
@@ -167,40 +166,29 @@ describe('専用装備の弱点補完 (将軍)', () => {
       if (s.outcome === 'win') wins++;
     }
     // #507 でジョブ Lv 基準に貼り直し (jobLv15)。実測 **装備なし 15% → フル装備 67%** =
-    // 専用品 (def+maxHp 複合) の効果が明確。素の atk 単盛りへの回帰を検知する下限
-    expect(wins / 3).toBeGreaterThanOrEqual(55);
+    // 専用品 (def+maxHp 複合) の効果が明確。素の atk 単盛りへの回帰を検知する下限。
+    // D-SUPPORT-002 で道の敵の HP を上げ 1 戦を長くした (ひとり旅は厳しくてよい) ので、実測 装備なし 0% → フル装備 40%。
+    expect(wins / 3).toBeGreaterThanOrEqual(35);
   });
 });
 
 describe('素材のひきとり (SALE_TUNING)', () => {
-  it('ひきとり対象は MONSTERS の素材ドロップと同期している (消耗品は対象外)', async () => {
-    const { MONSTERS } = await import('../battle.js');
+  it('ひきとり対象は属性の魔石 5 種だけ (消耗品・だいじなものは対象外。D-MATERIAL-001)', async () => {
     const { SELLABLE_MATERIALS, isSellableMaterial } = await import('../equipment.js');
-    const { CONSUMABLE_ITEMS } = await import('../equipment.js');
-    const consumables = new Set(CONSUMABLE_ITEMS);
-    const dropIds = new Set<string>();
-    for (const m of MONSTERS) for (const d of m.drops) if (!consumables.has(d.item)) dropIds.add(d.item);
-    expect([...dropIds].sort()).toEqual([...SELLABLE_MATERIALS].sort());
+    expect([...SELLABLE_MATERIALS].sort()).toEqual(['stone-earth', 'stone-fire', 'stone-void', 'stone-water', 'stone-wind']);
     expect(isSellableMaterial('herb')).toBe(false);
-    expect(isSellableMaterial('slime-drop')).toBe(true);
+    expect(isSellableMaterial('stone-water')).toBe(true);
   });
 
-  it('レートは戦闘→換金ループが赤字になる水準 (cap 基準の最悪値で仮定フリー)', async () => {
+  it('レートは戦闘→換金ループが赤字になる水準 (うん上限の +1 込みの最悪値でも 1 戦のパワー 1 を取りもどせない)', async () => {
     const { MONSTERS } = await import('../battle.js');
-    const { CONSUMABLE_ITEMS, SALE_TUNING, salePowerFor } = await import('../equipment.js');
-    // 各売却可能ドロップの率を cap 0.95 とみなす最悪値 (luk 仮定なし) でも
-    // 1 戦のパワー 1 を回収できないことを固定
-    let worst = 0;
-    const consumables = new Set(CONSUMABLE_ITEMS);
-    for (const m of MONSTERS) {
-      let ev = 0;
-      for (const d of m.drops) if (!consumables.has(d.item)) ev += 0.95;
-      worst = Math.max(worst, ev);
-    }
+    const { SALE_TUNING, salePowerFor } = await import('../equipment.js');
+    const { stonesFor } = await import('../mana-stones.js');
+    const worst = Math.max(...MONSTERS.filter((m) => !m.storyOnly && (m.spawnWeight ?? 1) >= 1).map((m) => stonesFor(m) + 1));
     expect(worst / SALE_TUNING.materialsPerPower).toBeLessThan(1);
-    expect(salePowerFor(4)).toBe(0);
-    expect(salePowerFor(5)).toBe(1);
-    expect(salePowerFor(12)).toBe(2);
+    expect(salePowerFor(14)).toBe(0);
+    expect(salePowerFor(15)).toBe(1);
+    expect(salePowerFor(31)).toBe(2);
   });
 });
 
@@ -235,11 +223,11 @@ describe('制作の強化値 (craftLevelRoll / bonusWithLevel / 合成)', () => 
     }
   });
 
-  it('強化値は主効果に加算され (「ナイフ+3」)、−1 でも 1 未満に潰れない', async () => {
+  it('強化値は 1 段で主効果の 1 割が乗り (「ナイフ+3」)、−1 でも 1 未満に潰れない', async () => {
     const { bonusWithLevel, leveledName, EQUIPMENT_BY_ID: BY_ID } = await import('../equipment.js');
     const harp = BY_ID['wp-bard-mid']!; // luk +8
-    expect(bonusWithLevel(harp, 3).luk).toBe(11);
-    expect(bonusWithLevel(harp, -1).luk).toBe(7);
+    expect(bonusWithLevel(harp, 3).luk).toBe(10); // 8 + round(8 × 0.1 × 3) (D-ENDGAME-001 §A3)
+    expect(bonusWithLevel(harp, -1).luk).toBe(7); // 1 段は最低 1
     expect(bonusWithLevel(harp, 0)).toEqual(harp.bonus);
     const knife = BY_ID['wp-knife']!; // atk +2
     expect(bonusWithLevel(knife, -1).atk).toBe(1);
@@ -247,7 +235,7 @@ describe('制作の強化値 (craftLevelRoll / bonusWithLevel / 合成)', () => 
     // DQ 級スケールで maxHp を 14→4 に縮めたため、primary は maxHp から atk に移った。
     const taito = BY_ID['wp-shogun-high']!;
     const b = bonusWithLevel(taito, 4);
-    expect(b.atk).toBe(taito.bonus.atk! + 4); // 主効果 atk が +4
+    expect(b.atk).toBe(taito.bonus.atk! + 4); // 主効果 atk 10 が +round(10 × 0.1 × 4)
     expect(b.maxHp).toBe(taito.bonus.maxHp); // 副効果 maxHp は据え置き (4)
     expect(leveledName(harp, 3)).toBe('竪琴+3');
     expect(leveledName(harp, -1)).toBe('竪琴-1');
@@ -275,7 +263,7 @@ describe('制作の強化値 (craftLevelRoll / bonusWithLevel / 合成)', () => 
     expect(canForge(10)).toBe(false);
     expect(CRAFT_TUNING.levelMax).toBe(10);
     const g = gearBonusFromGear('bard', { weapon: { id: 'wp-bard-mid', level: 10 } });
-    expect(g.luk).toBe(18); // 8 + 10
+    expect(g.luk).toBe(16); // +10 で 2 倍 (8 + 8)
   });
 });
 
@@ -284,10 +272,10 @@ describe('playerCombatant の gear (GearSelection) 適用', () => {
     const { playerStatsAt: raw } = await import('../battle.js');
     const bare = playerCombatant('bard', 1, 1, 'x');
     const geared = playerCombatant('bard', 1, 1, 'x', undefined, undefined, {
-      weapon: { id: 'wp-bard-mid', level: 3 }, // 竪琴+3 = luk 8+3
+      weapon: { id: 'wp-bard-mid', level: 3 }, // 竪琴+3 = luk 8 + round(2.4)
       charm: { id: 'ch-life', level: 0 },
     });
-    expect(geared.luk).toBe(bare.luk + 11);
+    expect(geared.luk).toBe(bare.luk + 10);
     expect(geared.maxHp).toBe(bare.maxHp + 3);
     const r = raw('bard', 1, 1, undefined, undefined, {
       weapon: { id: 'wp-bard-mid', level: 3 },
@@ -331,28 +319,17 @@ describe('townShopStock (品揃えの決定的生成)', () => {
     }
   });
 
-  it('店の素材種は決定的で、その街の危険度で狩れるモンスターの素材 (地元で稼げる)', async () => {
+  it('店の魔石は決定的で、その街の tier で狩れる敵の属性の魔石 (地元で稼げる。D-MATERIAL-001)', async () => {
     const { MONSTERS } = await import('../battle.js');
-    const { regionDanger, tierForRegion } = await import('../world.js');
-    // tier → その tier のモンスターがドロップする素材集合
-    // 店の素材は tier を 3 帯に丸めて引く (#536 で tier が 6 段階になった)。
-    // 期待値も同じ帯で作る = 「その帯の敵が落とす素材か」を検証する。
-    // 帯の定義は equipment.ts の `shopMaterialBand` が単一の正。ここで同じ式を書くと
-    // 敵の tier を動かしたときに片方だけ直して事故る (#536 で実際に起きた)。
-    const dropsOfBand = (tier: number) => {
-      const band = shopMaterialBand(tier);
-      const set = new Set<string>();
-      for (const m of MONSTERS) if (shopMaterialBand(m.tier) === band) for (const d of m.drops) set.add(d.item);
-      return set;
-    };
+    const { tierForRegion } = await import('../world.js');
+    const { STONE_IDS, monsterStoneElement } = await import('../mana-stones.js');
     towns.forEach((t, i) => {
       const stock = townShopStock(t, i);
       expect(townShopStock(t, i).materialId).toBe(stock.materialId); // 決定的
-      const danger = regionDanger(t.region);
       const tier = tierForRegion(t.region); // 店も遭遇も tierForRegion が単一の正
-      expect(dropsOfBand(tier).has(stock.materialId), `${t.name} (danger${danger}) → ${stock.materialId}`).toBe(true);
-      // 消耗品 (やくそう等) が値札に混入する回帰も塞ぐ — ドロップには含まれるため上の検証だけでは通ってしまう
-      expect(isSellableMaterial(stock.materialId), `${t.name} → ${stock.materialId} はひきとり可能素材ではない`).toBe(true);
+      const local = new Set(MONSTERS.filter((m) => m.tier === tier && !m.storyOnly).map((m) => STONE_IDS[monsterStoneElement(m)]));
+      expect(local.has(stock.materialId), `${t.name} (tier${tier}) → ${stock.materialId}`).toBe(true);
+      expect(isSellableMaterial(stock.materialId), `${t.name} → ${stock.materialId} はひきとれる魔石ではない`).toBe(true);
     });
   });
 

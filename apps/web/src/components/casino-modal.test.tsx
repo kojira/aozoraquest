@@ -96,11 +96,11 @@ describe('CasinoModal', () => {
 describe('なまえのふだ (パーティの画面)', () => {
   const party: ServerParty = { ids: ['g:1'], members: [{ id: 'g:1', name: 'ミオ', archetype: 'miko', star: 2, minLevel: 1, line: 'よろしく。', xp: 0 }] };
   it('ふだが無ければ出さない。あれば 名前を変え、長すぎる名前は きめる を押せない', async () => {
-    const { rerender } = render(<PartyModal jobLevel={1} load={async () => ({ party, flags: [] })} onClose={() => {}} rename={{ tags: 0, save: vi.fn() }} />);
+    const { rerender } = render(<PartyModal jobLevel={1} load={async () => ({ party, rank: {} })} onClose={() => {}} rename={{ tags: 0, save: vi.fn() }} />);
     await act(async () => {});
     expect(screen.queryByRole('button', { name: 'ミオの なまえを かえる' })).toBeNull();
     const save = vi.fn(async () => {});
-    rerender(<PartyModal jobLevel={1} load={async () => ({ party, flags: [] })} onClose={() => {}} rename={{ tags: 1, save }} />);
+    rerender(<PartyModal jobLevel={1} load={async () => ({ party, rank: {} })} onClose={() => {}} rename={{ tags: 1, save }} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'ミオの なまえを かえる' }));
     fireEvent.change(screen.getByLabelText('あたらしい なまえ'), { target: { value: 'あいうえおかきくけこさ' } });

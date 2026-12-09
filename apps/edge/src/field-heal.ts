@@ -3,17 +3,19 @@
  * - やくそう / そらのしずく (`POST /api/world/item`): 主人公か仲間 1 人 (target) に。
  * - 回復のとくぎ (`POST /api/world/skill`): 主人公か、その Lv で回復のとくぎを覚えている仲間が、選んだ相手 (全体回復は全員) に唱える。
  *   MP は唱えた人の持ちこしから。回復量は戦闘と同じ (相手の maxHp の割合)。同じ rkey の再送は 1 回だけ。
+ * 回復の量の幅は戦闘と同じ式 (D-HEAL-RANGE-001)。乱数はサーバーが引く (fieldHealSeed)。画面は決めない。
  * 主人公の持ちこしは carryHp/carryMp、仲間は party.hp[id]/party.mp[id] (満タンは書かない)。最大 HP/MP は戦闘と同じ組み立て方。
- * 倒れた仲間 (HP 0) は回復できない (生き返らせるのは入れていない)。
+ * 倒れた仲間 (HP 0) は回復できない。起こすのは 目覚めの祈り (ここ)・生き返らせるどうぐ と ほこら (field-revive.ts。D-REVIVE-001)。
  */
 import {
-  BATTLE_TUNING, SKILLS, effectTarget, healAmount, isPureHealSkill, jobLevelFromXp, partyDefsOf, partyMemberCombatant, playerCombatant, playerLevelFromXp, recruitById, skillMpCostOf, skillsForJob,
+  BATTLE_TUNING, SKILLS, createRng, itemHealAmount, effectTarget, isPureHealSkill, rolledHeal, jobLevelFromXp, partyDefsOf, partyMemberCombatant, playerCombatant, playerLevelFromXp, recruitById, skillMpCostOf, skillsForJob,
   type Combatant,
 } from '@aozoraquest/core';
 import { readModifyWrite, readState, type GameState } from './game-state';
 import { DEFAULT_NS, ResolverError, jobXpOf, migrateInitState, readDiagnosis, type ResolverEnv } from './battle-resolver';
 import { MAX_SHOP_OPS } from './shop';
 import { partyWithBond, type AllyBondUp } from './party-bond';
+import { entropyU32 } from './kuda';
 
 /** 回復の相手。主人公は 'hero'、仲間は party の id。 */
 export const HERO_TARGET = 'hero';
@@ -21,14 +23,14 @@ export const HERO_TARGET = 'hero';
 interface Member { id: string; c: Combatant }
 
 /** 主人公と仲間 (入れている順) を、持ちこしの HP/MP つきで。 */
-function membersOf(state: GameState, hero: Combatant, jobLevel: number): Member[] {
+export function membersOf(state: GameState, hero: Combatant, jobLevel: number): Member[] {
   const h = { ...hero, hp: state.carryHp ?? hero.maxHp, mp: state.carryMp ?? hero.maxMp };
   const carry = { ...(state.party?.hp ? { hp: state.party.hp } : {}), ...(state.party?.mp ? { mp: state.party.mp } : {}) };
   return [{ id: HERO_TARGET, c: h }, ...partyDefsOf(state.party, recruitById, jobLevel).map((d) => ({ id: d.id, c: partyMemberCombatant(d, jobLevel, carry) }))];
 }
 
 /** 持ちこしを書き戻す (満タンは消す)。 */
-function withVitals(state: GameState, id: string, c: Combatant): GameState {
+export function withVitals(state: GameState, id: string, c: Combatant): GameState {
   const hp = c.hp >= c.maxHp ? undefined : c.hp;
   const mp = c.mp >= c.maxMp ? undefined : c.mp;
   if (id === HERO_TARGET) return { ...state, carryHp: hp, carryMp: mp };
@@ -41,19 +43,24 @@ function withVitals(state: GameState, id: string, c: Combatant): GameState {
 }
 
 /** ほかの人から回復を受けた仲間の きずな (D-PARTY-004)。戻った HP ÷ 最大 HP。主人公・自分で自分を回復したぶんは数えない。 */
-function withHealBond(state: GameState, casterId: string, healed: ReadonlyArray<{ id: string; amount: number; maxHp: number }>): { state: GameState; deepened: AllyBondUp[] } {
+export function withHealBond(state: GameState, casterId: string, healed: ReadonlyArray<{ id: string; amount: number; maxHp: number }>): { state: GameState; deepened: AllyBondUp[] } {
   const gains = healed.filter((h) => h.id !== HERO_TARGET && h.id !== casterId && h.amount > 0).map((h) => ({ id: h.id, healRatio: h.amount / h.maxHp }));
   const r = partyWithBond(state.party, gains);
   return { state: r.party ? { ...state, party: r.party } : state, deepened: r.deepened };
 }
 
-function pick(members: Member[], id: string | undefined, what: string): Member {
+/** フィールドの回復の幅に使う乱数の種 (サーバーの乱数。しらべる と同じ引き方)。 */
+export async function fieldHealSeed(env: ResolverEnv): Promise<number> {
+  return (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
+}
+
+export function pick(members: Member[], id: string | undefined, what: string): Member {
   const m = members.find((x) => x.id === (id ?? HERO_TARGET));
   if (!m) throw new ResolverError(`${what}が パーティに いない`, 400, 'bad_target');
   return m;
 }
 
-async function heroOf(userDid: string, state: GameState, ns: string, fetchImpl?: typeof fetch) {
+export async function heroOf(userDid: string, state: GameState, ns: string, fetchImpl?: typeof fetch) {
   const { archetype, baseStats, handle, playerXp } = await readDiagnosis(userDid, ns, fetchImpl);
   const jobLevel = jobLevelFromXp(jobXpOf(state, archetype), archetype);
   return { hero: { ...playerCombatant(archetype, jobLevel, playerLevelFromXp(playerXp), handle, baseStats, undefined, state.gearSel), job: { archetype, level: jobLevel } }, jobLevel };
@@ -78,6 +85,7 @@ export async function handleItem(env: ResolverEnv, userDid: string, item: 'herb'
   const matId = item === 'herb' ? 'herb' : 'sky-dew';
   if ((state.materials[matId] ?? 0) <= 0) throw new ResolverError(item === 'herb' ? 'やくそうを もっていない' : 'そらのしずくを もっていない', 400);
   const { hero, jobLevel } = await heroOf(userDid, state, ns, fetchImpl);
+  const seed = await fieldHealSeed(env);
   let healed = 0;
   let bondUp: AllyBondUp[] = [];
   const written = await readModifyWrite(env, userDid, (cur) => {
@@ -90,7 +98,7 @@ export async function handleItem(env: ResolverEnv, userDid: string, item: 'herb'
     if ((m[matId] ?? 0) <= 0) delete m[matId];
     if (item === 'herb') {
       if (c.hp >= c.maxHp) throw new ResolverError('HP は満タン', 400);
-      const hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * BATTLE_TUNING.herbHealRatio));
+      const hp = Math.min(c.maxHp, c.hp + itemHealAmount('herb', { luk: hero.luk, rng: createRng(seed) }));
       healed = hp - c.hp;
       c.hp = hp;
     } else {
@@ -131,6 +139,7 @@ export async function handleFieldSkill(
   const state = rec?.state ?? (await migrateInitState(userDid, new Date(now * 1000).toISOString(), ns, fetchImpl));
   const { hero, jobLevel } = await heroOf(userDid, state, ns, fetchImpl);
   const op = `skill:${rkey}`;
+  const seed = await fieldHealSeed(env);
   let result: Omit<SkillResult, 'carryHp' | 'carryMp' | 'party'> = { healed: [], casterName: '', skillName: '' };
   const written = await readModifyWrite(env, userDid, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) { result = { ...result, duplicate: true }; return cur; }
@@ -143,21 +152,23 @@ export async function handleFieldSkill(
     // 回復だけのとくぎ (聖光の癒し・癒しの鈴など)。サボるのような MP 回復つきは戦闘だけ。
     if (!def || !isPureHealSkill(skill.kind)) throw new ResolverError('フィールドで つかえるのは 回復の とくぎだけ', 400, 'not_heal_skill');
     if (from.c.hp <= 0) throw new ResolverError(`${from.c.name}は たおれている`, 400, 'caster_down');
-    const cost = skillMpCostOf(from.c);
+    const cost = skillMpCostOf(from.c, skill.kind);
     if (from.c.mp < cost) throw new ResolverError('MPが たりない', 400, 'not_enough_mp');
     const caster2 = { ...from.c, mp: from.c.mp - cost };
     const after = new Map<string, Combatant>([[from.id, caster2]]);
     const healed: SkillResult['healed'] = [];
     const restored: Array<{ id: string; amount: number; maxHp: number }> = [];
     const living = members.filter((m) => m.c.hp > 0);
+    const rng = createRng(seed);
     for (const effect of def.effects) {
       if (effect.kind !== 'heal') continue;
       const to = effectTarget(effect);
-      const targets = to === 'allAllies' ? living : to === 'oneAlly' ? [pick(members, target, 'かいふくする相手')] : [from];
+      const targets = to === 'allAllies' ? living : to === 'oneAlly' || to === 'oneDownAlly' ? [pick(members, target, 'かいふくする相手')] : [from];
       for (const t of targets) {
-        if (t.c.hp <= 0) throw new ResolverError(`${t.c.name}は たおれている`, 400, 'target_down');
+        // 生き返らせるとくぎは倒れた人だけ、ほかは生きている人だけ (D-REVIVE-001)。主人公はフィールドで倒れない。
+        if (to === 'oneDownAlly' ? t.c.hp > 0 : t.c.hp <= 0) throw new ResolverError(to === 'oneDownAlly' ? `${t.c.name}は たおれていない` : `${t.c.name}は たおれている`, 400, to === 'oneDownAlly' ? 'target_up' : 'target_down');
         const c = { ...(after.get(t.id) ?? t.c) };
-        const hp = Math.min(c.maxHp, c.hp + healAmount(c.maxHp, effect.ratio));
+        const hp = Math.min(c.maxHp, c.hp + rolledHeal(effect, c.maxHp, from.c.luk, rng));
         healed.push({ id: t.id, name: c.name, amount: hp - c.hp });
         restored.push({ id: t.id, amount: hp - c.hp, maxHp: c.maxHp });
         c.hp = hp;

@@ -33,6 +33,8 @@ const heroGear = (lv: number) => (lv >= core.PARTY_ARMOR.fromLevel ? [core.PARTY
 export interface PartyCarry { hp: number; mp: number; herbs: number; mates: Record<string, number>; matesMp: Record<string, number> }
 export interface FightOpts {
   monsterId?: string; story?: boolean; extraEnemies?: number; group?: boolean; carry?: PartyCarry; tonics?: number;
+  /** 持ちこむ やくそう (省略は 3。持ちこむ数に上限は無い。D-CARRY-001)。carry があれば carry.herbs。 */
+  herbs?: number;
   /** 主人公の装備 (個体。属性装備の列 D-ELEM-001)。あれば heroGear の簡易形の代わりに使う。 */
   gear?: import('../packages/core/src/index.js').GearSelection;
   /** 持ちこむ戦闘のどうぐ (id → 数)。主人公は手が空いたターン (やくそう・ためへの防御・全体技を使わないとき) に先頭から使う (ボスの糸口 §12)。 */
@@ -43,15 +45,15 @@ export interface FightOpts {
   mateGear?: import('../packages/core/src/index.js').GearSelection;
 }
 
-/** 1 戦。edge の sealEncounter と同じく、仲間を allies に並べる (ボスの HP は仲間の数で変えない。D-PARTY-002 §12)。 */
+/** 1 戦。edge の sealEncounter と同じく、群れの数は戦闘に出る人数で引き (D-PARTY-005)、仲間を allies に並べる (ボスの HP は仲間の数で変えない。D-PARTY-002 §12)。 */
 export function fight(job: Archetype, lv: number, tier: number, seed: number, mates: readonly Archetype[], o: FightOpts) {
-  const herbs = o.carry?.herbs ?? BATTLE_TUNING.herbCarryMax;
-  let s: BattleState = startBattle(job, lv, 1, 'hero', tier as never, seed >>> 0, herbs, o.carry ? { hp: o.carry.hp, mp: o.carry.mp } : undefined, {
-    tonics: o.tonics ?? BATTLE_TUNING.tonicCarryMax, ...(o.extraEnemies !== undefined ? { extraEnemies: o.extraEnemies } : {}), ...(o.group ? { group: true } : {}), vitalsVariance: BATTLE_TUNING.monsterVitalsVariance, ...(o.gear ? { gear: o.gear } : { equipIds: heroGear(lv) }),
-    ...(o.monsterId ? { monsterId: o.monsterId } : {}), ...(o.story ? { story: { canFlee: false } } : {}), ...(o.battleItems ? { battleItems: o.battleItems } : {}),
-  });
+  const herbs = o.carry?.herbs ?? o.herbs ?? 3;
   const defs = mates.map((a, i) => ({ id: `m${i}`, name: `mate${i}`, archetype: a, level: Math.max(1, lv + MATE_LV), ...(o.mateGear ? { gear: o.mateGear } : {}) }));
   const members = partyMembers(defs, lv, o.carry ? { hp: o.carry.mates, mp: o.carry.matesMp } : {});
+  let s: BattleState = startBattle(job, lv, 1, 'hero', tier as never, seed >>> 0, herbs, o.carry ? { hp: o.carry.hp, mp: o.carry.mp } : undefined, {
+    tonics: o.tonics ?? 2, ...(o.extraEnemies !== undefined ? { extraEnemies: o.extraEnemies } : {}), ...(o.group ? { group: { partySize: 1 + members.length } } : {}), vitalsVariance: BATTLE_TUNING.monsterVitalsVariance, ...(o.gear ? { gear: o.gear } : { equipIds: heroGear(lv) }),
+    ...(o.monsterId ? { monsterId: o.monsterId } : {}), ...(o.story ? { story: { canFlee: false } } : {}), ...(o.battleItems ? { battleItems: o.battleItems } : {}),
+  });
   if (members.length) {
     const enemies = s.enemies ?? [s.monster];
     s = { ...s, allies: [s.player, ...members.map((m) => m.combatant)], enemies, ...(o.tactic ? { allyModes: [undefined, ...members.map(() => o.tactic)] } : {}) };

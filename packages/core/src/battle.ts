@@ -18,6 +18,8 @@
 
 export {
   BATTLE_TUNING,
+  monsterStatFloorFor,
+  monsterTierScaleFor,
 } from './battle-tuning.js';
 export {
   createRng,
@@ -29,6 +31,10 @@ export {
   type JobSkill,
   skillForJob,
   skillsForJob,
+  type KitSkill,
+  jobKit,
+  JOB_PASSIVE_LEVEL,
+  jobPassiveId,
   jobPassives,
   skillMpCostOf,
   type MpTrait,
@@ -62,12 +68,15 @@ export {
   MONSTERS_BY_ID,
   MAX_POPULATED_TIER,
   recomputeMaxPopulatedTier,
-  baselineXp,
+  monsterStrength,
+  strengthXp,
   battleXpFor,
   pickTrialTier,
   TIER_LEVEL,
   favoredMonsterFor,
+  randomPool,
   summonMonster,
+  isFleer,
   monsterCombatant,
 } from './battle-monsters.js';
 export {
@@ -91,6 +100,7 @@ export {
 export {
   resolveTurnMulti,
 } from './battle-turn-multi.js';
+export { type PatternStep, type BossPattern, type PatternSet, type PatternCursor, upcomingStep } from './battle-boss-pattern.js';
 export {
   pinAllyOrders,
   runAllyOrder,
@@ -110,9 +120,7 @@ export {
   runAutoBattle,
 } from './battle-auto.js';
 export {
-  PARTY_SIZE_FLAGS,
   PARTY_ARMOR,
-  partyCapacity,
   type PartyCarry,
   type PartyMemberDef,
   partyMembers,
@@ -124,6 +132,7 @@ export {
 export {
   rollDefeatLoss,
   rollDrops,
+  dropChance,
   SEARCH_TUNING,
   rollSearch,
   type BattleRecordSummary,
@@ -133,5 +142,8 @@ export {
 } from './battle-rewards.js';
 export {
   groupable,
+  groupChanceFor,
+  groupStepKey,
   encounterGroupSize,
+  MAX_GROUP_SIZE,
 } from './battle-group.js';

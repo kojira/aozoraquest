@@ -22,11 +22,15 @@ import { interiorShopAt, GEAR_SLOTS, gearKey, overWorn,
   SEARCH_TUNING,
   craftLevelRoll,
   craftSeedFromRkey,
+  canPayStones,
   isSellableMaterial,
+  payStones,
+  shopPriceStones,
   salePowerFor,
   townAt,
   townShopStock,
   worldOverlay,
+  type HeroClass,
 } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv, type OwnedPiece, sanitizeGear } from './game-state';
 import { wearersOf } from './party-gear';
@@ -48,6 +52,15 @@ export const MAX_SHOP_OPS = 100;
  * 合成用の予備を足しても 100 で窮屈にならない。1 個体 ~60 バイトなので 100 個で ~6 KB。
  */
 export const MAX_OWNED_PIECES = 100;
+
+/**
+ * 上限に数える持ち物の数 = もちもの + 街に出品中の品 + 買っている途中の品 (D-MARKET-001)。
+ * 出品中・買う途中の品も数えておくと、取り下げ・照合・購入の成立で品が戻る/入るとき、もちものが いっぱいで
+ * 入らない、が起きない。出品は 1 人 MARKET_LIMITS.perUser 品・預かりは 3 件までなので、もちものは少なくとも 77 個は持てる。
+ */
+export function heldPieceCount(state: Pick<GameState, 'pieces' | 'listings' | 'marketHolds'>): number {
+  return (state.pieces ?? []).length + (state.listings ?? []).length + (state.marketHolds ?? []).length;
+}
 
 export class ShopError extends Error {
   constructor(
@@ -80,7 +93,7 @@ export interface ShopResult {
  * 街から野外へ数歩あるいても state の座標は街のまま残る = 世界のどこからでも
  * 買えてしまう。トークンが無い/無効なときだけ state に倒す (`handleSearch` と同じ作法)。
  */
-function shopAt(state: GameState, pos?: { x: number; y: number; mapId?: string }) {
+export function shopAt(state: GameState, pos?: { x: number; y: number; mapId?: string }, archetype?: HeroClass) {
   const x = pos?.x ?? state.x;
   const y = pos?.y ?? state.y;
   const mapId = pos?.mapId ?? state.mapId;
@@ -91,19 +104,20 @@ function shopAt(state: GameState, pos?: { x: number; y: number; mapId?: string }
   if (!town) throw new ShopError('街の外では買えない', 400, 'not_in_town');
   const towns = worldOverlay().towns;
   const townIndex = Math.max(0, towns.findIndex((t) => t.x === town.x && t.y === town.y));
-  return { town, stock: townShopStock(town, townIndex) };
+  // tier4 以上の店は、買う人の職の専用品を 1 つ足す (D-ENDGAME-001)。職はサーバーが診断から読んだもの。
+  return { town, stock: townShopStock(town, townIndex, archetype) };
 }
 
-function assertRkey(rkey: string): void {
+export function assertRkey(rkey: string): void {
   if (!rkey || rkey.length > 128) throw new ShopError('rkey が不正', 400);
 }
 
 /** 既に処理済みの操作か。処理済みなら現状をそのまま返して二重課金を防ぐ。 */
-function alreadyDone(state: GameState, key: string): boolean {
+export function alreadyDone(state: GameState, key: string): boolean {
   return (state.shopOps ?? []).includes(key);
 }
 
-function withOp(state: GameState, key: string): string[] {
+export function withOp(state: GameState, key: string): string[] {
   return [...(state.shopOps ?? []), key].slice(-MAX_SHOP_OPS);
 }
 
@@ -116,7 +130,7 @@ function withOp(state: GameState, key: string): string[] {
 export async function shopCraft(
   env: GameStateEnv,
   did: string,
-  input: { itemId: string; rkey: string; luk: number; pos?: { x: number; y: number; mapId?: string } },
+  input: { itemId: string; rkey: string; luk: number; pos?: { x: number; y: number; mapId?: string }; archetype?: HeroClass },
   now: number,
   init?: (did: string, nowIso: string) => Promise<GameState>,
 ): Promise<ShopResult> {
@@ -139,17 +153,15 @@ export async function shopCraft(
         return cur;
       }
       duplicate = false;
-      const { stock } = shopAt(cur, input.pos);
+      const { stock } = shopAt(cur, input.pos, input.archetype);
       if (!stock.equipment.includes(def.id)) throw new ShopError('この街では扱っていない', 400, 'not_in_stock');
       if (cur.power < def.price.power) throw new ShopError('あおぞらパワーが たりない', 400, 'no_power');
-      const have = cur.materials[stock.materialId] ?? 0;
-      if (have < def.price.materials) throw new ShopError('素材が たりない', 400, 'no_material');
+      // 値札は町の魔石。属性つきの品は 3 分の 1 をその属性の魔石で払う (D-MATERIAL-001。きまりは core)。
+      const cost = shopPriceStones(stock, def.price, def.element);
+      if (!canPayStones(cur.materials, cost)) throw new ShopError('魔石が たりない', 400, 'no_material');
       // 強化値は rkey から決定的に引く (同じ rkey の再試行で値が変わらない = 冪等)。
       level = craftLevelRoll(craftSeedFromRkey(input.rkey), input.luk);
-      const materials = { ...cur.materials };
-      const left = have - def.price.materials;
-      if (left > 0) materials[stock.materialId] = left;
-      else delete materials[stock.materialId];
+      const materials = payStones(cur.materials, cost);
       // **個体も権威側で持つ** (#551 段階 2)。ここに無い個体は装備できない。
       assertRoomForPiece(cur);
       const pieces: OwnedPiece[] = [...(cur.pieces ?? []), { rkey: input.rkey, itemId: def.id, level }];
@@ -189,14 +201,11 @@ export async function shopBuy(
       const { stock } = shopAt(cur, input.pos);
       if (!stock.consumables.includes(input.itemId)) throw new ShopError('この街では扱っていない', 400, 'not_in_stock');
       if (cur.power < price.power) throw new ShopError('あおぞらパワーが たりない', 400, 'no_power');
-      const have = cur.materials[stock.materialId] ?? 0;
-      if (have < price.materials) throw new ShopError('素材が たりない', 400, 'no_material');
+      const cost = shopPriceStones(stock, price);
+      if (!canPayStones(cur.materials, cost)) throw new ShopError('魔石が たりない', 400, 'no_material');
       const owned = cur.materials[input.itemId] ?? 0;
       if (owned >= MAX_ITEM_STACK) throw new ShopError(`これ以上は もてない (${MAX_ITEM_STACK} 個)`, 400, 'stack_full');
-      const materials = { ...cur.materials };
-      const left = have - price.materials;
-      if (left > 0) materials[stock.materialId] = left;
-      else delete materials[stock.materialId];
+      const materials = payStones(cur.materials, cost);
       materials[input.itemId] = (materials[input.itemId] ?? 0) + 1;
       return { ...cur, power: cur.power - price.power, materials, shopOps: withOp(cur, opKey) };
     },
@@ -229,7 +238,7 @@ export async function shopSell(
       duplicate = false;
       shopAt(cur, input.pos); // 街の外ではひきとってもらえない
       const have = cur.materials[input.materialId] ?? 0;
-      if (have < count) throw new ShopError('素材が たりない', 400, 'no_material');
+      if (have < count) throw new ShopError('魔石が たりない', 400, 'no_material');
       // 端数は切り捨て (レートは core が単一の正)。実際に減らすのは換算できたぶんだけ。
       powerGained = salePowerFor(count);
       if (powerGained <= 0) throw new ShopError(`${SALE_TUNING.materialsPerPower} 個から ひきとれる`, 400, 'too_few');
@@ -302,9 +311,9 @@ export async function shopForge(
  * 所持上限に空きがあるか。**上限に達したら黙って古いものを消さず、断る。**
  * 消すと「知らないうちに装備が無くなっていた」になり、原因も追えない。
  */
-function assertRoomForPiece(state: GameState): void {
-  if ((state.pieces ?? []).length >= MAX_OWNED_PIECES) {
-    throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。すてるか きたえて へらしてほしい`, 400, 'pieces_full');
+export function assertRoomForPiece(state: GameState): void {
+  if (heldPieceCount(state) >= MAX_OWNED_PIECES) {
+    throw new ShopError(`もちものが いっぱいだ (${MAX_OWNED_PIECES} 個)。なんでも屋で うるか、すてて へらそう`, 400, 'pieces_full');
   }
 }
 

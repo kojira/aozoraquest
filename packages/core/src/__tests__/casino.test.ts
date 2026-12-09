@@ -147,7 +147,7 @@ describe('景品 (casinoOnly) は店と置きアイテムに出ない', () => {
   });
 
   it('店の上書きに書くと保存で弾く', () => {
-    expect(() => setShopOverrides([{ x: 1, y: 1, equipment: ['wp-star-sword'] }])).toThrow(/カジノの景品は店に並べられない/);
+    expect(() => setShopOverrides([{ x: 1, y: 1, equipment: ['wp-star-sword'] }])).toThrow(/店に並べられない装備 \(カジノの景品/);
   });
 
   it('置きアイテム (宝箱の装備) に書くと弾く', () => {
@@ -157,7 +157,7 @@ describe('景品 (casinoOnly) は店と置きアイテムに出ない', () => {
   it('casinoOnly のどうぐは店 (shopTier) にも置きアイテムにも出せない', () => {
     const items = [...Object.entries(ITEMS).map(([id, v]) => ({ id, ...v })), { id: 'casino-token', name: 'ためしのふだ', casinoOnly: true }];
     setItemOverrides({ items, equipment: [...EQUIPMENT] });
-    expect(() => setShopOverrides([{ x: 1, y: 1, consumables: ['casino-token'] }])).toThrow(/カジノの景品は店に並べられない/);
+    expect(() => setShopOverrides([{ x: 1, y: 1, consumables: ['casino-token'] }])).toThrow(/店に並べられない品/);
     expect(placedItemIssue({ id: 'c2', mapId: 'world', x: 1, y: 1, kind: 'chest', rewards: [{ item: 'casino-token', count: 1 }] })).toMatch(/カジノの景品は置けない/);
     expect(() => setItemOverrides({ items: [...items.slice(0, -1), { id: 'casino-token', name: 'x', casinoOnly: true, shopTier: 1 }], equipment: [...EQUIPMENT] })).toThrow(/price・shopTier/);
   });

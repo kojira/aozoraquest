@@ -4,20 +4,24 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { BASE_PARTS, bundledWorldMapTiles, encodeWorldMap, tileArtFor, WORLD_SIZE } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4283);
 
 // #690: 実際の /admin/map でほむらの街の砂漠を下書きへ入れ、明示保存したレコードを World が表示する。
 // 通信は隔離した fixture のみ (実 PDS には書かない)。
 let vite: ViteDevServer;
-const URL = 'http://127.0.0.1:4283/e2e/fixtures/new-biomes.html';
+const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/new-biomes.html`;
 const FIELD = 'app.aozoraquest.dev.world.map';
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:shoreadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/shore-fixture-api'), 'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:shore.invalid') },
-    server: { host: '127.0.0.1', port: 4283, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/new-biomes.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 

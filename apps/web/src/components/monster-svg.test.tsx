@@ -41,6 +41,25 @@ describe('MonsterSvg', () => {
     expect(container.querySelector('[data-monster-unknown]')).not.toBeNull();
   });
 
+  it('体の暗い絵は明るいふちの光をつけ、ふつうの絵はつけない (D-STORY-X-002: 暗い背景に沈む)', () => {
+    setMonsterArts([...ART, { id: 'x-shadow', svg: '<g><path fill="{{tint|#16151d}}"/><path fill="#9cc9f0"/></g>' }]);
+    const dark = render(<MonsterSvg species="x-shadow" size={48} />).container.querySelector('svg')!;
+    expect(dark.getAttribute('data-dark-art')).toBe('true');
+    expect(dark.style.filter).toContain('drop-shadow(0 0 1.5px');
+    const plain = render(<MonsterSvg species="slime" size={48} />).container.querySelector('svg')!;
+    expect(plain.getAttribute('data-dark-art')).toBeNull();
+    expect(plain.style.filter).not.toContain('drop-shadow(0 0 1.5px');
+    // 明るい tint の色違いは暗くない
+    expect(render(<MonsterSvg species="x-shadow" tint="#e0e0f0" size={48} />).container.querySelector('svg')!.getAttribute('data-dark-art')).toBeNull();
+  });
+
+  it('体の暗いドット絵にも同じ光をつける', () => {
+    const dot = emptyTileArt(16);
+    setTileArt(monsterArtKey('sky-slime'), { ...dot, palette: ['', '#101014'], pixels: dot.pixels.map((_, i) => (i % 3 ? 1 : 0)) });
+    const { container } = render(<MonsterSvg species="slime" size={48} monsterId="sky-slime" />);
+    expect(container.querySelector('svg')!.getAttribute('data-dark-art')).toBe('true');
+  });
+
   it('dot=false (エディタの下敷き) はドット絵を飛ばしてレコードの絵を出す', () => {
     setMonsterArts(ART);
     const dot = emptyTileArt(16);

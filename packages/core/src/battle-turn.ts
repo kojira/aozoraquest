@@ -5,16 +5,21 @@
 
 import { SKILLS, runSkillMulti } from './skills.js';
 import { type CombatSides } from './combat-target.js';
-import { STATUS_REGISTRY, applyBeforeAct, tickStatuses } from './statuses.js';
+import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
 import { type JobSkill, skillMpCostOf, mpTraitFires } from './battle-job-skills.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
-import { type Command, type TurnEvent, type BattleState, hpRecordingEvents } from './battle-state.js';
+import { type Command, type TurnEvent, type BattleState, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
+import { withCharacterNames } from './character-data.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
+import { actsLast, patternAct, patternEndOfTurn } from './battle-boss-pattern.js';
+import { pickMonsterCancel, useMonsterCancel } from './cancel-statuses.js';
+import { runSelfDestruct } from './battle-self-destruct.js';
 import { canUseBattleItem, missingBattleItemText, useBattleItem } from './battle-items.js';
+import { itemHealAmount } from './revive.js';
 
 function playerSkillAction(state: BattleState, skill: JobSkill, rng: () => number, events: TurnEvent[]): void {
   const { player, monster } = state;
@@ -47,9 +52,6 @@ function playerSkillAction(state: BattleState, skill: JobSkill, rng: () => numbe
  * (CSPRNG/kuda) を注入し「先読み・引き直し」を封じるための薄い口。省略時は従来どおり
  * `turnRng(seed, turn)` = 完全決定的 (試練/テストは seed 方式のまま不変)。
  */
-/** 台本負けのストーリー戦が終わるターン。 */
-const SCRIPTED_LOSS_TURNS = 3;
-
 export function resolveTurn(prev: BattleState, command: Command, turnSeed?: number, skillIndex = 0, itemId?: string): BattleState {
   if (prev.outcome !== 'ongoing') return prev;
 
@@ -83,14 +85,17 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   const mCommand = monsterCommand(state.monster, state, rng);
   // 弱体は選んだときの状態で決める (全体を 2 ターン続けない判定は直前の手 lastAoe を見る。D-PARTY-002 §12a)。
   const mDebuff = mCommand === 'debuff' ? pickDebuff(MONSTERS_BY_ID[state.monsterId], state.monster, [state.player]) : undefined;
+  const mCancel = mCommand === 'cancel' ? pickMonsterCancel(MONSTERS_BY_ID[state.monsterId], state.monster, [state.player]) : undefined;
 
   // ── コマンドの実効化 ──
   // MP 不足の特技 / 在庫切れのやくそうは「たたかう」にフォールバック
   // (UI は disabled にする前提。エンジン側の防御的措置で、ターンを無駄にしない)。
   const t = BATTLE_TUNING;
   let cmd: Command = command;
-  const skillCost = skillMpCostOf(state.player); // 発明家/巫女の MP 割引を反映
-  if (command === 'skill' && state.player.mp < skillCost) {
+  const skillCost = skillMpCostOf(state.player, selectedSkill.kind); // 発明家/巫女の MP 割引・とくぎの倍率を反映
+  if (command === 'skill' && skills.length === 0) {
+    cmd = 'attack'; // とくぎを持たない (見習い。D-DIAG-GATE-001)。署名の欄 playerSkill は使わない
+  } else if (command === 'skill' && state.player.mp < skillCost) {
     events.push({ actor: 'player', text: `MPが足りない! (${state.player.mp}/${skillCost})` });
     cmd = 'attack';
   } else if (command === 'herb' && state.herbs <= 0) {
@@ -145,13 +150,15 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   }
   // ため中は防御宣言しない (このターンは必ず解放する。宣言すると「身を固めた直後に
   // ため攻撃」という矛盾イベント + 幻の防御半減が発生する)。
-  if (mCommand === 'guard' && !state.monster.charging) {
+  if (mCommand === 'guard' && !state.monster.charging && !MONSTERS_BY_ID[state.monsterId]?.patternSets?.length) {
     state.monster.guarding = true;
     events.push({ actor: 'monster', text: `${state.monster.name}は身を固めている。` });
   }
 
   // 素早さ + 乱数で行動順
-  const playerFirst = state.player.agi + rng() * 20 >= state.monster.agi + rng() * 20;
+  // 止められる大技の手番は、ボスがいちばん最後 (乱数は引いてから見る。D-MIDBOSS-001)。
+  const agiFirst = orderAgi(state.player) + rng() * 20 >= orderAgi(state.monster) + rng() * 20; // 素早さの状態も効く (D-SUPPORT-001)
+  const playerFirst = agiFirst || actsLast(MONSTERS_BY_ID[state.monsterId], state.monster);
 
   const act = (who: 'player' | 'monster') => {
     if (state.outcome !== 'ongoing') return; // 敵が逃げる等で決着済みなら以降の行動をスキップ
@@ -172,7 +179,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
       } else if (cmd === 'skill') {
         playerSkillAction(state, selectedSkill, rng, events);
       } else if (cmd === 'herb') {
-        const heal = Math.round(state.player.maxHp * t.herbHealRatio);
+        const heal = itemHealAmount('herb', { luk: state.player.luk, rng });
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
         state.herbs -= 1;
         state.herbsUsed += 1;
@@ -196,6 +203,8 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
       if (!charged) state.monster.lastAoe = false; // この手番の技が全体なら技の側で立て直す
       if (charged) {
         releaseMonsterCharge(state.monster, mDef, solo, rng, events);
+      } else if (mDef?.patternSets?.length) {
+        patternAct(state.monster, mDef, solo.allies, rng, events);
       } else if (mCommand === 'charge') {
         // このターンは攻撃せず「ため」を予告する (charger、MP 消費)
         state.monster.mp = Math.max(0, state.monster.mp - chargeMpCost(mDef));
@@ -219,8 +228,15 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
         // 覇王/不動 も魔法致死では死ぬ (設計どおりの弱点)。聖騎士の清き心 (魔法反射) はこの doMagic 内で発火する。
         if (mDef?.spell) castMonsterSpell(state.monster, mDef, solo, rng, events);
         else doAttack(state.monster, state.player, rng, events, 'monster');
+      } else if (mCommand === 'selfDestruct') {
+        // その敵自身の定義で (仲間の先読みでは state.monsterId が主の敵のまま。monsterCommand と同じ引き方)
+        runSelfDestruct(state.monster, MONSTERS_BY_ID[state.monster.monsterId ?? state.monsterId], solo.allies, rng, events);
+        if (state.player.hp === 0) state.outcome = 'lose'; // まきこまれて倒れたら負け (敵が倒れても)
       } else if (mCommand === 'debuff') {
         if (mDebuff) useMonsterDebuff(state.monster, mDebuff, solo.allies, rng, events);
+        else doAttack(state.monster, state.player, rng, events, 'monster');
+      } else if (mCommand === 'cancel') {
+        if (mCancel) useMonsterCancel(state.monster, mCancel, solo.allies, events);
         else doAttack(state.monster, state.player, rng, events, 'monster');
       } else if (mCommand === 'attack') {
         doAttack(state.monster, state.player, rng, events, 'monster');
@@ -243,6 +259,9 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   if (state.outcome === 'ongoing') {
     tickStatuses(state.player, { rng, events, actor: 'player' });
     tickStatuses(state.monster, { rng, events, actor: 'monster' });
+    const pDef = MONSTERS_BY_ID[state.monsterId];
+    if (pDef?.patternSets?.length) patternEndOfTurn(state.monster, pDef, rng, events);
+    pushStoryBattleLines(state, events, withCharacterNames);
   }
 
   // 見切りは 1 ターン限り (発動しなかったら解除)。ぼうぎょの余韻 (focus) は 1 減衰。
@@ -253,11 +272,6 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   // 勝敗判定 (敵の逃走 = monster-fled で既に決着している場合は上書きしない)
   if (state.outcome !== 'ongoing') { /* monster-fled 等: 確定済み */ }
   else if (state.monster.hp === 0) state.outcome = 'win';
-  else if (state.story?.scripted && (state.player.hp === 0 || state.turn >= SCRIPTED_LOSS_TURNS)) {
-    // 台本負け: 倒れきらず HP 1 で膝をつく。強くて倒れなくても 3 ターン目で終わる。
-    state.player.hp = Math.max(1, state.player.hp);
-    state.outcome = 'lose';
-  }
   else if (state.player.hp === 0) state.outcome = 'lose';
 
   state.lastEvents = [...events];

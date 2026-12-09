@@ -3,14 +3,18 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4186);
 
 /** カジノの窓 (D-CASINO-001) が 390px からはみ出さない。CASINO_SHOTS を指定するとスクリーンショットを残す。 */
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
-    server: { host: '127.0.0.1', port: 4186, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/casino.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 const shots = process.env.CASINO_SHOTS;
@@ -21,7 +25,7 @@ const shot = async (page: Page, name: string) => {
 };
 const open = async (page: Page, view: string, extra = '') => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`http://127.0.0.1:4186/e2e/fixtures/casino.html?view=${view}${extra}`);
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/casino.html?view=${view}${extra}`);
 };
 /** 窓 (dq-window) が画面の中にあり、ボタン (buttons の中) はどれも高さ 44px 以上。 */
 async function fits(page: Page, buttons = '.dq-window button') {

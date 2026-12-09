@@ -200,6 +200,35 @@ describe('/api/admin/data (#695)', () => {
       expect(await ok.json()).toEqual({ ok: true, dryRun: true });
       expect(Object.keys(ITEMS)).toContain('herb');
     });
+
+    it('値段が GEAR_LADDER の目安から大きくずれた装備は 400 で書かない (D-BALANCE-002)', async () => {
+      const env = await makeEnv();
+      const eq = equipment();
+      const i = eq.findIndex((e) => e.grade === 2 && e.slot === 'armor' && !e.jobOnly);
+      eq[i] = { ...eq[i]!, price: { ...eq[i]!.price, power: 40 } };
+      const res = await handleRequest(call('PUT', 'items', { body: { value: { items: items(), equipment: eq }, swapCid: null, dryRun: true } }), env);
+      expect(res.status).toBe(400);
+      expect((await res.json() as { message: string }).message).toContain(`${eq[i]!.id}: 値段 40 パワーが目安 8 から外れている`);
+    });
+  });
+
+  describe('貴重な装備の保存の検査 (D-RARE-GEAR-001)', () => {
+    const PIECE = { id: 'pc-test-ribbon', name: 'くもいろのリボン', slot: 'head', kind: 'cloth', bonus: { def: 2 }, grade: 1, price: { power: 0, materials: 0 }, precious: true };
+    const items = () => Object.entries(ITEMS).map(([id, v]) => ({ id, ...v }));
+    it('貴重な装備の値札が 0 でなければ 400。0 なら通る', async () => {
+      const env = await makeEnv();
+      const put = (piece: typeof PIECE) => handleRequest(call('PUT', 'items', { body: { value: { items: items(), equipment: [...activeEquipment(), piece] }, swapCid: null, dryRun: true } }), env);
+      const bad = await put({ ...PIECE, price: { power: 5, materials: 0 } });
+      expect(bad.status).toBe(400);
+      expect((await bad.json() as { message: string }).message).toContain('値札は 0');
+      expect((await put(PIECE)).status).toBe(200);
+    });
+    it('敵のまれなドロップが貴重でない装備を指すと 400', async () => {
+      const value = { monsters: activeMonsters().map((m, i) => (i === 0 ? { ...m, gearDrop: { equipment: 'wp-knife', permille: 20 } } : { ...m })) };
+      const res = await handleRequest(call('PUT', 'monsters', { body: { value, swapCid: null, dryRun: true } }), await makeEnv());
+      expect(res.status).toBe(400);
+      expect((await res.json() as { message: string }).message).toContain('貴重な装備にする');
+    });
   });
 
   describe('items の小数 (D-ITEM-001)', () => {

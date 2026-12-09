@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { DIALOGUE_SCENE_IDS, type DialogueScene, type NpcDef, type SceneLine } from '@aozoraquest/core';
+import { DIALOGUE_SCENE_IDS, OPTIONAL_DIALOGUE_SCENE_IDS, type DialogueScene, type NpcDef, type SceneLine } from '@aozoraquest/core';
 import { useSession } from '@/lib/session';
 import { getPrimaryAdminDid, isAdminDid } from '@/lib/runtime-config';
 import { loadDialogueAuthoringRecords, saveDialogue } from '@/lib/world-authoring';
@@ -25,17 +25,18 @@ export function AdminDialogue() {
   const [note, setNote] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [overrideNpc, setOverrideNpc] = useState('');
-  const [overrideBase, setOverrideBase] = useState<'guild.first' | 'guild.return'>('guild.first');
+  const [overrideBase, setOverrideBase] = useState<'guild.first' | 'guild.return' | 'guild.novice'>('guild.first');
 
   useEffect(() => {
     let cancelled = false;
     const agent = session.agent, did = getPrimaryAdminDid();
     if (!admin || !agent || !did) { setLoadState('failed'); return; }
-    void loadDialogueAuthoringRecords(agent, did).then(({ npcs: list, dialogue }) => {
+    void loadDialogueAuthoringRecords(did).then(({ npcs: list, dialogue }) => {
       if (cancelled) return;
       // レコードが無ければ空の場面から始める (全部埋めるまで保存できない)。
       const loaded = dialogue?.scenes ?? [];
-      setScenes([...DIALOGUE_SCENE_IDS.filter((id) => !loaded.some((s) => s.id === id)).map((id) => ({ id, lines: [] })), ...structuredClone(loaded)]);
+      // 無くてもよい場面 (guild.novice) も一覧に出す。空のまま保存すると落とす (下の save)。
+      setScenes([...[...DIALOGUE_SCENE_IDS, ...OPTIONAL_DIALOGUE_SCENE_IDS].filter((id) => !loaded.some((s) => s.id === id)).map((id) => ({ id, lines: [] })), ...structuredClone(loaded)]);
       setNpcList(list); setLoadState('ok');
     }).catch((e: unknown) => {
       if (cancelled) return;
@@ -56,7 +57,9 @@ export function AdminDialogue() {
   const save = async () => {
     if (!session.agent || loadState !== 'ok') return;
     try {
-      await saveDialogue(session.agent, { scenes }, new Set(npcs.map((n) => n.id)));
+      // 無くてもよい場面は、行が空なら保存しない (決まった場面は空のままなら検証で止める)。
+      const optional = (id: string) => (OPTIONAL_DIALOGUE_SCENE_IDS as readonly string[]).includes(id.split(':')[0]!);
+      await saveDialogue(session.agent, { scenes: scenes.filter((s) => !(optional(s.id) && s.lines.length === 0)) }, new Set(npcs.map((n) => n.id)));
       setDirty(false); setNote(`${scenes.length} 場面を保存した。サーバーは最大 5 分で拾う`);
     } catch (e) { setNote(`保存できない: ${e instanceof Error ? e.message : String(e)}`); }
   };
@@ -88,9 +91,10 @@ export function AdminDialogue() {
                       <option value="">受付を選ぶ</option>
                       {receptions.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
                     </select>
-                    <select aria-label="上書きする場面" value={overrideBase} onChange={(e) => setOverrideBase(e.target.value as 'guild.first' | 'guild.return')}>
+                    <select aria-label="上書きする場面" value={overrideBase} onChange={(e) => setOverrideBase(e.target.value as 'guild.first' | 'guild.return' | 'guild.novice')}>
                       <option value="guild.first">初回</option>
                       <option value="guild.return">2回目以降</option>
+                      <option value="guild.novice">見習い</option>
                     </select>
                     <button type="button" disabled={!overrideNpc} onClick={addOverride}>＋受付ごとの上書き</button>
                   </div>

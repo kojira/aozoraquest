@@ -18,7 +18,7 @@
  * 再度通る。**上限クランプが効いているので 1 回あたりの被害は 1 件分**に留まり、
  * 現状 (client が自分の PDS に好きな値を書ける) より悪くはならない。真の偽造対策は M4。
  */
-import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING } from '@aozoraquest/core';
+import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroJobXpOf } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
 import { getRecord } from './pds';
 import { resolveUserPds } from './battle-resolver';
@@ -170,7 +170,7 @@ export async function claimXp(
         lastPostAt: postedAt,
         ...(bonusDay ? { claimDay: bonusDay } : {}),
         streakDays: streak,
-        jobXp: { ...cur.jobXp, [archetype]: (cur.jobXp[archetype] ?? 0) + xp },
+        jobXp: { ...cur.jobXp, [archetype]: heroJobXpOf(cur.jobXp, archetype) + xp }, // 見習いの XP を最初の職へ引き継ぐ (D-DIAG-GATE-001)
         // 投稿はあおぞらパワーを回復する (docs/19 §3)。枯れると勝っても報酬が入らなくなる。
         power: cur.power + POWER_PER_POST,
         xpClaims: [...claims, claimKey].slice(-MAX_CLAIM_KEYS),

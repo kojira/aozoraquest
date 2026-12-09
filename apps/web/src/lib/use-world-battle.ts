@@ -1,7 +1,7 @@
 import { useCallback, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { townAt, type BattleState, type Command } from '@aozoraquest/core';
-import { scenarioMessagesOf, serverTurn, WorldServerError, type ServerAward, type ScenarioMessage } from '@/lib/world-server';
+import { scenarioMessagesOf, serverTurn, WorldServerError, type ServerAward, type ServerOwnedPiece, type ServerParty, type ScenarioMessage } from '@/lib/world-server';
 import { bumpJobXp } from '@/lib/use-job-xp';
 import { questAfterBattle, type QuestState } from '@/lib/game-quest';
 import type { BattlePhase } from '@/components/world-battle-controls';
@@ -10,6 +10,7 @@ import type { WorldInventory } from '@/lib/use-world-inventory';
 import { asBattleState, type Vitals } from '@/lib/world-view';
 import { battleResultLines } from '@/lib/world-battle-result';
 import type { AllyOrderInput } from '@/lib/battle-ally-orders';
+import { useBattleResync } from '@/lib/use-battle-resync';
 
 export interface WorldBattle {
   /** サーバー権威の戦闘 state (seed は含まれない = 先読み不可)。描画のみに使う。 */
@@ -35,11 +36,15 @@ export interface WorldBattle {
   resultToken?: string;
   /** 決着後の権威在庫/HP (materials 一本化)。決着タップで表示を同期する。 */
   resultMaterials?: Record<string, number>;
+  /** 貴重な装備が落ちた決着の持ち物 (D-RARE-GEAR-001)。 */
+  resultPieces?: ServerOwnedPiece[];
   resultCarryHp?: number;
   resultCarryMp?: number;
+  /** 決着後の仲間の HP/MP (権威 state の party)。決着タップで HUD の仲間の数字に合わせる (D-HUD-PARTY-001)。 */
+  resultParty?: ServerParty;
 }
 
-export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave, inventory, setServerPower, archetypeRef, didRef }: {
+export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave, inventory, setServerPower, archetypeRef, didRef, onPieces, setParty }: {
   agent: Agent | null;
   setQuest: (next: (s: QuestState) => QuestState) => void;
   flagsRef: MutableRefObject<string[]>;
@@ -53,10 +58,15 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
   setServerPower: Dispatch<SetStateAction<number | null>>;
   archetypeRef: MutableRefObject<string | null>;
   didRef: MutableRefObject<string | null>;
+  /** 決着で持ち物が変わった (貴重な装備のドロップ)。 */
+  onPieces: (pieces: ServerOwnedPiece[]) => void;
+  /** 決着・読み直しで 仲間の HP/MP を権威 state に合わせる (D-HUD-PARTY-001)。 */
+  setParty: (party: ServerParty) => void;
 }) {
-  const { setHerbStock, setTonicStock, setFeatherStock, materialsRef, setMaterialsView } = inventory;
+  const { setHerbStock, setTonicStock, setFeatherStock, materialsRef, setMaterialsView, applyServerMaterials } = inventory;
   const [battle, setBattle] = useState<WorldBattle | null>(null);
   const battleRef = useLatestRef(battle);
+  const resync = useBattleResync({ agent, battleRef, setBattle, setWs, setNotice, scheduleSave, setQuest, flagsRef, tokenRef, applyServerMaterials, setServerPower, didRef, setParty });
 
   // 戦闘コマンドも**毎回サーバーが解決する** (docs/21 §5)。クライアントは battleId + turn + command を送るだけ。
   // 決着ターンの報酬 (XP/ドロップ/素材ロス) はサーバーが権威 state に確定し、awarded として返す。
@@ -77,14 +87,16 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
             ...(res.awarded ? { awarded: res.awarded } : {}),
             ...(res.position ? { resultPos: res.position } : {}),
             ...(res.token ? { resultToken: res.token } : {}),
-            ...(res.materials ? { resultMaterials: res.materials, resultCarryHp: res.carryHp, resultCarryMp: res.carryMp } : {}) };
+            ...(res.materials ? { resultMaterials: res.materials, resultCarryHp: res.carryHp, resultCarryMp: res.carryMp } : {}),
+            ...(res.pieces ? { resultPieces: res.pieces } : {}),
+            ...(res.party ? { resultParty: res.party } : {}) };
           // シナリオ (#545) は決着でも進む (ジョブ Lv 条件はここでしか動かない)。
           // **拾わないと永久に失われる** — 発火済みのお知らせは二度と返らない。
           if (res.flags) flagsRef.current = res.flags;
           const messages = scenarioMessagesOf(res.scenarioMessages, res.scenarioNotices);
           if (messages.length) pendingNoticesRef.current = [...pendingNoticesRef.current, ...messages];
           // 討伐数 (#659) も決着の応答で同期する (メニューの進捗が戦闘前のまま残らない)。
-          setQuest((s) => questAfterBattle(s, res.activeQuests, res.questsDone));
+          setQuest((s) => questAfterBattle(s, res.activeQuests, res.questsDone, res.battleWins));
           battleRef.current = acting;
           setBattle(acting);
         } catch (e) {
@@ -94,16 +106,25 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
           if (!cur) return;
           let errorText = '攻撃を送れなかった (通信エラー)。もう一度どうぞ。';
           if (e instanceof WorldServerError && e.status === 503) errorText = 'サーバーに記録できなかった (報酬なし)。電波のよい場所でもう一度どうぞ。';
-          else if (e instanceof WorldServerError && e.status === 409) errorText = 'ターンがずれた。もう一度どうぞ。';
+          else if (e instanceof WorldServerError && e.status === 409) errorText = 'つづきから。'; // すぐ下で読み直す (#1006)
           else if (e instanceof WorldServerError && (e.code === 'timeout' || e.code === 'network')) errorText = 'サーバーが応答しない。電波のよい場所でもう一度どうぞ。';
           else console.warn('[world] serverTurn failed', e);
           const revert = { ...cur, busy: false, errorText };
           battleRef.current = revert;
           setBattle(revert);
+          // 409 = サーバーの戦闘が先へ進んだ・終わった (裏に回っている間に答えを取りこぼした。#1006)。
+          // 同じ番号で送り直しても通らないので、サーバーのいまの戦闘を読み直してそこから続ける。
+          if (e instanceof WorldServerError && e.status === 409) {
+            resync().catch((re: unknown) => {
+              console.warn('[world] battle resync failed', re);
+              const b2 = battleRef.current;
+              if (b2 === revert) { const failed = { ...b2, errorText: 'サーバーが応答しない。電波のよい場所でもう一度どうぞ。' }; battleRef.current = failed; setBattle(failed); }
+            });
+          }
         }
       })();
     },
-    [agent, setQuest, battleRef, flagsRef, pendingNoticesRef],
+    [agent, setQuest, battleRef, flagsRef, pendingNoticesRef, resync],
   );
 
   // メッセージ窓のタップ送り。開幕/継戦は入力へ、決着は確定処理してリザルトへ。
@@ -148,6 +169,8 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
         setWs((s) => (s ? { ...s, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y } : {}) } : s));
       }
       scheduleSave();
+      if (b.resultPieces) onPieces(b.resultPieces);
+      if (b.resultParty) setParty(b.resultParty);
       // 在庫表示をサーバー権威 (turn 結果の materials) で同期。取得できなければ従来のミラーで best-effort。
       if (b.resultMaterials) {
         const m = b.resultMaterials;
@@ -191,7 +214,7 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
         setBattle(done);
       }
     },
-    [scheduleSave, archetypeRef, battleRef, didRef, flushScenarioNotices, materialsRef, setFeatherStock, setHerbStock, setMaterialsView, setNotice, setServerPower, setTonicStock, setWs, tokenRef],
+    [scheduleSave, archetypeRef, battleRef, didRef, flushScenarioNotices, materialsRef, setFeatherStock, setHerbStock, setMaterialsView, setNotice, setServerPower, setTonicStock, setWs, tokenRef, onPieces, setParty],
   );
 
   return { battle, setBattle, battleRef, onBattleCommand, onMessageAdvance };

@@ -15,14 +15,17 @@ import { cidFor } from '../../../packages/core/src/__tests__/helpers/npc-images'
 import { applyBattleOutcome } from '../../edge/src/battle-reward';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4177);
 const DIALOGUE_FIXTURE = JSON.parse(readFileSync(path.join(process.cwd(), '../../packages/core/src/__tests__/fixtures/dialogue.json'), 'utf8'));
 
 const DID = 'did:plc:tutorial';
 const ADMIN = 'did:plc:tutorialadmin';
 const NOW = 1_700_000_000;
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir,
     configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
@@ -32,9 +35,10 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
     },
-    server: { host: '127.0.0.1', port: 4177, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 
@@ -130,7 +134,7 @@ async function captureQuestLog(page: Page, stage: string) {
   await expect(log.getByRole('region', { name: '個人の依頼' })).toContainText('(3/3)');
   await expect(log).toContainText('報告できます');
   await log.getByRole('region', { name: '個人の依頼' }).getByRole('button').first().click();
-  await expect(log).toContainText('条件:');
+  await expect(log).toContainText('おねがい:');
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     for (const part of await log.getByRole('button').all()) {
@@ -259,7 +263,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('http://127.0.0.1:4177/e2e/fixtures/tutorial.html');
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/tutorial.html`);
     await expect(page.getByLabel('ワールドマップ')).toBeVisible();
     const portrait = page.getByRole('img', { name: 'Blueskyちゃんの会話イラスト' });
     // D-STORY-007: 地図は最初から黒で覆われ、？？？は逆光シルエットだけ (会話イラストなし)。
@@ -354,7 +358,12 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     await next();
     await expect(window).toContainText('村の道具屋');
     await next(); await next();
-    await expect(window).toContainText('2こ渡します');
+    await expect(window).toContainText('2こ渡します'); // fixture の依頼文 (管理データ) のまま
+    await next();
+    await expect(window).toContainText('おねがい: 水の魔石を2こ あつめて とどける。ごほうび: やくそう ×2 と あおぞらパワー5。');
+    await next();
+    // D-QUEST-WORDING-001: とどけた物は ひきとる (もらう物と読ませない)
+    await expect(window).toContainText('とどけた 水の魔石 2こは ひきとるよ');
     await captureMapDialogue(page, 'guild-consumption');
     await readAll(page);
     await captureMapDialogue(page, 'guild-accept');
@@ -395,14 +404,14 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     await next();
     await expect(window).toContainText('まだ0/2こ');
     await readAll(page);
-    expect(state.materials['slime-drop'] ?? 0).toBe(0);
+    expect(state.materials['stone-water'] ?? 0).toBe(0);
     expect(state.power).toBe(0);
     await choose('話す');
     await expect(window).toContainText('おにいちゃんが、いなくなっちゃったの。');
     await readAll(page);
     await choose('やめる');
     // 隔離PDSで素材入手後を再現する。実環境の戦闘/ドロップの受入ではない。
-    await reenter({ materials: { ...state.materials, 'slime-drop': 2 } });
+    await reenter({ materials: { ...state.materials, 'stone-water': 2 } });
     await bump('ArrowUp');
     await choose('依頼を見る');
     for (let i = 0; i < 12 && !(await window.innerText()).includes('(2/2)'); i++) await next();
@@ -418,7 +427,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     await next();
     await expect(window).toContainText('やくそう ×2とあおぞらパワー5');
     await captureMapDialogue(page, 'guild-completed');
-    expect(state.materials['slime-drop'] ?? 0).toBe(0);
+    expect(state.materials['stone-water'] ?? 0).toBe(0);
     expect(state.materials.herb).toBe(herbsBefore + 2);
     expect(state.power).toBe(powerBefore + 5);
     expect(state.activeQuests).toEqual([{ id: 'futaba-slimes', progress: 3 }]);
@@ -489,7 +498,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     const guildBase = quests.find(q => q.id === 'futaba-tool-care')!;
     const multi = ['fixture-a', 'fixture-b', 'fixture-c', 'fixture-d'].map((id, i) => ({ ...guildBase, id, reward: { power: i + 1 } }));
     setGameQuests(multi); records['app.aozoraquest.dev.world.quests'] = { quests: multi };
-    await reenter({ x: bluesky.x, y: bluesky.y + 1, questsDone: [], activeQuests: multi.map(q => ({ id: q.id, progress: 0 })), materials: { 'slime-drop': 2 }, power: 10 });
+    await reenter({ x: bluesky.x, y: bluesky.y + 1, questsDone: [], activeQuests: multi.map(q => ({ id: q.id, progress: 0 })), materials: { 'stone-water': 2 }, power: 10 });
     await bump('ArrowUp'); await choose('報告する');
     await expect(window).toContainText('どの依頼を報告する？（1/2）');
     const beforeReports = reported.length;
@@ -501,7 +510,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
     await expect.poll(() => state.questsDone).toEqual(['fixture-b']);
     expect(reported.slice(beforeReports)).toEqual(['fixture-b']);
     expect(state.power).toBe(12);
-    expect(state.materials['slime-drop'] ?? 0).toBe(0);
+    expect(state.materials['stone-water'] ?? 0).toBe(0);
     expect(state.activeQuests.map(q => q.id)).toEqual(['fixture-a', 'fixture-c', 'fixture-d']);
     await readAll(page); await choose('報告する');
     await expect(page.getByRole('button', { name: /fixture-a/ })).toContainText('(0/2)');
@@ -509,7 +518,7 @@ test('ふたば: 救護/表情/マップ内表示 → ギルド再会/退出 →
 
     const direct = multi.map(q => ({ ...q, npcId: elder.id }));
     setGameQuests(direct); records['app.aozoraquest.dev.world.quests'] = { quests: direct };
-    await reenter({ x: elder.x, y: elder.y + 1, questsDone: [], activeQuests: [{ id: 'fixture-a', progress: 0 }], materials: { 'slime-drop': 2 } });
+    await reenter({ x: elder.x, y: elder.y + 1, questsDone: [], activeQuests: [{ id: 'fixture-a', progress: 0 }], materials: { 'stone-water': 2 } });
     await bump('ArrowUp');
     const directBefore = reported.length;
     await captureQuestChoices(page, 'direct-identical-choices');

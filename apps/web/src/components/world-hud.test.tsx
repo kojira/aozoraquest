@@ -2,7 +2,11 @@
 /** 右上の現在地。見えない職のふつうのフィールドでは枠ごと出さない (意味のない「フィールド」を出さない)。 */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { favoredMonsterFor } from '@aozoraquest/core';
+import { ADVENTURER_RANKS, favoredMonsterFor, playerCombatant, setGameQuests, setNpcs } from '@aozoraquest/core';
+import { fieldMembers } from '@/lib/use-field-heal';
+import type { ServerParty } from '@/lib/world-server';
+import { hudRankLabel } from '@/lib/adventurer-rank-view';
+import { guildQuests, rankState } from '@/lib/adventurer-rank-test-quests';
 import { fieldLocationLabel, seesFieldDanger } from '@/lib/world-view';
 import { WorldHud } from './world-hud';
 
@@ -28,5 +32,25 @@ describe('WorldHud 右上の現在地', () => {
     const name = favoredMonsterFor(3, 0)?.name;
     expect(name).toBeTruthy();
     expect(hudAt('sage', false)?.textContent).toBe(`危険 / ${name}`);
+  });
+});
+
+describe('WorldHud の冒険者ランク (D-RANK-001・D-RANK-002)', () => {
+  afterEach(() => { setGameQuests(null); setNpcs(null); });
+  const hud = (label: string) => {
+    render(<WorldHud hp={10} maxHp={10} mp={5} maxMp={5} locationLabel={null} rankLabel={label} />);
+    const text = document.querySelector('[data-hud-rank]')?.textContent;
+    cleanup();
+    return text;
+  };
+  it('HP/MP の下に いつも ランクと 依頼・勝ちの のこりを出す。両方そろえば つぎの報告で上がる。いちばん上なら のこりは出さない', () => {
+    setNpcs([{ id: 'g', name: 'うけつけ', x: 1, y: 1, lines: ['やあ'], guildReception: true }]);
+    setGameQuests(guildQuests('g'));
+    const r2 = ADVENTURER_RANKS[1]!;
+    expect(hud(hudRankLabel({}))).toBe(`ランク1・あと依頼${r2.guildQuests}・あと${r2.battleWins}勝`);
+    expect(hud(hudRankLabel({ questsDone: rankState(2).questsDone.slice(1), battleWins: 0 }))).toBe(`ランク1・あと依頼1・あと${r2.battleWins}勝`);
+    expect(hud(hudRankLabel({ questsDone: rankState(2).questsDone, battleWins: 0 }))).toBe(`ランク1・あと${r2.battleWins}勝`);
+    expect(hud(hudRankLabel({ ...rankState(2), adventurerRank: 1 }))).toBe('ランク1・つぎの報告で↑');
+    expect(hud(hudRankLabel(rankState(ADVENTURER_RANKS.length)))).toBe(`ランク${ADVENTURER_RANKS.length}`);
   });
 });

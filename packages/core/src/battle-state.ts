@@ -6,12 +6,12 @@
 import { type Archetype, type StatArray } from './types.js';
 import { type GearSelection } from './equipment.js';
 import { type CombatSides } from './combat-target.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
 import { type JobSkill, skillForJob, skillsForJob, mpGainsFor, mpTraitChanceOf } from './battle-job-skills.js';
+import type { HeroClass } from './novice.js';
 import { type Combatant, playerCombatant } from './battle-combatant.js';
 import { type Tier, MONSTERS_BY_ID, summonMonster, monsterCombatant } from './battle-monsters.js';
-import { encounterGroupSize, groupable } from './battle-group.js';
+import { encounterGroupSize, groupable, MAX_GROUP_SIZE } from './battle-group.js';
 import { carriedBattleItems } from './battle-items.js';
 
 // ─── バトル状態と解決 ───────────────────────────────────────
@@ -20,6 +20,17 @@ import { carriedBattleItems } from './battle-items.js';
 export type Command = 'attack' | 'guard' | 'skill' | 'herb' | 'tonic' | 'flee' | 'item';
 
 export type BattleOutcome = 'ongoing' | 'win' | 'lose' | 'fled' | 'monster-fled';
+
+/** 戦闘に載るストーリー戦の設定 (D-STORY-009)。 */
+export interface StoryBattleState { canFlee: boolean; scripted?: boolean; lines?: StoryBattleLine[] }
+/** ストーリー戦の地の文: turn ターン目の終わりに text を出す (D-HOMURA-SHOW-001)。 */
+export interface StoryBattleLine { turn: number; text: string }
+
+/** そのターンの終わりのストーリーの地の文を events に積む (1 人戦と群れの両方が呼ぶ)。 */
+export function pushStoryBattleLines(state: Pick<BattleState, 'story' | 'turn' | 'outcome'>, events: TurnEvent[], names: (t: string) => string): void {
+  if (state.outcome !== 'ongoing') return;
+  for (const l of state.story?.lines ?? []) if (l.turn === state.turn) events.push({ actor: 'monster', text: names(l.text) });
+}
 
 export interface TurnEvent {
   /** 誰の行動か */
@@ -73,8 +84,9 @@ export interface BattleState {
   /** 直近ターンのイベント列 (UI 演出用。全履歴は保持しない = 状態を軽く保つ) */
   lastEvents: TurnEvent[];
   /** ストーリー戦 (D-STORY-009)。敵は逃げない。canFlee=false なら「にげる」を受け付けない。
-   *  scripted = 台本負け (HP は 1 で止まり、倒れる手前か 3 ターン目の終わりで lose)。 */
-  story?: { canFlee: boolean; scripted?: boolean };
+   *  scripted = 台本負け (負けて話が進む。勝敗の決まり方はふつうと同じ。負けても何も失わない: edge)。
+   *  lines = そのターンの終わりに出す地の文 (D-HOMURA-SHOW-001)。 */
+  story?: StoryBattleState;
   /** ほかの人から受けた回復 (味方の位置ごと。戻った HP ÷ 最大 HP の合計)。決着できずなに足す (D-PARTY-004)。 */
   healReceived?: number[];
   /** 仲間ごとの さくせん／めいれい (allies と同じ並び。[0] の主人公は空。D-PARTY-004)。封印の時点の値。無い＝おまかせ。 */
@@ -125,9 +137,9 @@ export function hpRecordingEvents(sides: () => CombatSides): TurnEvent[] {
   return events;
 }
 
-/** バトル開始状態を作る。herbs = 持ち込むやくそう数 (0〜herbCarryMax)。 */
+/** バトル開始状態を作る。herbs = 持ち込むやくそう数 (持っている数。上限なし。D-CARRY-001)。 */
 export function startBattle(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   displayName: string,
@@ -138,7 +150,7 @@ export function startBattle(
    *  HP/MP が戦闘をまたいで持続する。docs/19)。未指定は全快で開始 (試練)。 */
   carry?: { hp?: number; mp?: number },
   extras?: {
-    /** 持ち込むそらのしずく (MP 回復薬) 数 (0〜tonicCarryMax)。 */
+    /** 持ち込むそらのしずく (MP 回復薬) 数 (持っている数)。 */
     tonics?: number;
     /** プレイヤーの基底ステータス (プロフィールの rpgStats)。未指定はジョブ基準値。 */
     baseStats?: StatArray;
@@ -148,20 +160,25 @@ export function startBattle(
     gear?: GearSelection;
     /** 地域の相性 (regionAffinity)。指定するとその型のモンスターが出やすくなる。 */
     affinity?: number;
+    /** 受注中の討伐依頼の敵 id (questEncounterFocus)。主敵と群れの追加の敵の抽選で出やすくなる (D-EARLY-001)。 */
+    focus?: readonly string[];
+    /** tier1 の早い帯 (bandForRegion。D-BALANCE-003)。敵の顔ぶれと群れの数がこの帯のものになる。省略・0 は帯なし。 */
+    band?: number;
     /** 敵 HP/MP の分散 (±割合)。world 遭遇のみ指定、trial は未指定 = 0 (固定)。 */
     vitalsVariance?: number;
     /** 出現を tier 抽選せず**この id のモンスターに固定**する (模擬戦シミュレータ用)。
      *  未知 id は無視して従来どおり tier 抽選。 */
     monsterId?: string;
-    /** 追加の敵数 (#453 マルチ戦闘: 群れ)。0=ソロ (従来・enemies 未設定)、1〜2 で計 2〜3 体。
+    /** 追加の敵数 (#453 マルチ戦闘: 群れ)。0=ソロ (従来・enemies 未設定)、1〜4 で計 2〜5 体 (MAX_GROUP_SIZE)。
      *  各追加敵は同 tier から別 seed で抽選し monsterId を保持。allies=[player]・enemies=[主敵, …追加] を設定。 */
     extraEnemies?: number;
     /** ストーリー戦 (D-STORY-009)。BattleState.story にそのまま載る。 */
-    story?: { canFlee: boolean; scripted?: boolean };
+    story?: StoryBattleState;
     /** 群れを使う (D-PARTY-001)。tier 抽選の主敵から encounterGroupSize で数を決め、追加の敵も同じ tier から選ぶ
-     *  (fleer・レアは入れない)。monsterId 固定や extraEnemies を渡したときは使わない。 */
-    group?: boolean;
-    /** 持ち込む戦闘用のどうぐ (id → 数)。種類ごとに battleItemCarryMax まで (D-ITEM-001)。 */
+     *  (fleer・レアは入れない)。monsterId 固定や extraEnemies を渡したときは使わない。
+     *  partySize = この戦闘に出る人数 (主人公を含む。D-PARTY-005: 人数が多いほど群れが大きい)。 */
+    group?: { partySize: number };
+    /** 持ち込む戦闘用のどうぐ (id → 数)。持っている数だけ (D-ITEM-001・D-CARRY-001)。 */
     battleItems?: Readonly<Record<string, number>>;
   },
 ): BattleState {
@@ -176,19 +193,21 @@ export function startBattle(
   const forced = extras?.monsterId ? MONSTERS_BY_ID[extras.monsterId] : undefined;
   const { def, combatant } = forced
     ? { def: forced, combatant: monsterCombatant(forced, variance, createRng((seed ^ 0x2a9f) >>> 0)) }
-    : summonMonster(tier, playerLevel, seed, jobLevel, extras?.affinity, variance);
+    : summonMonster(tier, playerLevel, seed, jobLevel, extras?.affinity, variance, undefined, extras?.focus, extras?.band);
   const gains = mpGainsFor(archetype);
-  // #453 群れ: 追加の敵を別 seed で抽選 (最大 +2 = 計 3 体)。0 のとき enemies 未設定 = 従来ソロ。
+  // #453 群れ: 追加の敵を別 seed で抽選 (最大 計 MAX_GROUP_SIZE 体)。0 のとき enemies 未設定 = 従来ソロ。
   // group (D-PARTY-001) は数を seed から決める。fleer・レアは追加の敵に選ばない。
   const grouped = !!extras?.group && !forced && extras.extraEnemies === undefined;
-  const extraCount = grouped ? encounterGroupSize(tier, seed, def, true) - 1 : Math.max(0, Math.min(2, Math.floor(extras?.extraEnemies ?? 0)));
+  const extraCount = grouped
+    ? encounterGroupSize(tier, seed, def, true, extras.group!.partySize, extras.band) - 1
+    : Math.max(0, Math.min(MAX_GROUP_SIZE - 1, Math.floor(extras?.extraEnemies ?? 0)));
   const enemies: Combatant[] = [combatant];
   for (let i = 0; i < extraCount; i++) {
     const es = (seed ^ (0x9e3779b1 * (i + 1))) >>> 0;
     enemies.push(
       forced
         ? monsterCombatant(forced, variance, createRng((es ^ 0x2a9f) >>> 0))
-        : summonMonster(tier, playerLevel, es, jobLevel, extras?.affinity, variance, grouped ? groupable : undefined).combatant,
+        : summonMonster(tier, playerLevel, es, jobLevel, extras?.affinity, variance, grouped ? groupable : undefined, extras?.focus, extras?.band).combatant,
     );
   }
   return {
@@ -201,9 +220,9 @@ export function startBattle(
     playerSkill: skillForJob(archetype),
     playerSkills: skillsForJob(archetype, jobLevel),
     outcome: 'ongoing',
-    herbs: Math.max(0, Math.min(BATTLE_TUNING.herbCarryMax, Math.floor(herbs))),
+    herbs: Math.max(0, Math.floor(herbs)),
     herbsUsed: 0,
-    tonics: Math.max(0, Math.min(BATTLE_TUNING.tonicCarryMax, Math.floor(extras?.tonics ?? 0))),
+    tonics: Math.max(0, Math.floor(extras?.tonics ?? 0)),
     tonicsUsed: 0,
     ...(extras?.battleItems ? { battleItems: carriedBattleItems(extras.battleItems), battleItemsUsed: {} } : {}),
     mpAttackGain: gains.attackGain,
@@ -211,6 +230,6 @@ export function startBattle(
     ...(gains.traitName ? { mpTraitName: gains.traitName } : {}),
     ...(gains.chance !== undefined ? { mpTraitChance: mpTraitChanceOf(gains.chance, player.luk)! } : {}),
     lastEvents: [],
-    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}) } } : {}),
+    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}), ...(extras.story.lines?.length ? { lines: extras.story.lines.map((l) => ({ ...l })) } : {}) } } : {}),
   };
 }

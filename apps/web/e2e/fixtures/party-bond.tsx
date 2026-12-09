@@ -5,6 +5,7 @@ import { playerCombatant, setMonsterOverrides, startBattle, xpForAllyLevel, type
 import { TEST_MONSTERS } from '@aozoraquest/core/src/__tests__/helpers/monster-fixture';
 import { PartyModal } from '../../src/components/party-modal';
 import { PartyGearModal } from '../../src/components/party-gear-modal';
+import { partyStatusTargets, StatusModal } from '../../src/components/status-modal';
 import { WorldBattleControls } from '../../src/components/world-battle-controls';
 import { useAllyOrders } from '../../src/lib/battle-ally-orders';
 import type { ServerParty } from '../../src/lib/world-server';
@@ -41,10 +42,19 @@ function Gear() {
   const pieces = [
     { rkey: 'p1', itemId: 'wp-travel-sword', level: 0, at: '' }, { rkey: 'p2', itemId: 'wp-club', level: 1, at: '' },
     { rkey: 'p3', itemId: 'ar-leather', level: 0, at: '' }, { rkey: 'p4', itemId: 'hd-leather-hat', level: 0, at: '' },
+    { rkey: 'p5', itemId: 'wp-knife', level: 0, at: '' },
   ];
   const gearParty: ServerParty = { ...party, gear: { [SORA.id]: { weapon: { id: 'wp-travel-sword', level: 0 } } } };
-  return <PartyGearModal archetype="warrior" heroName="ゆうしゃ" pieces={pieces} refs={{ armor: 'p3' }} party={gearParty} jobLevel={7}
+  return <PartyGearModal archetype="warrior" heroName="ゆうしゃ" pieces={pieces} refs={{ armor: 'p3', weapon: 'p2' }} party={gearParty} jobLevel={7}
     onEquip={() => {}} onUnequip={() => {}} onDiscard={() => {}} saveAllyGear={async () => {}} onClose={() => {}} />;
 }
 
-createRoot(document.getElementById('root')!).render(view === 'battle' ? <Battle /> : view === 'gear' ? <Gear /> : <Party />);
+/** つよさ: ゆうしゃ (こんぼう+1・かわのよろい) と 仲間 3 人。ソラ は たびのつるぎ を着ている (#1003)。 */
+function Status() {
+  const gear = { weapon: { id: 'wp-club', level: 1 }, armor: { id: 'ar-leather', level: 0 } };
+  const hero = { name: 'ゆうしゃ', avatarUrl: null, archetype: 'warrior' as const, jobLv: 7, jobXp: 900, combat: playerCombatant('warrior', 7, 1, '', undefined, undefined, gear), combatBase: playerCombatant('warrior', 7, 1, ''), hp: 30, mp: null, gear };
+  const statusParty: ServerParty = { ...party, gear: { [SORA.id]: { weapon: { id: 'wp-travel-sword', level: 0 } } } };
+  return <StatusModal hero={hero} allies={partyStatusTargets(statusParty, 7)} onMode={async () => {}} onClose={() => {}} />;
+}
+
+createRoot(document.getElementById('root')!).render(view === 'battle' ? <Battle /> : view === 'gear' ? <Gear /> : view === 'status' ? <Status /> : <Party />);

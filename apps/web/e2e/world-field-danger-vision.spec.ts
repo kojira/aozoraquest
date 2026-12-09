@@ -6,11 +6,14 @@ import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { favoredMonsterFor, regionAffinity, regionOf, setInteriors, setMonsterOverrides, setNpcs, setGameQuests, setScenario, terrainAt, tierForRegion, worldOverlay } from '@aozoraquest/core';
 import { fieldLocationLabel } from '../src/lib/world-view';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4194);
 
 // フィールドの危険度・よく出る敵は 賢者・予言者・忍者・遊び人 にだけ見える (docs/25 §ジョブ特性)。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -18,8 +21,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4186, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 } });
@@ -49,7 +53,7 @@ for (const archetype of ['warrior', 'sage'] as const) test(`フィールドの�
     await route.continue();
   });
   await page.addInitScript(() => localStorage.setItem('aq-world-onboarding-done', '1'));
-  await page.goto('http://127.0.0.1:4186/e2e/fixtures/world-shell.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
   await expect(page.getByLabel('ワールドマップ', { exact: true })).toBeVisible();
   const region = regionOf(start.x, start.y), tier = tierForRegion(region);
   const monster = favoredMonsterFor(tier, regionAffinity(region))?.name;

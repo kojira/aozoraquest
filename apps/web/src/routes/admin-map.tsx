@@ -91,7 +91,7 @@ export function AdminMap() {
     // **保存済みの地図を読む。** 同梱の地図を読んでいたため、編集して保存したあと
     // この画面を開き直すと**編集が消えて見え、そのまま保存すると上書きされていた**。
     // 地図の出所は保存経路と必ず同じにする。
-    void loadAuthoredWorld(session.agent ?? null)
+    void loadAuthoredWorld()
       .then(() => {
         const src = worldMapTiles();
         if (!src) throw new Error('地図が読み込めていない');

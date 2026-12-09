@@ -6,7 +6,9 @@ import { jsonToLex, type Agent } from '@atproto/api';
 import { SessionContext } from '../../src/lib/session';
 import { AppShell } from '../../src/components/app-shell';
 import { World } from '../../src/routes/world';
+import { Settings } from '../../src/routes/settings';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function repoCall(op: string, params: unknown) {
   const response = await fetch('/fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -28,13 +30,16 @@ const agent = {
     server: { getServiceAuth: async () => ({ data: { token: 'isolated-fixture-token' } }) },
   } },
 } as unknown as Agent;
+serveAdminPdsFrom('/fixture-pds');
 createRoot(document.getElementById('root')!).render(
-  <MemoryRouter initialEntries={['/world']}>
+  <MemoryRouter initialEntries={[new URLSearchParams(location.search).get('path') ?? '/world']}>
     <SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>
       <Routes>
         <Route path="/" element={<AppShell />}>
           <Route path="world" element={<World />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="board" element={<p>クエスト掲示板 (fixture)</p>} />
+          <Route path="me" element={<p>気質診断 (fixture)</p>} />
         </Route>
       </Routes>
     </SessionContext.Provider>

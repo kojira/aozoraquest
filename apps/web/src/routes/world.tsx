@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { DiagnosisResult } from '@aozoraquest/core';
+import { Link, useNavigate } from 'react-router-dom';
+import type { AllyMode, DiagnosisResult, HeroClass } from '@aozoraquest/core';
 import {
   tierForRegion,
   withCharacterNames,
   BATTLE_TUNING,
   canSeeEnemyVitals,
   equippedCounts,
+  bandForRegion,
   favoredMonsterFor,
   jobLevelFromXp, partyCapacity,
   playerCombatant,
   playerLevelFromXp,
-  regionAffinity,
+  regionFavorAffinity,
   regionOf,
   statVectorToArray,
   terrainAt,
@@ -20,11 +21,15 @@ import {
   interiorById,
   interiorShopAt,
   interiorTerrainAt,
+  nextStoryTown,
+  heroClassOf,
+  isNovice,
+  NOVICE_NAME,
 } from '@aozoraquest/core';
 import { useSession } from '@/lib/session';
 import { useJobXp, xpOfJob } from '@/lib/use-job-xp';
 import { saveWorldState } from '@/lib/world-state';
-import { serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter } from '@/lib/world-server';
+import { serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter, type ServerOwnedPiece } from '@/lib/world-server';
 import { ShopModal } from '@/components/shop-modal';
 import { CasinoModal } from '@/components/casino-modal';
 import { useCasino } from '@/lib/use-casino';
@@ -37,18 +42,20 @@ import { WorldBattleControls, battleOverlayZ } from '@/components/world-battle-c
 import { EncounterWipe, type WipePhase } from '@/components/encounter-wipe';
 import { DoorFade, type DoorFadePhase } from '@/components/door-fade';
 import { VirtualStick } from '@/components/virtual-stick';
+import { useWorldTextSelectGuard } from '@/lib/world-text-select';
 import { WorldMapModal } from '@/components/world-map-modal';
 import { DialogueWindow } from '@/components/dialogue-window';
 import { npcDialogueLines } from '@/lib/npc-image';
 import { scenarioDialogueLines } from '@/lib/scene-dialogue';
-import { StatusModal } from '@/components/status-modal';
+import { partyStatusTargets, StatusModal } from '@/components/status-modal';
+import { JobGuideBookModal } from '@/components/job-guide';
 import { WorldHud, HUD_Z } from '@/components/world-hud';
 import { WorldMenu, type WorldMenuCommand } from '@/components/world-menu';
 import { ItemsModal, InventoryModal } from '@/components/world-item-modals';
 import { FeatherModal } from '@/components/feather-modal';
 import { WelcomeBlessingOverlay, notifyWelcome } from '@/components/welcome-blessing';
 import { WELCOME_POWER, ONBOARDING_DONE_KEY } from '@/lib/onboarding-reset';
-import { questLogEntries } from '@/lib/game-quest';
+import { questLogEntries, rankProgress } from '@/lib/game-quest';
 import { QuestLogModal } from '@/components/quest-log-modal';
 import { PartyModals } from '@/components/party-modal';
 import { FieldSkillModal, fieldHealSkills } from '@/components/field-skill-modal';
@@ -57,19 +64,27 @@ import { useAllyOrders } from '@/lib/battle-ally-orders';
 import { guildReception } from '@/lib/npc-talk';
 import { guildMetKey, npcTalkPortrait } from '@/lib/guild-greeting';
 import { useLatestRef } from '@/lib/use-latest-ref';
+import { useWorldKeyboardWalk } from '@/lib/use-world-keyboard-walk';
 import { useWorldInventory } from '@/lib/use-world-inventory';
 import { useNpcQuestTalk } from '@/lib/use-npc-quest-talk';
+import { hudRankLabel, rankLine, withRankOnLast } from '@/lib/adventurer-rank-view';
 import { useInnTalk } from '@/lib/use-inn-talk';
-import { piecesFromServer, useWorldShop } from '@/lib/use-world-shop';
+import { piecesFromServer, shopTownAt, useWorldShop } from '@/lib/use-world-shop';
+import { useMarket } from '@/lib/use-market';
 import { useWorldBattle } from '@/lib/use-world-battle';
+import { useWorldSound } from '@/lib/sound/use-world-sound';
+import { soundPlayer } from '@/lib/sound/sound-player';
+import { worldSound } from '@/lib/sound/world-sound-scene';
+import { SoundMuteButton } from '@/components/sound/sound-mute-button';
 import { beginEncounter, useWorldMove } from '@/lib/use-world-move';
 import { useWorldFieldItems } from '@/lib/use-world-field-items';
 import { searchMenuLabel } from '@/lib/placed-search-text';
-import { useWorldLoad } from '@/lib/use-world-load';
+import { useWorldLoad, type WorldLoadErr } from '@/lib/use-world-load';
 import { WorldMapLayer } from '@/components/world-map-layer';
 import { WorldMenuHint } from '@/components/world-menu-hint';
 import { openingLines, starterHandoffLines } from '@/lib/world-opening';
-import { HALF, MENU_HINT_DONE_KEY, TILE, VIEW, dangerLabel, fieldLocationLabel, seesFieldDanger, type Dir, type Vitals } from '@/lib/world-view';
+import { HALF, MENU_HINT_DONE_KEY, TILE, VIEW, dangerLabel, fieldLocationLabel, seesFieldDanger, type Vitals } from '@/lib/world-view';
+
 
 /**
  * あおぞらワールド (docs/19-overworld.md) — 散歩 + 遭遇プレビュー。
@@ -103,13 +118,15 @@ export function World() {
 }
 
 function WorldScreen() {
+  useWorldTextSelectGuard();
   const session = useSession();
+  const navigate = useNavigate();
   const agent = session.agent ?? null;
   const did = session.did ?? null;
   const [ws, setWs] = useState<Vitals | null>(null);
   const [scrollStep, setScrollStep] = useState<WorldScrollStep | null>(null);
   const { layerRef: scrollLayerRef, padding: scrollPadding } = useWorldScroll(ws, scrollStep);
-  const [loadErr, setLoadErr] = useState(false);
+  const [loadErr, setLoadErr] = useState<WorldLoadErr>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [notice, setNotice] = useState<string | null>(null); // 進めない/回復などの一行メッセージ
   // 地図入手は次の歩行で消える notice に置かず、読了まで表示する。
@@ -149,6 +166,7 @@ function WorldScreen() {
   // (この形の退行を実際に出した — 「パワーが たりない」が一度も出ず常に通信エラーになった)。
   const serverPowerRef = useLatestRef(serverPower);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [jobBookOpen, setJobBookOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuHint, setMenuHint] = useState(() => {
     try {
@@ -172,7 +190,8 @@ function WorldScreen() {
   // リセット (= 実際に +20 を付与した経路) からの入場か。祝福セリフ/演出の有無を実付与と
   // 一致させるための旗。入場時に sessionStorage マークから確定する。
   const [starterBlessed, setStarterBlessed] = useState(false);
-  const [diag, setDiag] = useState<DiagnosisResult | null>(null);
+  /** 診断。undefined = まだ読んでいない、null = 無い (見習い。D-DIAG-GATE-001)。 */
+  const [diag, setDiag] = useState<DiagnosisResult | null | undefined>(undefined);
   const inventory = useWorldInventory();
   const { herbStock, tonicStock, featherStock, materialsRef, materialsView } = inventory;
   /** エンカウント演出 (DQ1 風ワイプ)。cover 中はマップの上でタイルが閉じ、覆い切ったら
@@ -186,12 +205,16 @@ function WorldScreen() {
   const [mapOpen, setMapOpen] = useState(false);
   /** 移動中フラグ。移動は毎回サーバー往復するので、連打で並行 serverMove が飛ばないよう塞ぐ。 */
   const moveBusyRef = useRef(false);
+  /** 歩きの列が返事を待っている間 true (moveBusyRef も立つが、歩く入力は止めない。D-MOVE-PERF-001)。 */
+  const walkingRef = useRef(false);
   // サーバー権威の位置トークン (署名済み)。毎歩これを渡し、新トークンを受け取る。初回は undefined
   // (サーバーが gameState から再同期する)。位置はトークンが権威なので歩行では PDS を触らない = 高速。
   const tokenRef = useRef<string | undefined>(undefined);
   const wsRef = useLatestRef(ws);
   // 決着コールバックは deps が狭いので、archetype / did は ref 経由で最新を読む (上記の理由)。
-  const archetype = diag?.archetype ?? null;
+  // 主人公の職。診断が無い・職が不正なら見習い (edge と同じ heroClassOf)。読み終えるまでは null。
+  const archetype: HeroClass | null = diag === undefined ? null : heroClassOf(diag);
+  const novice = isNovice(archetype);
   const archetypeRef = useLatestRef<string | null>(archetype);
   const didRef = useLatestRef<string | null>(did);
   /** 制作の記帳に残す luk。combat (装備込み) から下で毎レンダー更新する。 */
@@ -210,14 +233,20 @@ function WorldScreen() {
 
   // 会話・受注の後の戦闘 (D-STORY-009)。戦闘フックは会話フックの後に作られるので ref でつなぐ。
   const startEncounterRef = useRef<(encounter: ServerEncounter) => void>(() => {});
+  // クエストの報酬の装備 (D-RARE-GEAR-001)。店のフックは後で作られるので ref でつなぐ。
+  const questPiecesRef = useRef<(pieces: ServerOwnedPiece[]) => void>(() => {});
   const talk = useNpcQuestTalk({
     agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials: inventory.applyServerMaterials,
-    setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef,
+    setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces: useCallback((p: ServerOwnedPiece[]) => questPiecesRef.current(p), []),
+    openDiagnosis: useCallback(() => navigate('/me'), [navigate]),
   });
   const { npcTalk, setNpcTalk, npcTalkRef, quest, setQuest, questPending, npcChoices, openDirectNpc, directQuestList, startStoryBattle } = talk;
-  const { innTalk, innTalkRef, innBusy, innChoices, openInn, innDone } = useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef });
+  const { innTalk, innTalkRef, innBusy, innChoices, openInn, openShrine, innDone } = useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef, setParty: talk.setParty });
   const shop = useWorldShop({ agent, did, inventory, lukRef, serverPowerRef, setServerPower, tokenRef, wsRef, setNotice });
   const { shopOpen, setShopOpen, gearOpen, setGearOpen, craftedPieces, setCraftedPieces, gearRefs, setGearRefs, craftBusy, shopError, flushCraftLog } = shop;
+  questPiecesRef.current = (p) => setCraftedPieces(piecesFromServer(p));
+  // 中古・うる (D-MARKET-001)。店を開いたら 1 回だけ棚と自分の出品を合わせる (扉とメニューのどちらから開いても同じ)
+  const market = useMarket({ agent, did, tokenRef, setServerPower, onPieces: useCallback((p) => setCraftedPieces(piecesFromServer(p)), [setCraftedPieces]), openTown: shopOpen ? shopTownAt(ws) : null });
   const casino = useCasino({ agent, tokenRef, setServerPower, applyServerMaterials: inventory.applyServerMaterials, onPieces: useCallback((p) => setCraftedPieces(piecesFromServer(p)), [setCraftedPieces]) });
 
   // ジョブ/レベル由来の最大値 (フィールド HP/MP バーの分母)
@@ -269,11 +298,12 @@ function WorldScreen() {
 
   const { battle, battleRef, setBattle, onBattleCommand, onMessageAdvance } = useWorldBattle({
     agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave,
-    inventory, setServerPower, archetypeRef, didRef,
+    inventory, setServerPower, archetypeRef, didRef, onPieces: useCallback((p: ServerOwnedPiece[]) => setCraftedPieces(piecesFromServer(p)), [setCraftedPieces]),
+    setParty: talk.setParty,
   });
   // めいれい の入力の順番 (D-PARTY-004)。主人公 → めいれい の仲間 → 送信。
   const orders = useAllyOrders(battle?.state ?? null, battle ? `${battle.battleId}:${battle.state.turn}:${battle.phase}` : '', (h, allies) => onBattleCommand(h.command, h.skillIndex, h.itemId, h.targetIndex, allies));
-  startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe);
+  startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe, setNotice);
   // message の最後の行に着いたターン (`battleId:turn`)。それまで上枠 HP/MP は前ターンの値 (#757)。
   const [revealedBattleTurn, setRevealedBattleTurn] = useState<string | null>(null);
   const hudBattleState = battle && battle.phase === 'message' && battle.prevState && revealedBattleTurn !== `${battle.battleId}:${battle.state.turn}`
@@ -282,6 +312,11 @@ function WorldScreen() {
   const [lineHp, setLineHp] = useState<{ key: string; hp: number; hit: boolean } | null>(null);
   const lineHpKey = battle ? `${battle.battleId}:${battle.state.turn}` : '';
   const hudLineHp = battle?.phase === 'message' && lineHp?.key === lineHpKey ? lineHp : null;
+  // BGM (D-SOUND-001): 場面 (外の地方・街と建物の中・導入・カジノ・戦闘・ボス・決着) から曲を決める。
+  useWorldSound(worldSound({
+    loaded: !!ws, battle, indoors: !!ws && (!!ws.mapId || !!townAt(ws.x, ws.y)), tier: ws ? tierForRegion(regionOf(ws.x, ws.y)) : 1,
+    opening: !!onboarding, casino: !!casino.casinoSpot,
+  }));
 
   // タイル実寸の追従 (アバターオーバーレイ用)
   useEffect(() => {
@@ -309,7 +344,7 @@ function WorldScreen() {
   const moveBlocked = useCallback(() => {
     const o = overlaysRef.current;
     return !!battleRef.current || o.casinoOpen || o.mapOpen || o.shopOpen || o.gearOpen || !!wipeRef.current || onboardingRef.current || o.statusOpen || o.menuOpen || o.itemsOpen || o.invOpen || o.questLogOpen || o.searchMsg !== null || o.featherOpen || o.showStarter || o.skillOpen
-      || moveBusyRef.current || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
+      || (moveBusyRef.current && !walkingRef.current) || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
   }, [battleRef, npcTalkRef, innTalkRef, overlaysRef, wipeRef]);
   // そらのはねの行き先えらび: 導入中・戦闘・演出・地図/店/そうび/つよさの窓では開かない。
   const featherBlocked = useCallback(() => {
@@ -318,39 +353,22 @@ function WorldScreen() {
   }, [battleRef, overlaysRef, wipeRef]);
 
   const move = useWorldMove({
-    agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, tokenRef, flagsRef, materialsRef,
+    agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
-    setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
+    setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
+    heroClassRef: archetypeRef, setParty: talk.setParty,
   });
   const { onCoverDone, onRevealDone, onHoldTimeout, useHerbOnField, useTonicOnField, useFeatherOnField, flyToTown, searchHere } = useWorldFieldItems({
     agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower,
-    setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked: featherBlocked, setCraftedPieces,
+    setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked: featherBlocked, setCraftedPieces, setParty: talk.setParty,
   });
 
   // オンボード用リセットは**設定画面**へ移設した (地図メニューから消し、新規と同じ
   // 「イントロ→手渡し→祝福」導入を辿れるようにするため)。
   // world 側は再入場時にマーク/フラグを読むだけ (WELCOME_BLESSING_PENDING_KEY / ONBOARDING_DONE_KEY)。
 
-  // キーボード (PC)。修飾キー付き (Cmd+← のブラウザ戻る等) は奪わない。
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      // 演出 (wipe) 中もキーボード移動を止める (ポインタは overlay が吸うが
-      // キーボードは素通りするため。レビュー指摘)
-      if (!wsRef.current || battleRef.current || wipeRef.current) return;
-      const map: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-      const dir = map[e.key];
-      if (dir) {
-        e.preventDefault();
-        // 入手前から押しっぱなしのキーは、読了後も新しい押下まで再開しない。
-        if (mapAcquisitionRef.current || (waitForFreshDirectionRef.current && e.repeat)) return;
-        waitForFreshDirectionRef.current = false;
-        move(dir);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [move, battleRef, wipeRef, wsRef]);
+  // キーボード (PC)。押したままの歩調はスティックと同じ (#1066)。
+  useWorldKeyboardWalk({ move, wsRef, battleRef, wipeRef, mapAcquisitionRef, waitForFreshDirectionRef });
 
 
   if (session.status === 'loading') return <p>読み込み中…</p>;
@@ -367,7 +385,7 @@ function WorldScreen() {
     return (
       <div>
         <h2>あおぞらワールド</h2>
-        <p style={{ color: 'var(--color-danger)' }}>現在地を読み込めなかった。通信を確認してもう一度どうぞ。</p>
+        <p style={{ color: 'var(--color-danger)' }}>{loadErr === 'world' ? 'せかいを読みこめませんでした。通信を確認してもう一度どうぞ。' : '現在地を読み込めなかった。通信を確認してもう一度どうぞ。'}</p>
         <button type="button" onClick={() => setRetryNonce((n) => n + 1)}>再読み込み</button>
       </div>
     );
@@ -403,7 +421,8 @@ function WorldScreen() {
   // 内部マップ (#424) の座標はローカル系なので、地域から引く危険度・敵は意味を持たない
   // (常に region 0 になる)。内部では自分の危険度設定を使い、未設定なら「敵なし」。
   const hereTier = insideHere ? ((insideHere.encounterTier ?? 1) as ReturnType<typeof tierForRegion>) : tierForRegion(regionOf(ws.x, ws.y));
-  const favoredMonsterName = favoredMonsterFor(hereTier, regionAffinity(regionOf(ws.x, ws.y)))?.name;
+  const hereBand = insideHere ? 0 : bandForRegion(regionOf(ws.x, ws.y)); // tier1 の早い帯 (D-BALANCE-003。遭遇と同じ顔ぶれ)
+  const favoredMonsterName = favoredMonsterFor(hereTier, regionFavorAffinity(hereTier, regionOf(ws.x, ws.y)), hereBand)?.name; // 町の地方はテーマの属性の敵 (D-MATERIAL-001)
   // 危険度・よく出る敵は 見える職 (主人公か仲間) がいるときだけ出す (docs/25 §ジョブ特性)。
   const seesDanger = seesFieldDanger(archetype, talk.party);
 
@@ -412,6 +431,8 @@ function WorldScreen() {
   // フック数が可変になり React error #310 でクラッシュする — 2026-07-18 事故)。
   // 毎レンダー生成でも、メニューは開いている間だけマウントされるので実害は無い。
   const inTown = !!town;
+  // さくせん を変える (なかま・つよさ の窓。D-PARTY-004)。
+  const savePartyMode = async (id: string, mode: AllyMode | null) => { if (!agent) throw new Error('サーバーに接続できない'); talk.setParty((await serverPartyMode(agent, id, mode)).party); };
   const statusReady = !!combat && !!archetype;
   const menuCommands: WorldMenuCommand[] = [
     // 仲間の HP/MP は戦闘・宿屋のあとで変わるので、開くときに読み直す (D-PARTY-003。読めなければ前のまま)。
@@ -419,7 +440,7 @@ function WorldScreen() {
     // 回復のとくぎを覚えている人がいるときだけ (D-PARTY-003)。
     ...(members.some((m) => fieldHealSkills(m).length > 0) ? [{ key: 'skill', label: 'とくぎ', onSelect: () => { setSkillOpen(true); if (talk.party.ids.length) talk.partyLoad().catch(() => {}); } } as WorldMenuCommand] : []),
     { key: 'quests', label: 'クエスト', onSelect: () => setQuestLogOpen(true) },
-    ...(partyCapacity(flagsRef.current) > 1 ? [{ key: 'party', label: 'なかま', onSelect: () => setPartyOpen(true) } as WorldMenuCommand] : []),
+    ...(partyCapacity(rankProgress(quest)) > 1 ? [{ key: 'party', label: 'なかま', onSelect: () => setPartyOpen(true) } as WorldMenuCommand] : []),
     // しらべるは街の外だけ (街=安全地帯で地方素材は出ない)。コストをラベルに明記
     ...(inTown ? [] : [{ key: 'search', label: searchMenuLabel(ws, flagsRef.current, inventory.openedRef.current), onSelect: () => void searchHere() } as WorldMenuCommand]),
     { key: 'gear', label: 'そうび', onSelect: () => setGearOpen(true) },
@@ -428,7 +449,8 @@ function WorldScreen() {
     ...(insideHere ? [] : [{ key: 'map', label: 'ちず', onSelect: () => setMapOpen(true) } as WorldMenuCommand]),
     { key: 'inventory', label: 'もちもの', onSelect: () => setInvOpen(true) },
     // 使えないコマンドはグレーで残さず消す (なんでも屋と同じポリシー — レビュー ★★)
-    ...(statusReady ? [{ key: 'status', label: 'つよさ', onSelect: () => setStatusOpen(true) } as WorldMenuCommand] : []),
+    ...(statusReady ? [{ key: 'status', label: 'つよさ', onSelect: () => { setStatusOpen(true); if (talk.party.ids.length) talk.partyLoad().catch(() => {}); } } as WorldMenuCommand] : []),
+    { key: 'jobs', label: 'ジョブずかん', onSelect: () => setJobBookOpen(true) },
     ...(inTown
       ? [{ key: 'shop', label: 'なんでも屋', onSelect: shop.openShopFromMenu } as WorldMenuCommand]
       : []),
@@ -438,7 +460,7 @@ function WorldScreen() {
   const avatarSize = Math.max(16, Math.round(tilePx * 1.15));
 
   return (
-    <div className="world-screen" style={{ maxWidth: 560, margin: '0 auto', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
+    <div className="world-screen" style={{ maxWidth: 560, margin: '0 auto' }}>
       {/* HUD (HP/MP + 現在地) はマップ上にオーバーレイ表示する — 縦スクロールを
           なくして没入感を上げるため。マップ外に置いて
           いた HP/MP バー・場所ヘッダーは廃止し、下記 WorldHud に集約した。 */}
@@ -472,7 +494,7 @@ function WorldScreen() {
               filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.4))',
             }}
           >
-            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={archetype} />
+            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={novice ? null : archetype} />
           </div>
           {/* 仮想スティック: マップ全面がタッチ領域。十字キーの置き換え
               (十字キーはスマホで非常に操作しづらい) */}
@@ -486,6 +508,7 @@ function WorldScreen() {
               // 導入/手渡し/受付中はキーボード経由の自己タップも遮断する。
               if (wipeRef.current || battleRef.current || mapAcquisitionRef.current || onboardingRef.current || overlaysRef.current.showStarter || npcTalkRef.current || innTalkRef.current) return;
               dismissMenuHint();
+              soundPlayer.playSe('cursor');
               setMenuOpen(true);
             }}
           />}
@@ -500,6 +523,10 @@ function WorldScreen() {
               maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
+              rankLabel={hudRankLabel(rankProgress(quest))}
+              // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。戦闘中は 戦闘の味方の段が出すので出さない。
+              allies={battle ? undefined : members.slice(1)}
+              jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
               maxMp={hudBattleState ? hudBattleState.player.maxMp : combat.maxMp}
               locationLabel={
                 // 内部では**そのマップの名前**を出す (どこに居るか分かる唯一の手掛かり)。
@@ -515,6 +542,7 @@ function WorldScreen() {
               zIndex={inBattle && battle ? battleOverlayZ(battle.phase) + 1 : HUD_Z}
             />
           )}
+          <SoundMuteButton />
           {menuHint && !onboarding && !showStarter && !menuOpen && <WorldMenuHint />}
           {menuOpen && <WorldMenu commands={menuCommands} onClose={() => setMenuOpen(false)} />}
           {/* 戦闘: 暗転したマップ枠内で完結 (DQ1 風。ページ遷移なし・縦スクロールなし)。
@@ -574,7 +602,8 @@ function WorldScreen() {
               conversationStep={npcTalk}
               anchor="map"
               // 先頭の表情タグは外し、登録済みの表情画像だけ行ごとに出す (D-DIALOGUE-005)。
-              lines={[...(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines)), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
+              // 受付のメニューは最後の行に冒険者ランクの目安を添える (行を足すと選択肢までの送りが 1 回増える。D-RANK-001)。
+              lines={[...withRankOnLast(npcTalk.dialogue ?? npcDialogueLines(npcTalk.npc, npcTalk.lines), npcTalk.guild === 'menu' ? rankLine(rankProgress(quest)) : null), ...scenarioDialogueLines(npcTalk.notices ?? [])]}
               portrait={npcTalkPortrait(npcTalk.npc)}
               // 依頼は「うけますか？」に はい と答えたときだけ受注する (#659)。いいえ は閉じるだけで、
               // また話せば聞ける。受注もサーバーが正。
@@ -647,7 +676,7 @@ function WorldScreen() {
           </p>
           {/* **残高は HUD の P だけに出す。** ここに client 台帳 (points) の数字を併記すると、
               権威側と食い違ったときに同じ画面に別々の残高が並ぶ。遭遇判定はサーバーが権威 power で行う。 */}
-          {diag && (serverPower === null || serverPower < BATTLE_TUNING.powerCost) && (
+          {archetype && (serverPower === null || serverPower < BATTLE_TUNING.powerCost) && (
             <p style={{ textAlign: 'center', fontSize: '0.72em', color: 'var(--color-muted)', marginTop: '0.4em' }}>
               {serverPower === null
                 ? 'パワー残高を読み込めませんでした (通信を確認して開き直して)'
@@ -658,7 +687,7 @@ function WorldScreen() {
       )}
       {mapAcquisition === null && !inBattle && <VirtualStick onMove={move} inset="0 36px" showHint={false} />}
       </div>
-      {mapOpen && <WorldMapModal x={ws.x} y={ws.y} regions={ws.regions} onClose={() => setMapOpen(false)} />}
+      {mapOpen && <WorldMapModal x={ws.x} y={ws.y} regions={ws.regions} storyTown={nextStoryTown({ flags: flagsRef.current, questsDone: quest.done, activeQuests: quest.activeQuests, materials: materialsView })} onClose={() => setMapOpen(false)} />}
       {itemsOpen && (
         <ItemsModal
           herbStock={herbStock}
@@ -670,11 +699,11 @@ function WorldScreen() {
           onUseFeather={useFeatherOnField}
           onClose={() => setItemsOpen(false)}
           members={members}
-          onUseOnAlly={fieldHeal.itemOnAlly}
+          onUseOnAlly={fieldHeal.itemOnAlly} materials={materialsView} onUseHealItem={fieldHeal.useHealItem}
         />
       )}
       {skillOpen && <FieldSkillModal members={members} cast={fieldHeal.castFieldSkill} onClose={() => setSkillOpen(false)} />}
-      <PartyModals guildNpc={!battle && npcTalk?.guild === 'party' ? npcTalk.npc : null} menuOpen={partyOpen} jobLevel={archetype ? jobLevelFromXp(hereJobXp ?? 0, archetype) : 1} load={talk.partyLoad} save={talk.partySave} candidates={talk.partyCandidates} reroll={talk.partyReroll} onMode={async (id, mode) => { if (!agent) throw new Error('サーバーに接続できない'); talk.setParty((await serverPartyMode(agent, id, mode)).party); }} onGuildClose={() => setNpcTalk(guildReception(npcTalk!.npc))} onMenuClose={() => setPartyOpen(false)} rename={casino.renameProps(materialsView, talk.setParty)} />
+      <PartyModals guildNpc={!battle && npcTalk?.guild === 'party' ? npcTalk.npc : null} menuOpen={partyOpen} jobLevel={archetype ? jobLevelFromXp(hereJobXp ?? 0, archetype) : 1} load={talk.partyLoad} save={talk.partySave} candidates={talk.partyCandidates} reroll={talk.partyReroll} onMode={savePartyMode} onGuildClose={() => setNpcTalk(guildReception(npcTalk!.npc))} onMenuClose={() => setPartyOpen(false)} rename={casino.renameProps(materialsView, talk.setParty)} />
       {questLogOpen && <QuestLogModal entries={questLogEntries(quest, materialsView)} onClose={() => setQuestLogOpen(false)} />}
       {invOpen && (
         <InventoryModal materials={materialsRef.current} pieces={craftedPieces} onClose={() => setInvOpen(false)} />
@@ -689,23 +718,19 @@ function WorldScreen() {
       )}
       {statusOpen && combat && combatBase && archetype && (
         <StatusModal
-          name={playerName}
-          avatarUrl={avatarUrl}
-          archetype={archetype}
-          jobLv={jobLevelFromXp(hereJobXp ?? 0, archetype)}
-          jobXp={hereJobXp ?? 0}
-          combat={combat}
-          combatBase={combatBase}
-          hp={curHp}
-          mp={curMp}
-          gearPieces={resolvedGear?.pieces ?? {}}
+          hero={{ name: playerName, avatarUrl, archetype, jobLv: jobLevelFromXp(hereJobXp ?? 0, archetype), jobXp: hereJobXp ?? 0, combat, combatBase, hp: curHp, mp: curMp, gear: resolvedGear?.selection ?? {} }}
+          allies={partyStatusTargets(talk.party, jobLevelFromXp(hereJobXp ?? 0, archetype))}
+          rank={{ progress: rankProgress(quest), members: talk.party.ids.length }}
+          onMode={savePartyMode}
           onClose={() => setStatusOpen(false)}
         />
       )}
+      {jobBookOpen && <JobGuideBookModal onClose={() => setJobBookOpen(false)} />}
       {gearOpen && (
         <PartyGearModal
           archetype={archetype}
           heroName={playerName || 'あなた'}
+          heroAvatarUrl={avatarUrl}
           pieces={craftedPieces}
           refs={gearRefs}
           party={talk.party}
@@ -739,7 +764,11 @@ function WorldScreen() {
           onForge={(def, level, rkeys) => void shop.onForge(def, level, rkeys)}
           onSell={(materialId, count) => void shop.onSell(materialId, count)}
           onBuy={(itemId) => void shop.onBuy(itemId)}
+          onExchange={(id) => void shop.onExchange(id)}
+          onSellGear={(rkeys) => void shop.onSellGear(rkeys)}
           onClose={() => setShopOpen(false)}
+          market={market}
+          gear={resolvedGear?.selection}
         />
       )}
       {casino.casinoSpot && <CasinoModal spot={casino.casinoSpot} coins={casino.casinoCoins} power={serverPower ?? 0} actions={casino.casinoActions} pendingHighLow={casino.casinoPendingHighLow} onClose={casino.closeCasino} />}

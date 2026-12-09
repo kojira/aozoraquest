@@ -5,7 +5,7 @@
 
 import { type StatArray } from './types.js';
 import { type Element } from './elements.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
+import { BATTLE_TUNING, monsterTierScaleFor } from './battle-tuning.js';
 import { createRng } from './battle-rng.js';
 import { type Combatant, makeCombatant, monsterStats } from './battle-combatant.js';
 import { withCharacterNames } from './character-data.js';
@@ -14,7 +14,10 @@ import type { StatusId } from './statuses.js';
 
 // ─── モンスター ─────────────────────────────────────────────
 
-export type MonsterAbilityId = 'charger' | 'healer' | 'fleer' | 'caster' | 'debuffer';
+export type MonsterAbilityId = 'charger' | 'healer' | 'fleer' | 'caster' | 'debuffer' | 'selfDestruct' | 'canceller';
+/** 敵が状態を消す技 (D-SUPPORT-002。cancel-statuses.ts)。buffs = 味方みんなの強化を消す (かき消しの いき)、
+ *  ailments = 自分の群れの弱体を消す (みぶるい。1 体の戦いでは自分)。能力 'canceller' か、型の手 'cancel' で使う。 */
+export interface MonsterCancel { name: string; kind: import('./cancel-statuses.js').CancelKind }
 /** 敵の技の対象。'one' = 味方 1 人 (ランダム)、'all' = 生きている味方全員 (1 人戦では主人公だけ)。 */
 export type MonsterMoveTarget = 'one' | 'all';
 /** 敵が使う弱体 (味方へ) か、自分への強化 (target 'self')。既存の状態エンジン (applyStatus) で付ける。 */
@@ -25,8 +28,8 @@ export interface MonsterDebuff {
   chance: number;
   turns: number;
   magnitude?: number;
-  /** 既定 'one'。 */
-  target?: MonsterMoveTarget | 'self';
+  /** 既定 'one'。'allies' = 自分の群れの敵みんな (battle-group-buff.ts。1 体の戦いでは自分だけ)。 */
+  target?: MonsterMoveTarget | 'self' | 'allies';
 }
 
 /** 絵のキー。monsterArt レコード (`world.monsterArt`) の id と同じ。対応する絵が無ければ「?」で描く
@@ -83,11 +86,13 @@ export interface MonsterDef {
    *  「あかいスライム」等の強い版/レッサーを安価に作る。
    *  hue-rotate は輝度保存で狙った色にならない事故があるため明示色を持たせる。 */
   tint?: string;
-  /** 勝利時に得る XP の**個別上書き**。省略時は `baselineXp(def)` が実効的な強さ (基準 HP +
-   *  atk/agi) から算出する (式＋個別調整)。低 HP なのに高 XP の
-   *  はぐれメタル型ジャックポットや、式が合わない上位 tier はここで明示する。 */
+  /** 勝利時に得る XP の**個別上書き**。省略時は `strengthXp(def)` が戦闘での実際の強さから出す (D-XP-001)。
+   *  ストーリーの敵と、低 HP なのに高 XP のはぐれメタル型ジャックポットだけがここを持つ。 */
   xp?: number;
   drops: readonly DropDef[];
+  /** **貴重な装備のまれなドロップ** (D-RARE-GEAR-001)。1 体に 1 品。permille = 1000 分のいくつ (整数。PDS に小数を入れない)。
+   *  確率は dropChance (運・巫女の直感で上がる。上がり方は rareGearLukLift)。決めるのは gear-drops.ts。 */
+  gearDrop?: { equipment: string; permille: number };
   /** ひとこと (召喚時の口上に使う) */
   intro: string;
   /** 強攻撃 (charger の ため攻撃) の技名。charger 以外は省略可。 */
@@ -132,6 +137,8 @@ export interface MonsterDef {
     fleeBase?: number;
     /** debuffer: 弱体・自分の強化を使う確率 (0〜1)。 */
     debuffChance?: number;
+    /** canceller: 消せるものがあるとき、消す技を使う確率 (0〜1)。 */
+    cancelChance?: number;
   };
   /** caster の魔法 (#456)。def 無視・属性つきの int スケール魔撃。ダメージ = min〜max + int*intScale。
    *  魔法致死は onLethal を通らない (物理耐性の覇王/不動 も魔法では死ぬ = 設計どおりの弱点)。
@@ -139,11 +146,22 @@ export interface MonsterDef {
   spell?: { name: string; element?: Element; min: number; max: number; intScale?: number; target?: MonsterMoveTarget };
   /** ため攻撃の対象 (D-PARTY-002 §12a)。'all' は生きている味方全員。既定 'one'。 */
   chargedTarget?: MonsterMoveTarget;
+  /** ボスの型 (D-ENDGAME-001)。HP の段ごとに 2〜3 通りの手の列。あれば ability より先に使い、MP は使わない。 */
+  patternSets?: readonly import('./battle-boss-pattern.js').PatternSet[];
+  /** drain が止まる、前ぶれのあとに弱点で受けた量。 */
+  drainBreak?: number;
   /** debuffer の技 (D-PARTY-002 §12a。最大 2 つ)。先頭から見て、まだ付いていない状態のものを使う。 */
   debuffs?: readonly MonsterDebuff[];
+  /** 状態を消す技 (D-SUPPORT-002。1〜2 個)。能力 'canceller' は消せるものがあるとき abilityParams.cancelChance で使う。 */
+  cancels?: readonly MonsterCancel[];
   /** 効かない状態異常 (docs/25 §12 の statusResist。D-PARTY-002 §12 のボスの糸口)。ここにある状態は付与されず
    *  「きかなかった」になる。未指定は全部効く。 */
   statusResist?: readonly StatusId[];
+  /** 効かない属性 (battle-element-immunity.ts)。その属性の攻撃 (物理・呪文・どうぐ) は 0 倍。無属性は効く。 */
+  immune?: readonly Element[];
+  /** HP が減ると自爆する (能力 'selfDestruct'。battle-self-destruct.ts)。tell = 前のターンに出す前ぶれ、name = 技名。
+   *  below (最大HP の割合。既定 0.3) を下回った手番に前ぶれ、つぎの手番で味方みんなに物理の大技 (power 倍。既定 2.2) を打って倒れる。 */
+  selfDestruct?: { name: string; tell: string; below?: number; power?: number };
   /** 防御属性 (#455 / docs/25 §1)。被弾時の属性相性に使う。未指定 = 無属性 (常に等倍)。
    *  キャスターが弱点を突く駆け引きの導線 (賢者/魔法使いの属性撃ち分けが機能する)。 */
   element?: Element;
@@ -171,9 +189,14 @@ export interface MonsterDef {
    *  `atk*0.9 − def*0.45` も同じ 2:1 なので、255 なら atk 127 以下の全員が 0 になる
    *  (最高の Lv50 将軍でも atk 103) = 会心のみが道。 */
   flatDef?: number;
+  /** 魔石を落としたときの数の上書き (整数。D-MATERIAL-001)。省略時は mana-stones.ts の式。落とすかどうかは確率 (#1069)。 */
+  stones?: number;
   /** **ストーリー専用** (D-STORY-009)。ランダム遭遇・「このあたり多い」・tier の判定・
    *  しらべるの地方素材には出さない。ボスなど、戦闘定義 (world.story の battles) からだけ戦う敵。 */
   storyOnly?: boolean;
+  /** **tier1 の中の早い帯** (D-BALANCE-003。1 = ふたばのまわり、2 = ほむら、3 = こだま。`bandForRegion`)。
+   *  ここに書いた帯の地方にだけ出る。省略はどの帯にも出る。tier1 の敵だけが持てる。 */
+  bands?: readonly number[];
 }
 
 /**
@@ -190,34 +213,32 @@ export interface ItemDef {
   /** 店で買える品だけ。素材はその店の値札の素材 (装備と同じ)。 */
   price?: { power: number; materials: number };
   /** この tier 以上の街の店に並ぶ。 */
-  shopTier?: 1 | 2 | 3;
+  shopTier?: 1 | 2 | 3 | 4 | 5 | 6;
   /** 戦闘で使えるどうぐ (1 回きりの MP のいらないとくぎ)。対象は effects の target から導く。 */
   battle?: { effects: SkillEffect[] };
   /** カジノの景品 (D-CASINO-001)。店の品ぞろえ・置きアイテムには出せない (price・shopTier は付けられない)。 */
   casinoOnly?: boolean;
+  /** **貴重なもの** (D-REVIVE-001)。店には並ばず (isShopForbiddenItem)、負けても失わない。宝箱・ボス・魔石の交換で手に入る。 */
+  precious?: boolean;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
   herb: { name: 'やくそう' },
   'sky-dew': { name: 'そらのしずく' }, // MP 回復薬。青空の朝露 (世界観準拠の命名)
   'sky-feather': { name: 'そらのはね' }, // 最後に立ち寄った街へ帰還 (フィールド専用)
-  'slime-drop': { name: 'スライムのしずく' },
-  'red-jelly': { name: 'あかいゼリー' }, // あかいスライム(強い版)のドロップ。現状は換金専用 (P4 クラフト素材に転用予定)
-  'metal-shard': { name: 'はぐれのかけら' }, // はぐれスライムの希少ドロップ。現状は換金専用 (将来レア装備素材に転用予定)
-  'dusk-wing': { name: 'よいやみの翼膜' }, // よるのコウモリ(強い版)のドロップ。現状は換金専用 (P4 クラフト素材に転用予定)
-  'crimson-spore': { name: 'べにの胞子' }, // べにヒカリダケ(強い版)のドロップ。現状は換金専用 (P4 クラフト素材に転用予定)
-  'bat-wing': { name: 'コウモリの翼膜' },
-  'mush-spore': { name: 'ヒカリダケの胞子' },
-  'golem-core': { name: 'ゴーレムの核片' },
-  'wisp-ember': { name: '鬼火の残り火' },
-  'serpent-scale': { name: '大蛇の鱗' },
-  'raven-feather': { name: '夜鴉の風切羽' },
-  'oni-horn': { name: '鬼の角' },
-  'dragon-fang': { name: '竜の牙' },
+  // 属性の魔石 (D-MATERIAL-001)。きまりは mana-stones.ts。どうぐのレコードに無くても item-data が足す。
+  'stone-earth': { name: '地の魔石' },
+  'stone-water': { name: '水の魔石' },
+  'stone-fire': { name: '火の魔石' },
+  'stone-wind': { name: '風の魔石' },
+  'stone-void': { name: '空の魔石' },
+  // 本筋の だいじなもの (かすみの 3 か所・いしだたみの蔵に置いてある。敵は落とさない)。
+  'dusk-wing': { name: 'よいやみのきれはし', key: true },
+  'crimson-spore': { name: 'べにいろのくすり', key: true },
   // カジノの景品 (D-CASINO-001)。パーティの画面で仲間 1 人の名前を変える。
   'name-tag': { name: 'なまえのふだ', desc: 'なかま 1人の なまえを かえられる', casinoOnly: true },
   // カジノの景品 (D-CASINO-001。ふっかつのはね の代わり)。戦闘で 味方みんなの HP を 4 わり回復。
-  'holy-water': { name: 'せいなるみず', desc: 'みかた みんなの HPを 4わり かいふく', casinoOnly: true, battle: { effects: [{ kind: 'heal', ratio: 0.4, target: 'allAllies' }] } },
+  'holy-water': { name: 'せいなるみず', desc: 'みかた みんなの HPを やく60 かいふく', casinoOnly: true, battle: { effects: [{ kind: 'heal', amount: 60, target: 'allAllies' }] } },
 };
 
 /** **全モンスター。コードには持たない** (D-MONSTER-001)。正は管理者 PDS の world.monsters レコードで、
@@ -247,37 +268,52 @@ export function recomputeMaxPopulatedTier(): void {
   MAX_POPULATED_TIER = computeMaxPopulatedTier();
 }
 
-/** XP 算出式の係数 (式＋個別調整の「式」側)。倒す手間 (基準 HP) と脅威 (atk+agi) から出す。
- *  tier1 帯 (DQ 級スケールで基準 HP 5〜14) でおおむね 2〜9 になるよう校正。 */
-const XP_HP_FLOOR = 3; // これ以下の基準 HP は XP に寄与しない (最弱の下限を作る)。DQ 級スケール (敵 HP ひとけた) に合わせ 10→3
-const XP_HP_SCALE = 0.6; // 基準 HP 1 あたりの XP。HP が ~1/4 に縮んだぶん係数を ~4倍 (0.15→0.6) して XP 出力を保つ
-const XP_OFFENSE_SCALE = 0.04; // (atk+agi) 1 あたりの XP (素早い/強い敵を少し厚く)
+/** **XP の決まり** (D-XP-001)。XP = TIER_XP_SCALE[tier] × 強さ^XP_STRENGTH_EXP × (めずらしい・逃げる の倍率)。
+ *  強さ (`monsterStrength`) は戦闘で実際に使う値 (monsterCombatant: その敵の Lv・tier の倍率・下駄を通した HP/atk/def/agi) から出す。
+ *  指数 0.45: 強さが 2 倍なら XP は約 1.4 倍。0.6 (手の xp を両対数で合わせた傾き) だと最弱の そらいろスライム が 3 → 2 に下がり、
+ *  「少し強いのに 3 は解せない」(オーナー) と逆になるので、弱い敵の XP を残す側に寄せた。 */
+const XP_STRENGTH_EXP = 0.45;
 
-/** モンスターの XP 既定値を「実効的な強さ」から算出する (式＋個別調整の式側)。基準 HP は
- *  def.hp があればそれ、無ければ従来の導出 (hpBase + def*hpDefScale)。敵の強さと XP を
- *  構造的に連動させる (スライム=低 HP=低 XP、硬い敵=高 HP=高 XP)。
- *
- *  **校正は tier1 帯のみ** (基準 HP 12〜62 でおおむね 2〜9)。tier2/3 に生で使うと過小になる
- *  (例: sky-dragon 式 ~12 vs 現行 96) ので、**tier2/3 は必ず def.xp を明示する** (回帰テスト
- *  「tier2/3 は xp を明示」で固定)。tier をまたいで式化したくなったら tier 係数が要る。
- *
- *  **基準 HP はレベル 1 相当の名目値**。実 HP は factor でレベルに応じ伸びるが、XP は
- *  レベル非依存に固定する (サーバーが monsterId だけから決定的に再導出できるため — docs/21)。 */
-export function baselineXp(def: MonsterDef): number {
-  // 全モンスターが hp を明示しているのでフォールバックは実質未使用 (回帰テストで固定)。
-  // 万一 hp 省略の敵を足したときも XP が跳ねないよう、monsterMaxHp と同じ既定値を使う
-  // (stats[1] = まもり比率 を流用すると、メタル系のような極端な比率で XP が暴発する)。
-  const baseHp = def.hp ?? MONSTER_DEFAULT_VIT;
-  const [atk, , agi] = def.stats;
-  return Math.max(1, Math.round(Math.max(0, baseHp - XP_HP_FLOOR) * XP_HP_SCALE + (atk + agi) * XP_OFFENSE_SCALE));
+/** tier ごとの倍率。**tier の中で道のふつうの敵の XP の合計が D-XP-001 の前 (手で付けていた値) と同じ**になるよう合わせた
+ *  = レベルの上がる速さを保つ (本編を歩く sim で 街に着く Lv は前後で同じ)。tier1 だけ 1.15 倍 (強い敵に XP を寄せたぶん、
+ *  ふたばの弱い敵が減らないように)。tier をまたいで 1 本の式にしないのは、いまのデータでは tier3/4 の敵が
+ *  実際の強さで tier2 の強い敵と並ぶため (1 本だと tier3/4 の XP が 3 割減る)。tier7/8 は敵がいないので tier6 と同じ。
+ *  tier3 は D-BALANCE-004 で敵を強くした (monsterTierScale) ぶん 0.854 → 0.7033 に下げ、tier3 の XP の合計を前と同じ 178 にした。
+ *  D-BALANCE-005 で tier3〜6 の倍率を上げたぶん、tier3 0.7033 → 0.5288・tier4 1.0177 → 0.7518・tier5 0.8448 → 0.6661・
+ *  tier6 0.9087 → 0.7747 に下げ、道のふつうの敵の XP の合計を前と同じ (178・312・419・531) にした。tier7/8 は tier6 と同じ。
+ *  D-SUPPORT-002 で tier2〜6 の敵の HP を上げ 1 戦を長くした (monsterTierScale)。XP の合計を前と同じにしただけでは、戦いが長く
+ *  負けも増えたぶん 本編を歩いて街に着く Lv が 2〜4 下がった (やまねこ 26 → 22)。そこで道のふつうの敵の XP の合計を
+ *  前の 1.25 倍 (tier2)・1.4 倍 (3)・1.5 倍 (4)・1.6 倍 (5)・1.7 倍 (6) にし、着く Lv を前と ±1 にした
+ *  (tier2 0.3853・tier3 0.6562・tier4 0.9858・tier5 0.8354・tier6 1.0307。tier7/8 は tier6 と同じ)。 */
+const TIER_XP_SCALE: Record<Tier, number> = { 1: 0.3898, 2: 0.3853, 3: 0.6562, 4: 0.9858, 5: 0.8354, 6: 1.0307, 7: 1.0307, 8: 1.0307 };
+
+/** めずらしい敵 (spawnWeight < 1) の倍率。会えたときの見返り。 */
+const RARE_XP_BONUS = 1.5;
+/** 逃げる敵 (能力 'fleer') の倍率。倒す前に逃げられることがあるぶん。 */
+const FLEER_XP_BONUS = 2;
+
+/** 戦闘で実際に使う値から出す **敵の強さ** (D-XP-001)。
+ *  (HP + まもり) × こうげき × (1 + すばやさ × agiDodgeScale)。
+ *  HP + まもり = 倒すのに要る手間 (まもりは 1 発ごとに def×defCoef 削る)、こうげき = 1 ターンの被ダメ、
+ *  すばやさ = こちらの攻撃をよける割合。HP の分散は掛けない (variance 0)。 */
+export function monsterStrength(def: MonsterDef): number {
+  const c = monsterCombatant(def, 0, () => 0.5);
+  return (c.maxHp + c.def) * c.atk * (1 + c.agi * BATTLE_TUNING.agiDodgeScale);
 }
 
-/** 勝利時に得る XP。def.xp があればそれ (個別上書き)、無ければ baselineXp。
+/** 強さから出す XP (D-XP-001。`def.xp` の上書きが無いときに使う)。1 以上の整数。 */
+export function strengthXp(def: MonsterDef): number {
+  const rare = (def.spawnWeight ?? 1) < 1 ? RARE_XP_BONUS : 1;
+  const fleer = isFleer(def) ? FLEER_XP_BONUS : 1;
+  return Math.max(1, Math.round(TIER_XP_SCALE[def.tier] * monsterStrength(def) ** XP_STRENGTH_EXP * rare * fleer));
+}
+
+/** 勝利時に得る XP。def.xp があればそれ (ストーリーの敵・メタル系などの個別上書き)、無ければ strengthXp。
  *  未知 id は BATTLE_TUNING.xpWin にフォールバック。world / 試練の両方でこれを使う。 */
 export function battleXpFor(monsterId: string): number {
   const def = MONSTERS_BY_ID[monsterId];
   if (!def) return BATTLE_TUNING.xpWin;
-  return def.xp ?? baselineXp(def);
+  return def.xp ?? strengthXp(def);
 }
 
 /**
@@ -338,7 +374,12 @@ function monsterLevelOf(def: MonsterDef): number {
 
 function monsterLevelFactor(def: MonsterDef): number {
   const t = BATTLE_TUNING;
-  return (t.statBase + t.statGrow * (monsterLevelOf(def) - 1)) * TIER_STRENGTH[def.tier] * MONSTER_POWER;
+  return (t.statBase + t.statGrow * (monsterLevelOf(def) - 1)) * TIER_STRENGTH[def.tier] * MONSTER_POWER * roadScale(def).stat;
+}
+
+/** 道の敵の tier ごとの倍率 (BATTLE_TUNING.monsterTierScale)。ストーリーの敵 (storyOnly) は 1 体ずつ level で決めるので掛けない。 */
+function roadScale(def: MonsterDef): { stat: number; hp: number } {
+  return def.storyOnly ? { stat: 1, hp: 1 } : monsterTierScaleFor(def.tier);
 }
 
 /** モンスターの HP。`def.hp` は職の vit と同じ **たいりょく相当の生値** として扱い、
@@ -351,7 +392,7 @@ function monsterMaxHp(def: MonsterDef): number {
   // hp 省略時に stats[1] (まもり **比率**) を「たいりょく生値」として流用すると、メタル系の
   // ような極端な比率 (240) で HP が暴発する。現状は全モンスターが hp を明示しており到達
   // しない (「全モンスターが hp を持つ」テストで固定) が、安全側の既定値に倒しておく。
-  return Math.max(1, Math.round(t.hpBase + (def.hp ?? MONSTER_DEFAULT_VIT) * g * t.hpVitScale));
+  return Math.max(1, Math.round(t.hpBase + (def.hp ?? MONSTER_DEFAULT_VIT) * g * t.hpVitScale * roadScale(def).hp));
 }
 
 /** `MonsterDef.hp` 省略時の たいりょく 既定値。tier1 の敵 (5〜14) の下限側に合わせた控えめな値。 */
@@ -361,14 +402,46 @@ const MONSTER_DEFAULT_VIT = 8;
  *  約 6 割 (残り 2 種が各 2 割) で出る = 地域の顔が立つ水準。 */
 const AFFINITY_WEIGHT = 3;
 
-/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。 */
-function randomPool(tier: Tier): MonsterDef[] {
-  return MONSTERS.filter((m) => m.tier === tier && !m.storyOnly);
+/** 受注中の討伐依頼の敵 (focus) 1 種がしめる遭遇の割合 (D-EARLY-001)。0.45 = 5 体の依頼が 1 人でおよそ 11 戦。 */
+const FOCUS_SHARE = 0.45;
+/** focus の敵をあわせた割合の上限。ほかの敵も出つづける (同じ地方で討伐依頼を 2 つ受けたら 4 割ずつ)。 */
+const FOCUS_TOTAL_MAX = 0.8;
+
+/** 討伐依頼で出やすくできる敵か。逃げる敵 (fleer) は討伐依頼の的にできない (quest-data の検証) ので外す。
+ *  めずらしい敵 (spawnWeight<1) も依頼を受けている間は出やすくなる (D-BALANCE-003: 依頼の敵は必ず見つかる)。 */
+function focusable(def: MonsterDef): boolean {
+  return !isFleer(def);
 }
 
-/** その tier で affinity が最も出やすくするモンスター (地域相性の「○○が多い」導線用)。 */
-export function favoredMonsterFor(tier: Tier, affinity: number): MonsterDef | undefined {
-  const pool = randomPool(tier);
+/** 逃げる敵 (能力 'fleer') か。 */
+export function isFleer(def: MonsterDef): boolean {
+  const abilities = def.abilities ?? (def.ability ? [def.ability] : []);
+  return abilities.includes('fleer');
+}
+
+/** focus の敵の重みを、それぞれ FOCUS_SHARE (合計 FOCUS_TOTAL_MAX まで) になるまで上げる。もとの重みより下げない。 */
+function withFocus(pool: readonly MonsterDef[], weights: number[], focus: readonly string[] | undefined): number[] {
+  const hit = pool.map((m) => !!focus?.includes(m.id) && focusable(m));
+  const n = hit.filter(Boolean).length;
+  const others = weights.reduce((a, w, i) => (hit[i] ? a : a + w), 0);
+  if (n === 0 || others <= 0) return weights;
+  const share = Math.min(FOCUS_SHARE, FOCUS_TOTAL_MAX / n);
+  const target = (share * others) / (1 - n * share);
+  return weights.map((w, i) => (hit[i] ? Math.max(w, target) : w));
+}
+
+/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。band (tier1 の早い帯。`bandForRegion`) を渡すと、その帯に出る敵だけ。
+ *  0 は帯なし。帯に 1 体もいなければ tier 全体 (データの検証で各帯 3 体以上にしてある)。 */
+export function randomPool(tier: Tier, band = 0): MonsterDef[] {
+  const all = MONSTERS.filter((m) => m.tier === tier && !m.storyOnly);
+  if (band <= 0) return all;
+  const inBand = all.filter((m) => !m.bands || m.bands.includes(band));
+  return inBand.length > 0 ? inBand : all;
+}
+
+/** その tier (と帯) で affinity が最も出やすくするモンスター (地域相性の「○○が多い」導線用)。 */
+export function favoredMonsterFor(tier: Tier, affinity: number, band = 0): MonsterDef | undefined {
+  const pool = randomPool(tier, band);
   if (pool.length === 0) return undefined; // モンスター未読込 (0 体)。名前のヒントを出さない
   return pool[((affinity % pool.length) + pool.length) % pool.length];
 }
@@ -390,8 +463,14 @@ export function summonMonster(
   variance = 0,
   /** 群れの追加の敵を選ぶとき、入れられる敵だけにしぼる (D-PARTY-001。fleer・レアを除く)。 */
   only?: (def: MonsterDef) => boolean,
+  /** 受注中の討伐依頼の敵 id (questEncounterFocus)。プールにいる敵だけ出やすくなる (D-EARLY-001)。 */
+  focus?: readonly string[],
+  /** tier1 の早い帯 (bandForRegion。0 = 帯なし)。 */
+  band = 0,
 ): { def: MonsterDef; combatant: Combatant } {
-  let pool = randomPool(tier);
+  let pool = randomPool(tier, band);
+  // よく出る敵は、しぼる前のプールで決める (「よく出る敵」の表示・主の敵と同じ敵)。しぼって外れたら相性の重みなし。
+  const favoredId = affinity === undefined ? undefined : favoredMonsterFor(tier, affinity, band)?.id;
   // しぼって空なら、しぼらないプールのまま (下の帯に繰り下げない)。
   if (only && pool.some(only)) pool = pool.filter(only);
   // **プールが空でも落とさない。** 落とすと edge の handleMove が 500 になり、
@@ -411,11 +490,10 @@ export function summonMonster(
   // 出現重み = spawnWeight (default 1) × affinity 補正 (favor 対象を重く)。ただし
   // レア敵 (spawnWeight<1) は favor 対象にしない = どの地域でもごく稀のまま
   // (地域相性で「はぐれメタルが出やすい街」を作らない — レビュー ★★)。重み付き累積抽選 (決定的)。
-  const favored = affinity === undefined ? -1 : ((affinity % pool.length) + pool.length) % pool.length;
-  const weights = pool.map((m, i) => {
+  const weights = withFocus(pool, pool.map((m) => {
     const w = m.spawnWeight ?? 1;
-    return w * (i === favored && w >= 1 ? AFFINITY_WEIGHT : 1);
-  });
+    return w * (m.id === favoredId && w >= 1 ? AFFINITY_WEIGHT : 1);
+  }), focus);
   const total = weights.reduce((a, b) => a + b, 0);
   let pick = rng() * total;
   let idx = 0;
@@ -444,7 +522,7 @@ export function monsterHealAmount(def: MonsterDef | undefined, maxHp: number): n
 export function monsterCombatant(def: MonsterDef, variance: number, rng: () => number): Combatant {
   const factor = monsterLevelFactor(def);
   // モンスターは tier 係数の乗算 (プレイヤーとは別式)。HP/MP は明示値 (全モンスターが持つ)。
-  const ms = monsterStats(def.stats, factor);
+  const ms = monsterStats(def.stats, factor, def.tier);
   const c = makeCombatant(
     withCharacterNames(def.name), // 名前の差し込み {c:id} (D-CHAR-001)。edge の戦闘の文もこの名前を使う
     ms,
@@ -467,6 +545,7 @@ export function monsterCombatant(def: MonsterDef, variance: number, rng: () => n
   if (def.element !== undefined) c.element = def.element;
   if (def.resistAllMagic) c.resistAllMagic = true;
   if (def.statusResist?.length) c.statusResist = [...def.statusResist];
+  if (def.immune?.length) c.immuneElements = [...def.immune];
   c.monsterId = def.id; // マルチ戦闘で敵個体ごとに ability/spell を引く (#453)
   return c;
 }

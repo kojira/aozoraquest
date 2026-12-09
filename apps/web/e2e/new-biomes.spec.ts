@@ -7,18 +7,22 @@ import { BASE_PARTS, encodeTileArt, encodeWorldMap, WORLD_SIZE, setWorldMap, set
 import { tutorialEnv } from '../../edge/test/support/tutorial-env';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4282);
 
 let vite: ViteDevServer;
-const URL = 'http://127.0.0.1:4282/e2e/fixtures/new-biomes.html';
+const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/new-biomes.html`;
 const INTERIORS = 'app.aozoraquest.dev.world.interiors', FIELD = 'app.aozoraquest.dev.world.map';
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:shoreadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/shore-fixture-api'), 'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:shore.invalid') },
-    server: { host: '127.0.0.1', port: 4282, strictPort: true } });
+    server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/new-biomes.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 

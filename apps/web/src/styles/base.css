@@ -130,7 +130,9 @@ body {
   line-height: 1.6;
   letter-spacing: 0.02em;
   -webkit-font-smoothing: antialiased;
-  /* 青空 (上) + 水平線 + 草地 (下) の 3 層グラデーション。スクロールしても動かない。 */
+  /* 青空 (上) + 水平線 + 草地 (下) の 3 層グラデーション。スクロールしても動かない。
+     PC ではこの上に components/deck-sky.tsx (styles/deck-sky.css) の空・雲・地面が載る。
+     ここは JS が動く前と、背景が出ないときの下地。 */
   background:
     linear-gradient(
       to bottom,
@@ -142,19 +144,6 @@ body {
       #3f7a32 100%
     ) fixed;
   background-size: 100% 100vh;
-}
-
-/* 遠くに雲を薄く散らす */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(180px 40px at 15% 12%, rgba(255,255,255,0.55), rgba(255,255,255,0) 70%),
-    radial-gradient(260px 60px at 75% 22%, rgba(255,255,255,0.5), rgba(255,255,255,0) 70%),
-    radial-gradient(160px 36px at 45% 34%, rgba(255,255,255,0.4), rgba(255,255,255,0) 70%);
-  z-index: 0;
 }
 
 a {
@@ -193,6 +182,20 @@ button {
   /* mobile の灰色 tap highlight は自前 active で出すので殺す */
   -webkit-tap-highlight-color: transparent;
   user-select: none;
+}
+/* ワールドを開いている間 (<html> に付くクラス。src/lib/world-text-select.ts) は画面全体で
+   文字選択と長押しメニューを止める (#996)。スマホで選択ができると、次の指の動きが選択の
+   伸ばしに取られて移動できなくなるため。入力欄だけは選べるまま。 */
+html.aq-world-no-select,
+html.aq-world-no-select * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+html.aq-world-no-select :is(input, textarea, [contenteditable=""], [contenteditable="true"]) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 button:hover:not(:disabled) {
   background: var(--color-window-bg-alt);
@@ -235,6 +238,29 @@ button:disabled {
 .dq-command:hover:not(:disabled),
 .dq-command:active:not(:disabled) {
   background: rgba(255, 255, 255, 0.16);
+}
+/* 枠なしの行 (相手を選ぶ窓 #1004・左のコマンド D-PARTY-005)。button の内側の線を消し、ふれた・フォーカスした・
+   押した行だけ ▸ と背景で示す。▸ は幅を先に取っておき、出ても文字がずれない。
+   .dq-command-current は開いているコマンド (どうぐ・たたかうの相手選び) で、▸ を出したままにする。 */
+.dq-command-plain,
+.dq-command-plain:active:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+}
+.dq-command-plain::before {
+  content: '▸' / '';
+  visibility: hidden;
+  margin-right: 0.3em;
+}
+.dq-command-plain:is(:hover, :focus-visible, :active):not(:disabled)::before,
+.dq-command-current::before {
+  visibility: visible;
+}
+/* 戦闘の右の窓 (とくぎ・どうぐ・相手を選ぶ) が 2.4em の行のままでは入らないときだけ、行をつめる (D-PARTY-005)。 */
+.dq-window-compact .dq-command {
+  min-height: 1.75em;
+  padding-top: 0.1em;
+  padding-bottom: 0.1em;
 }
 /* 戦闘の全幅メッセージ窓。タップ送りの押下感を極短で返す (▼ 等の記号は足さず、
    沈み込み + 明るさだけで「送れた」を伝える — 情報量を増やさない方針)。 */

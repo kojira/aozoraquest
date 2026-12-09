@@ -1,5 +1,6 @@
 import type { NpcDef } from '@aozoraquest/core';
 import { guildReception, type NpcTalk } from '@/lib/npc-talk';
+import type { DialogueLine } from '@/lib/dialogue';
 import { npcImageUrl } from '@/lib/npc-image';
 import { hereNpc, sceneDialogue } from '@/lib/scene-dialogue';
 
@@ -22,9 +23,25 @@ export function npcTalkPortrait(npc: NpcDef): { src: string; name: string } | un
  * `guild.first` / `guild.return` (受付ごとの上書き `guild.first:<npcId>` が先。D-DIALOGUE-006)。
  * 場面が無ければあいさつを飛ばしてギルドのメニューを出す。話者はその受付 NPC (here)。
  */
-export function guildEntryTalk(npc: NpcDef, met: boolean): NpcTalk {
-  const dialogue = sceneDialogue(met ? 'guild.return' : 'guild.first', { npcId: npc.id, here: hereNpc(npc) });
+export function guildEntryTalk(npc: NpcDef, met: boolean, novice = false): NpcTalk {
+  // 見習い (診断が無い主人公) には、あいさつに続けて受付が診断をすすめる (`guild.novice`。無ければ出さない。D-DIAG-GATE-001)。
+  const dialogue = [...sceneDialogue(met ? 'guild.return' : 'guild.first', { npcId: npc.id, here: hereNpc(npc) }), ...(novice ? noviceGuildLines(npc) : [])];
   if (dialogue.length === 0) return guildReception(npc);
   // 2 回目以降はあいさつに続けてメニューを出す (従来どおり)。初回は読み終えてメニューへ。
   return { npc, guild: met ? 'menu' : 'reunion', lines: dialogue.map((l) => l.text), dialogue };
+}
+
+/** 見習いに受付が診断をすすめる行 (会話データ `guild.novice`、受付ごとの上書き `guild.novice:<npcId>` が先)。無ければ空。 */
+export function noviceGuildLines(npc: NpcDef): DialogueLine[] {
+  return sceneDialogue('guild.novice', { npcId: npc.id, here: hereNpc(npc) });
+}
+
+const NOVICE_NUDGE_KEY = 'aq-novice-guild-nudge';
+/** ギルドに入ったときの診断のすすめは 1 セッションに 1 回 (毎回だと しつこい)。「話す」では毎回出す。 */
+export function takeNoviceNudge(): boolean {
+  try {
+    if (sessionStorage.getItem(NOVICE_NUDGE_KEY) === '1') return false;
+    sessionStorage.setItem(NOVICE_NUDGE_KEY, '1');
+  } catch { /* private mode は毎回出す */ }
+  return true;
 }

@@ -1,17 +1,18 @@
 /**
  * パーティの編成と、ギルドに来る冒険者の候補 (D-PARTY-001 / D-PARTY-002)。ギルドの受付のそばでだけ使える。
- * 権威は edge: 位置は署名済みトークン (無ければ state の位置)、使えるかは state.flags で確かめる。
+ * 権威は edge: 位置は署名済みトークン (無ければ state の位置)、組める人数は冒険者ランク (state.adventurerRank。D-RANK-002) で確かめる。
  *
  * - 候補 (`POST /api/party/candidates`): 1 ギルド 1 日 (JST) 3 人。seed は recruitSeed (サーバー秘密 + did + ギルド +
  *   日付 + その日に引き直した回数) なので、読みなおしても同じで、client は先読みできない。候補は state に保存しない
  * - 引き直し (`POST /api/party/reroll`): パワー RECRUIT_GACHA.rerollPower。回数の上限はない。同じ rkey は 1 回だけ
  *   (shopOps の冪等キー)。パワーが足りなければ 400 not_enough_power
  * - 編成 (`POST /api/party`): 仲間に入れるのは無料。
- *   - 入れられる人数 (主人公を含む) は partyCapacity(flags)。超えると 400 party_full、まだ組めなければ 400 party_locked
+ *   - 入れられる人数 (主人公を含む) は冒険者ランク (ギルドの報告で上がる。D-RANK-001・D-RANK-002) の partyCapacity(state)。
+ *     超えると 400 party_full、まだ組めなければ 400 party_locked
  *   - 新しく入れられるのは、今日このギルドの候補にいる人だけ (400 unknown_recruit。日付をまたいだときも)
  *   - その日に入れた人・はずしたなじみをまた入れようとすると 400 recruit_gone (はずしたら二度と会えない)
  *   - minLevel が主人公のジョブ Lv より上の人は、payOverLevel: true と rkey があれば パワー overLevelPower (足りない
- *     1 Lv につき 5。§14) を払って入れられる。readModifyWrite の中で確かめて引き、同じ rkey は 1 回だけ (shopOps)。
+ *     1 Lv につき 100。§14) を払って入れられる。readModifyWrite の中で確かめて引き、同じ rkey は 1 回だけ (shopOps)。
  *     払うと言わずに入れようとすると 400 recruit_level、パワーが足りなければ 400 not_enough_power (もう入れている人は外さない)
  *   - 名前・職・★・ひとことは edge が作りなおした候補のものを保存する (client の送ったものは使わない)
  *   - 入れた仲間は候補の Lv から始まる (その Lv になったばかりの経験値。§11)
@@ -19,9 +20,9 @@
  *   - 今のデータに無い id は state からも送られた ids からも落とす (確かめる前・数える前)
  */
 import {
-  allNpcs, dailyRecruits, interiorById, isGeneratedRecruitId, jobLevelFromXp, partyCapacity, partyRecruitOf, recruitById,
-  overLevelPower, recruitsAt, regionOf, tierForRegion, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA, WORLD_MAP_ID,
-  type Archetype, type NpcDef, type RecruitCandidate,
+  allNpcs, dailyRecruits, isGeneratedRecruitId, jobLevelFromXp, npcTownTier, partyCapacity, partyRecruitOf, rankForPartySize, recruitById,
+  overLevelPower, recruitsAt, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA,
+  type HeroClass, type NpcDef, type RecruitCandidate,
 } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type PartyState } from './game-state';
 import { DEFAULT_NS, jobXpOf, migrateInitState, readDiagnosis, ResolverError, type ResolverEnv } from './battle-resolver';
@@ -43,11 +44,7 @@ export interface PartyCandidatesResult {
 }
 
 /** ギルドの街の tier (受付のいる内部マップが指す街、無ければ受付の座標)。 */
-function guildTier(npc: NpcDef): number {
-  const map = npc.mapId && npc.mapId !== WORLD_MAP_ID ? interiorById(npc.mapId) : undefined;
-  const at = map ? (map.shop?.town ?? (map.exitTo?.mapId === WORLD_MAP_ID ? map.exitTo : undefined)) : { x: npc.x, y: npc.y };
-  return at ? tierForRegion(regionOf(at.x, at.y)) : 1;
-}
+const guildTier = (npc: NpcDef): number => npcTownTier(npc);
 
 function guildNpc(guild: string): NpcDef {
   const npc = allNpcs().find((n) => n.id === guild && n.guildReception === true);
@@ -74,17 +71,18 @@ export function guildCandidates(env: ResolverEnv, did: string, cur: GameState, g
 
 /** 新しい ids を検証して state に当てる (純関数。CAS のリトライで何度呼ばれても同じ)。offered は今日の候補。
  *  pay があれば、Lv の足りない人のパワーを引いて pay.op を shopOps に残す。 */
-export function partyWith(cur: GameState, submitted: readonly string[], archetype: Archetype, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment): GameState {
-  const flags = cur.flags ?? [];
+export function partyWith(cur: GameState, submitted: readonly string[], archetype: HeroClass, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment): GameState {
   const prev = cur.party;
   const known = (id: string) => !!recruitById(id) || !!prev?.members?.some((m) => m.id === id) || offered.some((c) => c.id === id);
   // 今のデータに無い id (admin で消した・名前を変えた冒険者、日付の過ぎた候補) は、数える前に落とす。
   const had = (prev?.ids ?? []).filter(known);
   const ids = submitted.filter((id) => had.includes(id) || known(id) || isGeneratedRecruitId(id));
-  const cap = partyCapacity(flags) - 1;
-  if (cap <= 0) throw new ResolverError('まだ パーティを 組めない', 400, 'party_locked');
+  const cap = partyCapacity(cur) - 1;
   if (new Set(ids).size !== ids.length) throw new ResolverError('同じ人は ふたり入れられない', 400, 'bad_request');
-  if (ids.length > cap) throw new ResolverError('パーティは もう いっぱい', 400, 'party_full');
+  // はずすだけ (新しい人を入れない) は、人数がランクを超えていても通す (前の きまりで入れた人を はずせるように)。
+  const onlyRemoving = ids.every((id) => had.includes(id)) && ids.length < had.length;
+  if (cap <= 0 && !onlyRemoving) throw new ResolverError('まだ パーティを 組めない (冒険者ランク 2 から)', 400, 'party_locked');
+  if (ids.length > cap && !onlyRemoving) throw new ResolverError(`パーティは もう いっぱい (冒険者ランク ${rankForPartySize(cap + 2)} で もう ひとり)`, 400, 'party_full');
   const met = metToday(prev, day);
   const parted = prev?.parted ?? [];
   const jobLevel = jobLevelFromXp(jobXpOf(cur, archetype), archetype);
@@ -136,7 +134,7 @@ async function atGuild(env: ResolverEnv, did: string, guild: string, token: stri
   return { state, archetype, tier: guildTier(npc) };
 }
 
-const candidatesResult = (env: ResolverEnv, did: string, st: GameState, guild: string, tier: number, day: string, archetype: Archetype): PartyCandidatesResult => {
+const candidatesResult = (env: ResolverEnv, did: string, st: GameState, guild: string, tier: number, day: string, archetype: HeroClass): PartyCandidatesResult => {
   const jobLevel = jobLevelFromXp(jobXpOf(st, archetype), archetype);
   const taken = new Set([...metToday(st.party, day), ...(st.party?.ids ?? [])]);
   return { day, candidates: guildCandidates(env, did, st, guild, tier, day, jobLevel).filter((c) => !taken.has(c.id)), power: st.power, rerollPower: RECRUIT_GACHA.rerollPower };

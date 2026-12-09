@@ -11,7 +11,7 @@ import { activeEquipment, activeItems, setItemOverrides, type ItemDefData } from
 import { handleTurn, sealEncounter, type ResolverEnv } from '../src/battle-resolver';
 import { writeServerTokens } from '../src/oauth-store';
 import { XP_EPOCH, type GameState } from '../src/game-state';
-import type { BattleGuard } from '../src/battle-guard';
+import { guardFromRecord, type BattleGuard } from '../src/battle-guard';
 
 const USER = 'did:plc:alice';
 const NOW = 1_700_000_000;
@@ -55,12 +55,12 @@ function pdsMock(gameState: GameState) {
       store.set(k, { value: b.record, cid: `c${++counter}` });
       return json(200, { uri: 'x', cid: `c${counter}` });
     }
-    if (url.includes('deleteRecord')) { store.delete(k); return json(200, {}); }
+    if (url.includes('deleteRecord')) { store.delete(k); return json(200, cur ? { commit: { cid: 'cm', rev: 'r' } } : {}); }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;
   return { fn, store };
 }
-const guardOf = (store: Map<string, { value: unknown }>) => store.get('guard')?.value as BattleGuard<unknown, { battleItems?: Record<string, number> }> | undefined;
+const guardOf = (store: Map<string, { value: unknown }>) => { const v = store.get('guard')?.value; return v ? guardFromRecord(v as Parameters<typeof guardFromRecord>[0]) as BattleGuard<unknown, { battleItems?: Record<string, number> }> : undefined; };
 const gsOf = (store: Map<string, { value: unknown }>) => store.get('gs')!.value as GameState;
 
 describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
@@ -68,13 +68,13 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
   beforeEach(() => setItemOverrides({ items: [...activeItems(), NEMURI], equipment: [...activeEquipment()] }));
   afterEach(() => { globalThis.fetch = orig; setItemOverrides(null); });
 
-  it('封印に手持ちの戦闘用どうぐが写る (種類ごと 2 個まで・素材は写らない)', async () => {
-    const gs = GS({ materials: { 'nemuri-kona': 5, herb: 3, 'slime-drop': 2 } });
+  it('封印に手持ちの戦闘用どうぐが 持っている数だけ写る (上限なし。D-CARRY-001・素材は写らない)', async () => {
+    const gs = GS({ materials: { 'nemuri-kona': 5, herb: 3, 'stone-water': 2 } });
     const m = pdsMock(gs);
     globalThis.fetch = m.fn;
     const enc = await sealEncounter(await makeEnv(), USER, gs, 5, 5, 12345, NOW);
-    expect(guardOf(m.store)!.state.battleItems).toEqual({ 'nemuri-kona': 2 });
-    expect((enc.state as { battleItems?: unknown }).battleItems).toEqual({ 'nemuri-kona': 2 });
+    expect(guardOf(m.store)!.state.battleItems).toEqual({ 'nemuri-kona': 5 });
+    expect((enc.state as { battleItems?: unknown }).battleItems).toEqual({ 'nemuri-kona': 5 });
   });
 
   it('持っていない itemId は 400 no_item で、ターンは進まない', async () => {
@@ -97,7 +97,7 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
       const env = await makeEnv();
       const enc = await sealEncounter(env, USER, gs, 5, 5, 12345, NOW);
       let last = await handleTurn(env, USER, enc.battleId, 0, 'item', NOW, undefined, 0, 0, 'nemuri-kona');
-      expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 1)');
+      expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 2)');
       for (let t = 1; t < 60 && last.outcome === 'ongoing'; t++) last = await handleTurn(env, USER, enc.battleId, t, 'attack', NOW);
       expect(last.outcome).not.toBe('ongoing');
       const lost = (last.awarded?.materialsLost ?? []).filter((x) => x === 'nemuri-kona').length;
@@ -106,8 +106,9 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
   });
 
   it('負けても使った数は減る', async () => {
-    // HP が少ない状態で始め、どうぐを使ったあと ぼうぎょ だけで負ける
-    const gs = GS({ materials: { 'nemuri-kona': 2 }, carryHp: 12 });
+    // HP が少ない状態で始め、どうぐを使ったあと ぼうぎょ だけで負ける。
+    // 1 発の会心 (12〜13) で どうぐの前に倒れないよう 24 にする (#1057)。
+    const gs = GS({ materials: { 'nemuri-kona': 2 }, carryHp: 24 });
     const m = pdsMock(gs);
     globalThis.fetch = m.fn;
     const env = await makeEnv();

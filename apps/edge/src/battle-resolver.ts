@@ -11,10 +11,10 @@
  *     (同一ターンの並行二重解決/引き直しを弾く)。
  */
 import {
-  resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, JOBS_BY_ID, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
+  resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
   terrainAt,
   isWalkableAt, wrap, townAt, encounterRateFor, worldOverlay, BATTLE_TUNING,
-  type BattleState, type Command, type Archetype, type StatVector, type StatArray, type GearSelection, adjacentArmorConflict,
+  type BattleState, type Command, type Archetype, type HeroClass, type StatVector, heroClassOf, heroJobXpOf, isNovice, type StatArray, type GearSelection, adjacentArmorConflict,
   WORLD_MAP_ID,
   gateAt,
   gateHasLock,
@@ -28,8 +28,8 @@ import {
   fieldMonsterAt, flagsAfterStoryBattle, storyBattleById, storyBattleOpen, activeMonsters,
 } from '@aozoraquest/core';
 import { entropyU32 } from './kuda';
-import { readGuard, advanceGuard, deleteGuard } from './battle-guard';
-import { readState, readModifyWrite, emptyState, rkeyForDid, healedParty, partyWithBattleXp, GAME_STATE_COLLECTION, type GameStateEnv, type GameState, type PartyState } from './game-state';
+import { readGuard, advanceGuard, deleteGuard, settleGuard } from './battle-guard';
+import { readState, readModifyWrite, emptyState, rkeyForDid, healedParty, restedParty, partyWithBattleXp, gameStateCollection, type GameStateEnv, type GameState, type PartyState } from './game-state';
 import { advanceScenario, type ScenarioMessage } from './scenario-progress';
 import { sanitizeGear } from './game-state';
 // sanitizeGear は game-state へ移した (shop からも使うため。shop → battle-resolver は循環)。
@@ -45,12 +45,13 @@ import { assertNotOverWorn } from './party-gear';
 import { resolveDidDocument } from './service-auth';
 import { pdsEndpointFromDoc } from './oauth-metadata';
 import { getRecord, PdsError } from './pds';
+import { readGuardForTurn } from './encounter-guard-write'; import { warmDiagnosis } from './diagnosis-cache'; import { guardTurnSeed } from './battle-guard-seed';
 import { GUARD_TTL_SEC, parseTileKey, sealEncounter, stripState, tileKey, type EncounterInfo, type Guard, type SealedMeta } from './battle-encounter';
 // 遭遇の組み立ては battle-encounter.ts に移した。既存の import 元を壊さないよう再輸出する。
 export { GUARD_TTL_SEC, sealEncounter, type EncounterInfo };
 
-/** NSID の既定 prefix (本番)。dev は `app.aozoraquest.dev`。edge は 1 デプロイで dev/prod を捌くので、
- *  リクエストの Origin から prefix を決めて渡す (#363)。既定=本番なのでテスト/既存呼び出しは従来通り。 */
+/** NSID の既定 prefix (本番)。dev は `app.aozoraquest.dev`。
+ *  router が Worker env (`adminNsidRoot(env)`) から決めて渡す (D-ENV-002。Origin では決めない)。既定=本番。 */
 export const DEFAULT_NS = 'app.aozoraquest';
 export const VALID_COMMANDS: readonly Command[] = ['attack', 'guard', 'skill', 'herb', 'tonic', 'flee', 'item'];
 
@@ -72,16 +73,17 @@ export async function resolveUserPds(userDid: string, fetchImpl?: typeof fetch):
   return { pds: pdsEndpointFromDoc(doc, userDid), handle };
 }
 
-/** ユーザーの診断 (archetype + baseStats) + handle を PDS から読む。無ければ ResolverError(409)。
- *  `ns` は NSID prefix (dev は `app.aozoraquest.dev`)。edge は 1 デプロイで dev/prod を捌くので Origin から決める。 */
-export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typeof fetch): Promise<{ archetype: Archetype; baseStats: ReturnType<typeof statVectorToArray>; handle: string; playerXp: number }> {
+/** ユーザーの診断 (archetype + baseStats) + handle を PDS から読む。
+ *  **診断が無い・職が不正なら見習い** (D-DIAG-GATE-001。断らずに、とくぎ無しの弱い職で遊べる)。
+ *  見習いかどうかは core の `heroClassOf` (web の表示と同じ規則) で決める。
+ *  `ns` は NSID prefix (dev は `app.aozoraquest.dev`)。router が Worker env から決める (D-ENV-002)。 */
+export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typeof fetch): Promise<{ archetype: HeroClass; baseStats: ReturnType<typeof statVectorToArray>; handle: string; playerXp: number }> {
   const { pds, handle } = await resolveUserPds(userDid, fetchImpl);
   const rec = await getRecord<{ archetype: Archetype; rpgStats: StatVector; jobLevel?: { xp?: number }; playerLevel?: { xp?: number } }>(pds, userDid, `${ns}.analysis`, 'self');
-  if (!rec?.value?.archetype || !rec.value.rpgStats) throw new ResolverError('診断が未実施 (先に気質診断が必要)', 409, 'diagnosis_required');
-  // **実在する職か確かめる** (#551)。ここが無いと、ユーザーが自分の PDS に書いた任意の
-  // 文字列がそのまま職として使われ、`JOB_KITS[archetype]` 等が undefined を返して
-  // 「とくぎが 1 つも無い」「パッシブが効かない」といった無言の壊れ方をする。
-  if (!(rec.value.archetype in JOBS_BY_ID)) throw new ResolverError('職が不正 (診断をやり直して)', 409, 'invalid_archetype');
+  // **実在する職か確かめる** (#551)。ユーザーが自分の PDS に書いた任意の文字列を職として使うと
+  // `JOB_KITS[archetype]` 等が undefined になり無言で壊れる。実在しなければ見習いに倒す。
+  const heroClass = heroClassOf(rec?.value);
+  if (isNovice(heroClass)) return { archetype: heroClass, baseStats: NOVICE_BASE_STATS, handle, playerXp: 0 };
   // **ジョブ XP はここから読まない** (#534)。XP の記録先は権威 state (`GameState.jobXp`) に
   // 一本化した。`analysis.jobLevel.xp` はベータ期間の記録として凍結され、成長には効かない。
   //
@@ -91,8 +93,9 @@ export async function readDiagnosis(userDid: string, ns: string, fetchImpl?: typ
   // になる。同じ正規化をここでも掛ければ、**形 (どのステに寄っているか = 診断の結果) は
   // 残り、大きさだけ盛れなくなる**。サーバーが投稿から診断をやり直すまでの間、
   // これで「盛る」経路は実質閉じる。
-  const playerXp = typeof rec.value.playerLevel?.xp === 'number' && rec.value.playerLevel.xp > 0 ? rec.value.playerLevel.xp : 0;
-  return { archetype: rec.value.archetype, baseStats: statVectorToArray(normalizeStats(sanitizeStatVector(rec.value.rpgStats))), handle, playerXp };
+  const value = rec!.value;
+  const playerXp = typeof value.playerLevel?.xp === 'number' && value.playerLevel.xp > 0 ? value.playerLevel.xp : 0;
+  return { archetype: heroClass, baseStats: statVectorToArray(normalizeStats(sanitizeStatVector(value.rpgStats))), handle, playerXp };
 }
 
 /** 数値でない/負/非有限を 0 に倒してから正規化に渡す (`normalizeStats` は数値を前提にしている)。 */
@@ -101,11 +104,14 @@ function sanitizeStatVector(v: StatVector): StatVector {
   return { atk: n(v?.atk), def: n(v?.def), agi: n(v?.agi), int: n(v?.int), luk: n(v?.luk) };
 }
 
-/** 権威 state から、その職の累計 XP を読む (#534)。戦闘・表示・報酬がすべてここを見る。 */
+/** 権威 state から、その職の累計 XP を読む (#534)。戦闘・表示・報酬がすべてここを見る。
+ *  その職の記録がまだ無ければ見習いの XP を引き継ぐ (core の heroJobXpOf。D-DIAG-GATE-001)。 */
 export function jobXpOf(state: GameState, archetype: string): number {
-  const v = state.jobXp[archetype];
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+  return heroJobXpOf(state.jobXp, archetype);
 }
+
+/** 見習いの封印用の素ステ (見習いは個人の rpgStats を使わない。growthOf が無視する)。 */
+const NOVICE_BASE_STATS: StatArray = [0, 0, 0, 0, 0];
 
 export const POWER_COLLECTION = 'app.aozoraquest.power';
 
@@ -113,8 +119,9 @@ export const POWER_COLLECTION = 'app.aozoraquest.power';
  *  移行は M5 で再検討 (§9-4 未解決)**。真の偽造対策は M4 の投稿 XP 権威化で、これは絶対値の暴走を切る
  *  緩いサニティ上限。長期ユーザーの正当残高 (viaPosts 累積) を切り詰めない大きさにする。値の根拠はコミット参照。 */
 export const MAX_MIGRATE_POWER = 100_000; // 正当ユーザー (投稿数=残高上限) を十分上回る緩い上限
-/** 新規の初期パワーの下限 (#795)。投稿が少ない人でも、ふたばの店で最初の装備を買える。 */
-export const STARTER_POWER = 20;
+/** 新規の初期パワーの下限 (#795)。投稿が少ない人でも、ふたばの店で最初の装備を買える。
+ *  20 では最初の村の依頼の途中で尽きた (1 戦 = 1 パワー) ので 50 (#1034)。gameState を初めて作るときだけ効く。 */
+export const STARTER_POWER = 50;
 export const MAX_MIGRATE_PLAYER_XP = 500_000; // lvl 99 ≈ 457k を上回る安全上限
 
 const finiteNum = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
@@ -197,10 +204,10 @@ export async function migrateInitState(userDid: string, nowIso: string, ns: stri
 export async function handleReset(env: ResolverEnv, userDid: string, now: number): Promise<{ ok: true }> {
   // 進行中の戦闘ガードがあれば破棄 (未報酬なので二重報酬にはならない)。
   const guard = await readGuard<SealedMeta, BattleState>(env, userDid);
-  if (guard) await deleteGuard(env, now, userDid, guard.cid);
+  if (guard) await deleteGuard(env, now, userDid, guard.cid, { goneOk: true });
   // gameState レコードを削除 → 次の move/state で migrateInitState が初期状態を生成する。
   const existing = await readState(env, userDid);
-  if (existing) await serverDeleteRecord(env, now, GAME_STATE_COLLECTION, rkeyForDid(userDid), existing.cid);
+  if (existing) await serverDeleteRecord(env, now, gameStateCollection(env), rkeyForDid(userDid), existing.cid, { goneOk: true });
   return { ok: true };
 }
 
@@ -218,6 +225,8 @@ export interface MoveResult {
   token: string;
   /** サーバーが遭遇を判定した場合のみ。 */
   encounter?: EncounterInfo;
+  /** 遭遇したが封印 (戦いの記録の書き込みなど) に失敗した (#998)。移動は通し、画面で知らせる。 */
+  encounterFailed?: true;
 }
 
 /**
@@ -349,7 +358,7 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
   if (!inside && terrain === 'town') {
     // 街: HP/MP 全回復 + 位置 + 最後の街 (敗北帰還先) を gameState に確定 (稀なので PDS 書き OK)。
     // フィールドの街なので mapId は消す (位置は必ず (mapId,x,y) の 3 つ組で書く)。
-    await readModifyWrite(env, userDid, (cur) => ({ ...cur, mapId: undefined, x: nx, y: ny, carryHp: undefined, carryMp: undefined, party: healedParty(cur.party), lastTown: { x: nx, y: ny } }),
+    await readModifyWrite(env, userDid, (cur) => ({ ...cur, mapId: undefined, x: nx, y: ny, carryHp: undefined, carryMp: undefined, party: restedParty(cur.party), lastTown: { x: nx, y: ny } }),
       { now, init: (d, iso) => migrateInitState(d, iso, ns, fetchImpl) });
     healed = true;
     townArrival = { x: nx, y: ny };
@@ -358,7 +367,10 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
   // 宿屋 (#424) は扉に入っても何もしない。泊まるかは会話で聞き、`POST /api/inn/rest` (inn-rest.ts) で払う (#766)。
 
   const nextToken = signPosition(env, { did: userDid, mapId, x: nx, y: ny, counter: counter + 1, iat: now });
+  warmDiagnosis(userDid, ns, fetchImpl); // 遭遇で待たないよう、診断を応答の後に読んでおく (D-MOVE-PERF-001)
 
+  // 遭遇の封印に失敗したら、移動は通して返り値で知らせる (画面に「戦いを始められなかった」を出す。#998)。
+  let encounterFailed = false;
   // 固定モンスター (D-STORY-009 M3)。ランダム遭遇より先に見る。定義のあるマスだけ state を読む。
   const fixed = fieldMonsterAt(mapId, nx, ny);
   const fixedBattle = fixed ? storyBattleById(fixed.battleId) : undefined;
@@ -372,11 +384,15 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
         return { ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), x: nx, y: ny, terrain, token: nextToken, encounter };
       } catch (e) {
         console.error('story encounter failed (移動は通す)', e);
+        encounterFailed = true;
       }
     }
   }
   // 固定モンスターのマスは、居ないあいだもランダム遭遇のない普通のマス (設計 M3)。
 
+  // **敵が 0 体なら毎回 (間引いて) error を出す。** monsters の読み込みに失敗すると遭遇が無言で止まり、
+  // 「敵がまったく出ない」の原因がログに残らない (isolate 起動時の warn 1 回だけでは追えない)。
+  if (activeMonsters().length === 0) logNoMonsters(now);
   // エンカウント: tile+30分枠+秘密から決定的 (見えない・予測不可・30分でリポップ)。街では出さない。
   // **内部マップは encounterTier を設定したときだけ敵が出る** (街の中・城の広間は無し)。
   if (!fixed && terrain !== 'town' && (!inside || inside.encounterTier !== undefined) && activeMonsters().length > 0) {
@@ -401,6 +417,7 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
           return { ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), x: nx, y: ny, terrain, token: nextToken, encounter };
         } catch (e) {
           console.error('encounter failed (移動は通す)', e);
+          encounterFailed = true;
         }
       }
     }
@@ -409,7 +426,23 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
     ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), x: nx, y: ny, terrain,
     healed: healed || undefined, token: nextToken,
     ...(townArrival ? { townArrival } : {}),
+    ...(encounterFailed ? { encounterFailed: true as const } : {}),
   };
+}
+
+/** 敵 0 体の error を出した時刻 (isolate ごと)。移動のたびに出すとログが埋まるので 60 秒に 1 回。 */
+let noMonstersLoggedAt = -Infinity;
+const NO_MONSTERS_LOG_INTERVAL_SEC = 60;
+
+function logNoMonsters(now: number): void {
+  if (now - noMonstersLoggedAt < NO_MONSTERS_LOG_INTERVAL_SEC) return;
+  noMonstersLoggedAt = now;
+  console.error('no monsters loaded: random encounters are off (world.monsters を読めていない)');
+}
+
+/** テスト用: 間引きの時刻を戻す。 */
+export function resetNoMonstersLog(): void {
+  noMonstersLoggedAt = -Infinity;
 }
 
 export interface TeleportResult { x: number; y: number; token: string; materials: Record<string, number> }
@@ -423,7 +456,7 @@ export async function handleTeleport(env: ResolverEnv, userDid: string, x: numbe
   const tx = wrap(x), ty = wrap(y);
   if (!townAt(tx, ty)) throw new ResolverError('そこは街ではない (そらのはねは街へのみ)', 400);
   const g = await readGuard<SealedMeta, BattleState>(env, userDid);
-  if (g) await deleteGuard(env, now, userDid, g.cid); // 念のため孤立ガードを破棄
+  if (g) await deleteGuard(env, now, userDid, g.cid, { goneOk: true }); // 念のため孤立ガードを破棄 (読んだ後に消えていてもよい #1125)
   // そらのはね (sky-feather) をサーバー在庫から 1 消費。持っていなければ 400。全回復 + lastTown 更新。
   let materials: Record<string, number> = {};
   const written = await readModifyWrite(env, userDid, (cur) => {
@@ -434,7 +467,7 @@ export async function handleTeleport(env: ResolverEnv, userDid: string, x: numbe
     if (m['sky-feather'] <= 0) delete m['sky-feather'];
     // そらのはねはフィールドの街へ飛ぶ。**mapId を消さないと**「内部マップ × 街の座標」
     // という壊れた state が残り、次のリロードで動けなくなる (レビュー ★★★)。
-    return { ...cur, mapId: undefined, x: tx, y: ty, carryHp: undefined, carryMp: undefined, party: healedParty(cur.party), lastTown: { x: tx, y: ty }, materials: m };
+    return { ...cur, mapId: undefined, x: tx, y: ty, carryHp: undefined, carryMp: undefined, party: restedParty(cur.party), lastTown: { x: tx, y: ty }, materials: m };
   }, { now, init: (d, iso) => migrateInitState(d, iso, ns, fetchImpl) });
   materials = written.materials;
   const token = signPosition(env, { did: userDid, x: tx, y: ty, counter: 0, iat: now });
@@ -446,10 +479,15 @@ export async function handleTeleport(env: ResolverEnv, userDid: string, x: numbe
 /** 権威 state + 診断から luk (装備込み) を出す。**client 申告を使わない** —
  *  強化値の抽選に luk が効くので、client の値を信じると盛れる (#551)。 */
 export async function playerLuk(env: ResolverEnv, userDid: string, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<number> {
+  return (await playerLukAndJob(env, userDid, ns, fetchImpl)).luk;
+}
+
+/** 店で使う luk と職 (D-ENDGAME-001: tier4 以上の店は職の専用品を足す)。どちらもサーバーが診断から読む。 */
+export async function playerLukAndJob(env: ResolverEnv, userDid: string, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<{ luk: number; archetype: HeroClass }> {
   const rec = await readState(env, userDid);
   const state = rec?.state ?? (await migrateInitState(userDid, new Date().toISOString(), ns, fetchImpl));
   const { archetype, baseStats, handle, playerXp } = await readDiagnosis(userDid, ns, fetchImpl);
-  return playerCombatant(archetype, jobLevelFromXp(jobXpOf(state, archetype), archetype), playerLevelFromXp(playerXp), handle, baseStats, undefined, state.gearSel).luk;
+  return { archetype, luk: playerCombatant(archetype, jobLevelFromXp(jobXpOf(state, archetype), archetype), playerLevelFromXp(playerXp), handle, baseStats, undefined, state.gearSel).luk };
 }
 
 /** 装備ミラー: client が解決した GearSelection (強化値つき) を gameState に保存 (戦闘に反映)。
@@ -488,6 +526,8 @@ export interface TurnResult {
   /** 決着の全受注snapshot（空も明示）。未決着は省略しclientの写しを保つ。 */
   activeQuests?: Array<{ id: string; progress: number }>;
   questsDone?: string[];
+  /** 決着後の 勝った回数 (D-RANK-002)。未決着は省略。 */
+  battleWins?: number;
 }
 
 /**
@@ -496,7 +536,7 @@ export interface TurnResult {
  */
 export async function handleTurn(env: ResolverEnv, userDid: string, battleId: string, turn: number, command: Command, now: number, ns: string = DEFAULT_NS, skillIndex = 0, targetIndex = 0, itemId?: string, allyOrders?: unknown): Promise<TurnResult> {
   if (!VALID_COMMANDS.includes(command)) throw new ResolverError('不正なコマンド', 400);
-  const g = await readGuard<SealedMeta, BattleState>(env, userDid);
+  const g = await readGuardForTurn(env, userDid, battleId, turn); // 最初のターンは遭遇の記録の書き込みを待つ (D-MOVE-PERF-001)
   if (!g) throw new ResolverError('戦闘中でない', 409);
   const { guard, cid } = g;
   // battleId / turn 不一致 = リプレイ/やり直し → 409 (応答しない)。
@@ -531,17 +571,20 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     // fail-closed)。この順序 (消費確定 → 報酬) が §4.1 の「CAS で先に確定 → その後 resolve/確定」。
     // next.outcome は上の `!== 'ongoing'` で BattleDecision に絞り込み済み (キャスト不要 = 網羅を型で保証)。
     const decision: BattleDecision = next.outcome;
-    // 台本負け (scripted): 素材・パワーは動かさず、その場に残り HP/MP 1 で続ける。
+    // 台本負け (scripted): 素材・パワーは動かさず、その場に残り、全員全快で起きあがる (助けられた。D-HOMURA-SHOW-001)。
     const scriptedLoss = decision === 'lose' && guard.state.story?.scripted === true;
+    // 本編のボス (逃げられないストーリー戦) に負けても素材・パワーは減らさない。前ぶれを覚えて挑みなおす戦いなので (D-ENDGAME-001)。
+    // 台本負けと違い、最後の街へは戻る。
+    const bossLoss = decision === 'lose' && guard.state.story?.canFlee === false;
     try {
-      await deleteGuard(env, now, userDid, cid);
+      await settleGuard(env, now, userDid, cid); // 覚えた記録で解いたなら読み直してから消す (D-TURN-PERF-001)
     } catch (e) {
       if (e instanceof PdsError && e.xrpcError === 'InvalidSwap') throw new ResolverError('決着競合 (二重確定防止)', 409);
       throw e; // ServerWriteError(token 切れ) 等 → 上位で 503 (報酬なし)
     }
     // ここに来られるのはガードを消せた 1 リクエストだけ → 報酬を fail-closed で確定。
-    const rewardSeed = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
-    const lossSeed = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
+    const rewardSeed = (await entropyU32({ useKuda: false })).value; // 戦闘は CSPRNG (kuda を待たない。D-MOVE-PERF-001)
+    const lossSeed = (await entropyU32({ useKuda: false })).value;
     let awarded: AwardBreakdown = {};
     let finalPos = { x: 0, y: 0 };
     let finalMapId: string = WORLD_MAP_ID;
@@ -549,9 +592,9 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     const window = enemyWindow(now);
     const written = await readModifyWrite(env, userDid, (cur: GameState): GameState => {
       // 戦闘中に消費したやくそう/しずく/どうぐを materials に反映してから報酬 (ドロップ/ロス) を適用。
-      // 在庫 = 戦闘前の在庫 − 使った数。持ち込み数 (上限あり) で上書きすると残りが消える (#731)。
+      // 在庫 = 戦闘前の在庫 − 使った数。持ち込み数で上書きしない (#731)。
       const consumedMaterials = materialsAfterBattleUse(cur.materials, next);
-      const r = scriptedLoss ? { next: { ...cur, materials: consumedMaterials }, awarded: {} } : applyBattleOutcome({ ...cur, materials: consumedMaterials }, {
+      const r = scriptedLoss || bossLoss ? { next: { ...cur, materials: consumedMaterials }, awarded: {} } : applyBattleOutcome({ ...cur, materials: consumedMaterials }, {
         outcome: decision, monsterId: next.monsterId, archetype: guard.sealed.archetype,
         luk: next.player.luk, dropBonus: dropBonusOf(next.player), rewardSeed, lossSeed, rewarded: guard.rewarded,
         // レベルアップの内訳 (「ちから +2」) を素ステ込みで出すため。
@@ -563,7 +606,9 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
         heads: 1 + (guard.sealed.party?.length ?? 0),
       });
       // 仲間にも同じ 1 人ぶんを足す。Lv が上がった仲間は、主人公と同じく全快する。
-      const allies = partyWithBattleXp(r.next.party, guard.sealed.party ?? [], r.awarded.xp ?? 0, jobLevelFromXp(jobXpOf(cur, guard.sealed.archetype), guard.sealed.archetype));
+      // 決着のときに倒れている仲間には経験値が入らない (D-REVIVE-001)。
+      const standing = (guard.sealed.party ?? []).filter((_, i) => (next.allies?.[i + 1]?.hp ?? 1) > 0);
+      const allies = partyWithBattleXp(r.next.party, standing, r.awarded.xp ?? 0, jobLevelFromXp(jobXpOf(cur, guard.sealed.archetype), guard.sealed.archetype));
       const bonded = partyWithBattleBond(allies.party, guard.sealed.party ?? [], next); // きずな (D-PARTY-004)
       r.next = { ...r.next, party: bonded.party };
       r.awarded = { ...r.awarded, ...(allies.leveled.length ? { allyLeveledUp: allies.leveled } : {}), ...(bonded.deepened.length ? { allyBondUp: bonded.deepened } : {}) };
@@ -605,25 +650,27 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
         //
         // これは連戦数を大きく伸ばす (実測: tier1 で 9.1 → 46.7 戦)。#536 で連戦数から
         // 決めた monsterStatFloor と JOB_LEVEL_PACE は引き直しが要る (#547)。
-        carryHp: scriptedLoss ? 1 : decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.hp,
-        carryMp: scriptedLoss ? 1 : decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.mp,
-        party: decision === 'lose' && !scriptedLoss || r.awarded.leveledUp ? healedParty(settled.party) : partyAfterBattle(settled.party, guard.sealed.party ?? [], next, (r.awarded.allyLeveledUp ?? []).map((a) => a.id)),
+        carryHp: decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.hp,
+        carryMp: decision === 'lose' || r.awarded.leveledUp ? undefined : next.player.mp,
+        party: decision === 'lose' ? healedParty(settled.party) : r.awarded.leveledUp ? restedParty(partyAfterBattle(settled.party, guard.sealed.party ?? [], next, [])) : partyAfterBattle(settled.party, guard.sealed.party ?? [], next, (r.awarded.allyLeveledUp ?? []).map((a) => a.id)),
         defeated,
         defeatedWindow: window,
+        // 勝った回数 (冒険者ランクのしきい。D-RANK-002)。ランクはここでは上げない (ギルドの報告で上げる)。
+        ...(decision === 'win' ? { battleWins: (cur.battleWins ?? 0) + 1 } : {}),
       };
     }, { now, init: (did, nowIso) => migrateInitState(did, nowIso, ns) });
     // 決着後の位置に対応する新トークンを発行 (敗北帰還で位置が変わるので client はこれで同期)。
     const token = signPosition(env, { did: userDid, ...(finalMapId !== WORLD_MAP_ID ? { mapId: finalMapId } : {}), x: finalPos.x, y: finalPos.y, counter: 0, iat: now });
     return { state: stripState(next), events: next.lastEvents, outcome: next.outcome, awarded, position: finalPos, token,
-      materials: written.materials, carryHp: written.carryHp, carryMp: written.carryMp, ...(written.party ? { party: written.party } : {}),
+      materials: written.materials, carryHp: written.carryHp, carryMp: written.carryMp, ...(written.party ? { party: written.party } : {}), ...(awarded.gearDrops ? { pieces: written.pieces ?? [] } : {}), // 貴重な装備のドロップ (D-RARE-GEAR-001)
       ...(written.flags ? { flags: written.flags } : {}),
-      activeQuests: written.activeQuests, questsDone: written.questsDone ?? [],
+      activeQuests: written.activeQuests, questsDone: written.questsDone ?? [], battleWins: written.battleWins ?? 0,
       ...(noticeBox.v.length ? { scenarioNotices: noticeBox.v, scenarioMessages: noticeBox.m } : {}) };
   }
 
   // ── 未決着: turn+1・新 pendingTurnSeed を CAS で確定してから応答 (並行二重解決/引き直しを弾く) ──
   // expiresAt も更新し、長い戦闘が move の flush 対象にならないようにする (ターンごとに寿命を延ばす)。
-  const nextPending = (await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value;
+  const nextPending = guardTurnSeed(env, guard.battleId, guard.seedNonce, turn + 1); // 記録には書かない (D-SEED-SECRET-001)
   const nowIso = new Date(now * 1000).toISOString();
   const advanced: Guard = { ...guard, turn: turn + 1, state: next, pendingTurnSeed: nextPending, expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), updatedAt: nowIso };
   try {
@@ -644,7 +691,7 @@ function partyAfterBattle(party: PartyState | undefined, fought: readonly string
   fought.forEach((id, i) => {
     const c = battle.allies?.[i + 1];
     if (!c || !party.ids.includes(id)) return;
-    const full = leveled.includes(id);
+    const full = leveled.includes(id) && c.hp > 0; // 倒れた仲間は Lv が上がっても起きない (D-REVIVE-001)
     if (c.hp < c.maxHp && !full) hp[id] = c.hp; else delete hp[id];
     if (c.mp < c.maxMp && !full) mp[id] = c.mp; else delete mp[id];
   });

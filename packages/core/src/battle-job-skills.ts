@@ -5,9 +5,12 @@
 
 import { type Archetype } from './types.js';
 import { JOBS_BY_ID } from './jobs.js';
+import { isNovice, type HeroClass } from './novice.js';
 import { mpCostFactorOf } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
+import { SKILL_MP_FACTOR } from './revive.js';
+import { SUPPORT_MP_FACTOR } from './support-spells.js';
 
 // ─── 特技 (ジョブの支配ステータスで決まる) ──────────────────
 
@@ -47,7 +50,10 @@ export interface JobSkill {
  *  同値タイは後勝ち (statOrder 逆順)。現状タイは artist の def=luk=26 のみで、
  *  gamble になる (テストで固定)。技名「色彩の閃き」の趣も gamble であり、
  *  先勝ち (parry) だと防御空打ちしかできず tier3 で最弱に沈む (sim 実測 28%)。 */
-export function skillForJob(archetype: Archetype): JobSkill {
+export function skillForJob(archetype: HeroClass): JobSkill {
+  // 見習いは とくぎを持たない (skillsForJob が空)。署名の欄は型のために埋めるだけで、
+  // エンジンは とくぎ が 1 つも無ければ「たたかう」に倒す (resolveTurn / resolveTurnMulti)。
+  if (isNovice(archetype)) return { kind: 'smash', name: '' };
   const stats = JOBS_BY_ID[archetype].stats;
   let maxI = 0;
   for (let i = 1; i < stats.length; i++) {
@@ -62,7 +68,7 @@ export function skillForJob(archetype: Archetype): JobSkill {
 /** ジョブ確定キット (#456 / docs/25 §12)。id は SKILLS レジストリのキー、learnAt = 習得 jobLevel。
  *  **全16職が確定キットを持つ** (Record 全キー必須。職を足したらここにも必須)。skillsForJob が
  *  署名スキルの後ろに並べて返す。 */
-interface KitSkill {
+export interface KitSkill {
   /** SKILLS のキー */
   id: string;
   name: string;
@@ -73,6 +79,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   mage: [
     { id: 'mage-flame', name: '火炎術式', learnAt: 3 },
     { id: 'mage-decode', name: '破式', learnAt: 5 },
+    { id: 'support-slow-one', name: '鈍足術式', learnAt: 6 }, // 敵 1 体の素早さ↓ (D-SUPPORT-001。support-spells.ts)
     { id: 'mage-stone', name: '石射', learnAt: 6 },
     { id: 'mage-freeze', name: '氷結術式', learnAt: 8 },
     { id: 'mage-melt', name: 'メルティ', learnAt: 12 },
@@ -93,6 +100,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   poet: [
     { id: 'poet-verse', name: '雨音の韻', learnAt: 3 },
     { id: 'poet-calm', name: '静心', learnAt: 5 },
+    { id: 'support-haste-one', name: '追い風の韻', learnAt: 6 }, // 味方 1 人の素早さ↑ (D-SUPPORT-001)
     { id: 'poet-rouse', name: '昂ぶりの詩', learnAt: 7 },
     { id: 'poet-bind', name: '言の葉縛り', learnAt: 8 },
     { id: 'poet-mushin', name: '無心', learnAt: 12 },
@@ -110,9 +118,12 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   paladin: [
     { id: 'paladin-heal', name: '聖光の癒し', learnAt: 3 },
     { id: 'paladin-blessing', name: '光の加護', learnAt: 5 },
+    { id: 'support-guard-one', name: '守りの光', learnAt: 6 }, // 味方 1 人の守備↑ (D-SUPPORT-001)
     { id: 'paladin-lightblade', name: '光の剣', learnAt: 8 },
     { id: 'paladin-guard', name: '聖なる守り', learnAt: 15 },
     { id: 'paladin-purify', name: '浄化', learnAt: 18 },
+    { id: 'full-heal-one', name: '聖光の大癒し', learnAt: 20 }, // 味方 1 人を全回復 (D-REVIVE-001。revive.ts)
+    { id: 'revive-prayer', name: '目覚めの祈り', learnAt: 22 }, // 倒れた味方 1 人を起こす
   ],
   // 将軍: 最強 atk・最脆 def・物理一本・対キャスター。全体技/覇王(P)/魔法かき消し・見切りの魔法回避は後続。
   shogun: [
@@ -126,6 +137,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
     { id: 'explorer-pebble', name: '石つぶて', learnAt: 3 },
     { id: 'explorer-snare', name: '足がらめ', learnAt: 5 },
     { id: 'explorer-reveal', name: 'みやぶる', learnAt: 7 },
+    { id: 'support-haste-one', name: '身軽の知恵', learnAt: 7 }, // 味方 1 人の素早さ↑ (D-SUPPORT-001)
     { id: 'explorer-survival', name: 'サバイバル', learnAt: 8 },
     { id: 'explorer-gale', name: '疾風の一撃', learnAt: 10 },
     { id: 'explorer-confuse', name: 'かく乱', learnAt: 15 },
@@ -165,16 +177,21 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   miko: [
     { id: 'miko-heal-bell', name: '癒しの鈴', learnAt: 3 },
     { id: 'miko-wind-dance', name: '風の舞', learnAt: 5 },
+    { id: 'support-guard-all', name: '守りの鈴', learnAt: 6 }, // 味方みんなの守備↑ (D-SUPPORT-001)
     { id: 'miko-sleep-bell', name: '眠りの鈴', learnAt: 8 },
     { id: 'miko-blessing', name: '加護', learnAt: 12 },
     { id: 'miko-purify-dance', name: '破魔の舞', learnAt: 15 },
+    { id: 'revive-prayer', name: '目覚めの祈り', learnAt: 16 }, // D-REVIVE-001: tier5 のおすすめ Lv (19) より前に覚える
     { id: 'miko-heal-kagura', name: '癒し神楽', learnAt: 18 },
+    { id: 'full-heal-one', name: '癒しの大神楽', learnAt: 20 }, // D-REVIVE-001 (revive.ts)
     { id: 'miko-cleanse', name: '払串', learnAt: 22 },
+    { id: 'full-heal-all', name: '天つ神楽', learnAt: 25 },
   ],
   // 吟遊詩人: agi/luk型・空属性・歌でバフ/デバフ/眠り・回復なし。スタッカート/カプリッチョ/英雄叙事詩/名演(P)は後続。
   bard: [
     { id: 'bard-prelude', name: 'プレリュード', learnAt: 3 },
     { id: 'bard-desperado', name: 'デスペラード', learnAt: 5 },
+    { id: 'support-weaken-all', name: 'しずめの歌', learnAt: 6 }, // 敵みんなの攻撃↓ (D-SUPPORT-001)
     { id: 'bard-lullaby', name: 'ララバイ', learnAt: 8 },
     { id: 'bard-scherzo', name: 'スケルツォ', learnAt: 12 },
     { id: 'bard-discord', name: 'ディスコード', learnAt: 14 },
@@ -202,6 +219,7 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
   seer: [
     { id: 'seer-switch', name: '未来スイッチ', learnAt: 3 },
     { id: 'seer-thunder', name: '雷の予言', learnAt: 4 },
+    { id: 'support-weaken-one', name: '衰えの予言', learnAt: 5 }, // 敵 1 体の攻撃↓ (D-SUPPORT-001)
     { id: 'seer-poison', name: '毒の予言', learnAt: 7 },
     { id: 'seer-doom', name: '破滅の予言', learnAt: 12 },
     { id: 'seer-king', name: '蠱毒の王', learnAt: 20 },
@@ -211,18 +229,28 @@ const JOB_KITS: Record<Archetype, readonly KitSkill[]> = {
     { id: 'sage-flame', name: '火炎', learnAt: 3 },
     { id: 'sage-decode', name: '解式', learnAt: 5 },
     { id: 'sage-stone', name: '石射', learnAt: 6 },
+    { id: 'support-slow-all', name: '足止めの術', learnAt: 7 }, // 敵みんなの素早さ↓ (D-SUPPORT-001)
     { id: 'sage-frost', name: '氷結', learnAt: 8 },
     { id: 'sage-gale', name: '疾風', learnAt: 10 },
+    { id: 'support-dispel-all', name: 'うちけし', learnAt: 10 }, // 敵みんなの強化を消す・ため を止める (D-SUPPORT-002)
     { id: 'sage-revelation', name: '天啓', learnAt: 12 },
     { id: 'sage-heal', name: '賢者の癒し', learnAt: 16 },
+    { id: 'full-heal-one', name: '賢者の大癒し', learnAt: 20 }, // D-REVIVE-001 (revive.ts)
     { id: 'sage-starlight', name: '星辰の大魔法', learnAt: 22 },
+    { id: 'full-heal-all', name: '慈雨の大魔法', learnAt: 26 },
   ],
 };
+
+/** その職が覚えるキット技 (覚える Lv つき。ジョブのせつめい D-JOB-GUIDE-001 が読む)。 */
+export function jobKit(archetype: Archetype): readonly KitSkill[] {
+  return JOB_KITS[archetype];
+}
 
 /** その jobLevel 時点で使えるとくぎ列。UI/エンジンはこの列から毎ターン選ぶ。全16職キット化済み (#456)。
  *  **[0] は常に署名スキル** (Lv1 の基本技は覚えた後も使える)。続けて learnAt<=level のキット技を並べる。
  *  キット技の名前は署名スキルと重ねない (テストで固定)。 */
-export function skillsForJob(archetype: Archetype, jobLevel: number): JobSkill[] {
+export function skillsForJob(archetype: HeroClass, jobLevel: number): JobSkill[] {
+  if (isNovice(archetype)) return []; // 見習いは とくぎ無し (D-DIAG-GATE-001)
   const learned = JOB_KITS[archetype].filter((s) => jobLevel >= s.learnAt).map((s) => ({ kind: s.id, name: s.name }));
   return [skillForJob(archetype), ...learned];
 }
@@ -249,15 +277,24 @@ const JOB_PASSIVES: Partial<Record<Archetype, string>> = {
   miko: 'miko-intuition', // 巫女の直感: ドロップ↑ + MP 消費 30% 引き
 };
 
-/** その jobLevel 時点で有効なパッシブ id 列。Lv30 到達で innate パッシブが1つ有効になる。 */
-export function jobPassives(archetype: Archetype, jobLevel: number): string[] {
-  const pid = JOB_PASSIVES[archetype];
-  return pid && jobLevel >= 30 ? [pid] : [];
+/** innate パッシブを覚える jobLevel (全職一律)。 */
+export const JOB_PASSIVE_LEVEL = 30;
+
+/** その職の innate パッシブ id (無い職は undefined)。 */
+export function jobPassiveId(archetype: Archetype): string | undefined {
+  return JOB_PASSIVES[archetype];
 }
 
-/** c のとくぎ MP コスト (発明家/巫女の直感の割引を反映)。最低 1。 */
-export function skillMpCostOf(c: Combatant): number {
-  return Math.max(1, Math.round(BATTLE_TUNING.skillMpCost * mpCostFactorOf(c)));
+/** その jobLevel 時点で有効なパッシブ id 列。Lv30 到達で innate パッシブが1つ有効になる。 */
+export function jobPassives(archetype: HeroClass, jobLevel: number): string[] {
+  const pid = isNovice(archetype) ? undefined : JOB_PASSIVES[archetype];
+  return pid && jobLevel >= JOB_PASSIVE_LEVEL ? [pid] : [];
+}
+
+/** c のとくぎ MP コスト (発明家/巫女の直感の割引を反映)。最低 1。
+ *  kind を渡すと、そのとくぎの倍率 (SKILL_MP_FACTOR。生き返らせる・全回復は高い。D-REVIVE-001。補助の じゅもんは安い D-SUPPORT-001) を掛ける。 */
+export function skillMpCostOf(c: Combatant, kind?: string): number {
+  return Math.max(1, Math.round(BATTLE_TUNING.skillMpCost * (kind ? SKILL_MP_FACTOR[kind] ?? SUPPORT_MP_FACTOR[kind] ?? 1 : 1) * mpCostFactorOf(c)));
 }
 
 /** MP 回復のジョブ特性。
@@ -293,8 +330,8 @@ export const JOB_MP_TRAITS: Partial<Record<Archetype, MpTrait>> = {
 };
 
 /** ジョブの MP 回復量 (特性がなければ基本値)。 */
-export function mpGainsFor(archetype: Archetype): { attackGain: number; guardGain: number; traitName?: string; chance?: number } {
-  const trait = JOB_MP_TRAITS[archetype];
+export function mpGainsFor(archetype: HeroClass): { attackGain: number; guardGain: number; traitName?: string; chance?: number } {
+  const trait = isNovice(archetype) ? undefined : JOB_MP_TRAITS[archetype];
   if (!trait) return { attackGain: BATTLE_TUNING.mpAttackGain, guardGain: BATTLE_TUNING.mpGuardGain };
   const r: { attackGain: number; guardGain: number; traitName?: string; chance?: number } = {
     attackGain: trait.attackGain,

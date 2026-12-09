@@ -48,6 +48,7 @@ function characterTexts(): Array<{ from: string; texts: string[] }> {
   for (const q of gameQuests()) out.push({ from: `クエスト「${q.id}」`, texts: [q.title, ...q.intro, ...q.done, ...(q.progress ?? []), ...(q.objective.kind === 'talk' ? [q.objective.line] : [])] });
   for (const e of scenarioEvents()) if (e.notice) out.push({ from: `シナリオ「${e.id}」`, texts: [e.notice] });
   for (const s of currentDialogue().scenes) out.push({ from: `会話の場面「${s.id}」`, texts: s.lines.flatMap((l) => [l.text, l.speaker ?? '']) });
+  for (const b of storyBattles()) if (b.lines?.length) out.push({ from: `ストーリー戦「${b.id}」`, texts: b.lines.map((l) => l.text) });
   for (const it of activeItems()) out.push({ from: `アイテム「${it.id}」`, texts: [it.name] });
   for (const m of MONSTERS) out.push({ from: `モンスター「${m.id}」`, texts: [m.name, m.intro ?? ''] });
   for (const m of allInteriors()) out.push({ from: `内部マップ「${m.id}」`, texts: [m.name, m.inn?.name ?? '', m.shop?.name ?? ''] });
@@ -77,6 +78,7 @@ export function worldRefs(kind: WorldRefKind): WorldRef[] {
       push(q.reward?.itemId, from);
       for (const r of q.requireItems ?? []) push(r.itemId, from);
     }
+    if (kind === 'equipment') for (const id of [q.reward?.equipment, ...(q.reward?.choices ?? [])]) push(id, `${from} の報酬`);
   }
   for (const p of placedItems()) {
     for (const r of placedRewards(p)) {
@@ -89,16 +91,21 @@ export function worldRefs(kind: WorldRefKind): WorldRef[] {
   for (const s of shopOverrides()) {
     const from = `店 (${s.x}, ${s.y})`;
     if (kind === 'equipment') for (const id of s.equipment ?? []) push(id, from);
-    if (kind === 'item') {
-      for (const id of s.consumables ?? []) push(id, from);
-      push(s.materialId, from);
+    if (kind === 'item') for (const id of s.consumables ?? []) push(id, from);
+    for (const e of s.exchange ?? []) {
+      if (kind === 'item') push(e.itemId, `${from} の魔石の交換`);
+      if (kind === 'equipment') push(e.equipmentId, `${from} の魔石の交換`);
     }
+    if (kind === 'monster') push(s.favoredMonsterId, from);
   }
   if (kind === 'item') {
     // ドロップ先が消えると、勝利のたびに存在しない id が素材に入る (検証は id の実在を見ない)。
     for (const m of MONSTERS) {
       for (const d of m.drops) push(d.item, `モンスター「${m.name}」のドロップ`);
     }
+  }
+  if (kind === 'equipment') for (const m of MONSTERS) push(m.gearDrop?.equipment, `モンスター「${m.name}」のまれなドロップ`);
+  if (kind === 'item') {
     for (const g of allGates()) {
       for (const r of g.requireItems ?? []) push(r.itemId, `ゲート (${g.from.mapId} ${g.from.x},${g.from.y})`);
     }

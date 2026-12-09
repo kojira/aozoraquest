@@ -12,6 +12,7 @@ import { useQuestActionableCount, computeQuestActionableCount, setQuestActionabl
 import { subscribeNotificationsSeen } from '@/lib/notification-seen';
 import { useRuntimeConfig } from '@/components/config-provider';
 import type { AppColumnKind } from '@/lib/app-columns';
+import { DeckSky } from './deck-sky';
 
 /** footer-nav の各タブと workspace カラム kind の対応。
  *  workspace 表示中にタブを押したとき、該当 kind のカラムがあれば
@@ -200,120 +201,124 @@ export function AppShell() {
   }
 
   return (
-    <div className="app-shell">
-      <header className="header" ref={headerRef}>
-        <strong>あおぞらくえすと</strong>
-      </header>
-      <main className="content">
-        {/* ルートは lazy 分割 (main.tsx)。チャンク取得中の簡素なフォールバック。 */}
-        <Suspense fallback={<div style={{ padding: '1em', fontSize: '0.85em', color: 'var(--color-muted)' }}>読み込み中…</div>}>
-          <Outlet />
-        </Suspense>
-      </main>
-      {showComposeFab && (
-        <button
-          type="button"
-          className="compose-fab"
-          aria-label="投稿する"
-          onClick={() => openCompose()}
-        >
-          <ComposeIcon size={24} />
-        </button>
-      )}
-      <nav className="footer-nav" ref={footerRef}>
-        {/* 投稿ボタン: PC では左ナビレールの先頭に置いて押しやすく (CSS で PC のみ表示)。
-            モバイルは従来どおり右下の compose-fab を使う。表示可否は FAB と同じ
-            (composeFabAllowedOnPath = フォーム/認証画面では出さない) に揃える。 */}
+    <>
+      {/* 背景は .app-shell (z-index 1) の外に置く。中に入れると位置指定の無い本文より上に描かれる。 */}
+      <DeckSky />
+      <div className="app-shell">
+        <header className="header" ref={headerRef}>
+          <strong>あおぞらくえすと</strong>
+        </header>
+        <main className="content">
+          {/* ルートは lazy 分割 (main.tsx)。チャンク取得中の簡素なフォールバック。 */}
+          <Suspense fallback={<div style={{ padding: '1em', fontSize: '0.85em', color: 'var(--color-muted)' }}>読み込み中…</div>}>
+            <Outlet />
+          </Suspense>
+        </main>
         {showComposeFab && (
           <button
             type="button"
-            className={`footer-nav-item footer-nav-compose${composeOpen ? ' active' : ''}`}
+            className="compose-fab"
             aria-label="投稿する"
-            aria-pressed={composeOpen}
-            title="投稿する"
-            onClick={() => {
-              // 投稿カラムは workspace ('/') が描画する。別ルートに居たら '/' へ移って開く。
-              // workspace に居れば開閉トグル。
-              if (location.pathname !== '/') {
-                navigate('/');
-                openComposePane();
-              } else {
-                toggleComposePane();
-              }
-            }}
+            onClick={() => openCompose()}
           >
-            <ComposeIcon size={26} />
+            <ComposeIcon size={24} />
           </button>
         )}
-        {(session.status === 'signed-in' ? nav : navLoggedOut).map(({ to, label, icon: Icon, end, key, columnKind }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end ?? false}
-            aria-label={label}
-            title={label}
-            onClick={(e) => navClick(e, columnKind)}
-            className={({ isActive }) => {
-              // workspace 表示中は「いま見えているカラムの kind」を active に
-              // 反映する (モバイル横スワイプで位置が分かる)。
-              // columnKind を持たないタブ (自分/ブルスコン/設定) は従来通り
-              // isActive で判定する。
-              const active = activeWorkspaceKind !== null && columnKind !== undefined
-                ? columnKind === activeWorkspaceKind
-                : isActive;
-              return `footer-nav-item${active ? ' active' : ''}`;
-            }}
-          >
-            {/* バッジはアイコン基準で配置する。footer-nav はモバイルでは横長タブ、PC では
-                幅 56px の縦レール (44x44 の正方形タブ) になるため、タブ基準 (calc(50%-..))
-                だとレールで位置が破綻する。アイコン右上に固定すれば両レイアウトで成立する。 */}
-            <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <Icon size={26} />
-              {key === 'notifications' && unread > 0 && (
-                <span
-                  aria-label={`未読 ${unread} 件`}
-                  style={{
-                    position: 'absolute',
-                    top: -3,
-                    right: -4,
-                    width: 10,
-                    height: 10,
-                    borderRadius: 5,
-                    background: 'var(--color-notify-badge)',
-                    boxShadow: '0 0 0 2px var(--color-bg, #000)',
-                  }}
-                />
-              )}
-              {key === 'quests' && session.status === 'signed-in' && questActionable > 0 && (
-                // 自分のアクション待ち (承認 / 完了報告) 件数の赤カウントバッジ。
-                // @mention を見逃しても未対応が残っていれば常に見える。
-                <span
-                  aria-label={`対応待ちクエスト ${questActionable} 件`}
-                  style={{
-                    position: 'absolute',
-                    top: -6,
-                    right: -9,
-                    minWidth: 16,
-                    height: 16,
-                    padding: '0 4px',
-                    boxSizing: 'border-box',
-                    borderRadius: 8,
-                    background: 'var(--color-notify-badge)',
-                    color: '#fff',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    lineHeight: '16px',
-                    textAlign: 'center',
-                    boxShadow: '0 0 0 2px var(--color-bg, #000)',
-                  }}
-                >
-                  {questActionable > 9 ? '9+' : questActionable}
-                </span>
-              )}
-            </span>
-          </NavLink>
-        ))}
-      </nav>
-    </div>
+        <nav className="footer-nav" ref={footerRef}>
+          {/* 投稿ボタン: PC では左ナビレールの先頭に置いて押しやすく (CSS で PC のみ表示)。
+              モバイルは従来どおり右下の compose-fab を使う。表示可否は FAB と同じ
+              (composeFabAllowedOnPath = フォーム/認証画面では出さない) に揃える。 */}
+          {showComposeFab && (
+            <button
+              type="button"
+              className={`footer-nav-item footer-nav-compose${composeOpen ? ' active' : ''}`}
+              aria-label="投稿する"
+              aria-pressed={composeOpen}
+              title="投稿する"
+              onClick={() => {
+                // 投稿カラムは workspace ('/') が描画する。別ルートに居たら '/' へ移って開く。
+                // workspace に居れば開閉トグル。
+                if (location.pathname !== '/') {
+                  navigate('/');
+                  openComposePane();
+                } else {
+                  toggleComposePane();
+                }
+              }}
+            >
+              <ComposeIcon size={26} />
+            </button>
+          )}
+          {(session.status === 'signed-in' ? nav : navLoggedOut).map(({ to, label, icon: Icon, end, key, columnKind }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end ?? false}
+              aria-label={label}
+              title={label}
+              onClick={(e) => navClick(e, columnKind)}
+              className={({ isActive }) => {
+                // workspace 表示中は「いま見えているカラムの kind」を active に
+                // 反映する (モバイル横スワイプで位置が分かる)。
+                // columnKind を持たないタブ (自分/ブルスコン/設定) は従来通り
+                // isActive で判定する。
+                const active = activeWorkspaceKind !== null && columnKind !== undefined
+                  ? columnKind === activeWorkspaceKind
+                  : isActive;
+                return `footer-nav-item${active ? ' active' : ''}`;
+              }}
+            >
+              {/* バッジはアイコン基準で配置する。footer-nav はモバイルでは横長タブ、PC では
+                  幅 56px の縦レール (44x44 の正方形タブ) になるため、タブ基準 (calc(50%-..))
+                  だとレールで位置が破綻する。アイコン右上に固定すれば両レイアウトで成立する。 */}
+              <span style={{ position: 'relative', display: 'inline-flex' }}>
+                <Icon size={26} />
+                {key === 'notifications' && unread > 0 && (
+                  <span
+                    aria-label={`未読 ${unread} 件`}
+                    style={{
+                      position: 'absolute',
+                      top: -3,
+                      right: -4,
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      background: 'var(--color-notify-badge)',
+                      boxShadow: '0 0 0 2px var(--color-bg, #000)',
+                    }}
+                  />
+                )}
+                {key === 'quests' && session.status === 'signed-in' && questActionable > 0 && (
+                  // 自分のアクション待ち (承認 / 完了報告) 件数の赤カウントバッジ。
+                  // @mention を見逃しても未対応が残っていれば常に見える。
+                  <span
+                    aria-label={`対応待ちクエスト ${questActionable} 件`}
+                    style={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -9,
+                      minWidth: 16,
+                      height: 16,
+                      padding: '0 4px',
+                      boxSizing: 'border-box',
+                      borderRadius: 8,
+                      background: 'var(--color-notify-badge)',
+                      color: '#fff',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      lineHeight: '16px',
+                      textAlign: 'center',
+                      boxShadow: '0 0 0 2px var(--color-bg, #000)',
+                    }}
+                  >
+                    {questActionable > 9 ? '9+' : questActionable}
+                  </span>
+                )}
+              </span>
+            </NavLink>
+          ))}
+        </nav>
+      </div>
+    </>
   );
 }

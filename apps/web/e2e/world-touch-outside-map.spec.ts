@@ -6,11 +6,14 @@ import { tutorialEnv } from '../../edge/test/support/tutorial-env';
 import { handleMove } from '../../edge/src/battle-resolver';
 import { XP_EPOCH, type GameState } from '../../edge/src/game-state';
 import { worldOverlay, setInteriors, setNpcs, setGameQuests, setScenario, type NpcDef } from '@aozoraquest/core';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4190);
 
 // スマホでマップの下の黒い領域 (footer まで) からも移動スティックが効く (タップは無反応)。
 let vite: ViteDevServer;
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: {
       'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'),
@@ -18,8 +21,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:tutorialadmin'),
       'import.meta.env.VITE_EDGE_URL': JSON.stringify('/fixture-api'),
       'import.meta.env.VITE_EDGE_DID': JSON.stringify('did:web:fixture.invalid'),
-    }, server: { host: '127.0.0.1', port: 4182, strictPort: true } });
+    }, server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -87,7 +91,7 @@ test('マップの下の黒い領域: ドラッグで歩き、タップは何も
   try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('aq-world-onboarding-done', '1'));
-  await page.goto('http://127.0.0.1:4182/e2e/fixtures/world-shell.html');
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/world-shell.html`);
   const map = page.getByLabel('ワールドマップ', { exact: true });
   await expect(map).toBeVisible();
   const worldY = () => page.locator('[data-world-scroll]').getAttribute('data-world-y').then(Number);

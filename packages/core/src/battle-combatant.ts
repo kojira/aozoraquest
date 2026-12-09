@@ -7,10 +7,12 @@ import { type Archetype, type StatArray } from './types.js';
 import { JOBS_BY_ID } from './jobs.js';
 import { gearBonus, gearBonusFromGear, type GearBonus, type GearSelection } from './equipment.js';
 import { armorDye, weaponElement } from './gear-element.js';
+import { gearEffects } from './gear-passives.js';
 import { type Element } from './elements.js';
 import { type StatusId, type StatusInstance } from './statuses.js';
-import { BATTLE_TUNING } from './battle-tuning.js';
+import { BATTLE_TUNING, monsterStatFloorFor } from './battle-tuning.js';
 import { jobPassives } from './battle-job-skills.js';
+import { isNovice, NOVICE_STATS, NOVICE_VIT, type HeroClass } from './novice.js';
 
 // ─── 戦闘参加者 ─────────────────────────────────────────────
 
@@ -41,6 +43,10 @@ export interface Combatant {
   charging: boolean;
   /** 直前の行動が全体攻撃だった (モンスター用。D-PARTY-002 §12a: 全体攻撃を 2 ターン続けない)。 */
   lastAoe?: boolean;
+  /** ボスの型の位置 (D-ENDGAME-001。サーバーだけが持ち、画面へは送らない)。 */
+  pattern?: import('./battle-boss-pattern.js').PatternCursor;
+  /** drain の前ぶれのあとに、弱点の属性で受けた量。 */
+  weakDmg?: number;
   /** ぼうぎょの余韻 (残りターン数)。>0 の間は回避 +guardFocusDodge。
    *  防御した次のターンまで「相手の動きを読めている」状態。 */
   focus: number;
@@ -61,6 +67,10 @@ export interface Combatant {
   weaponElement?: Element;
   /** 防具の染まり (D-ELEM-001 §13a。属性 → 0〜1、合計 1 まで)。属性の攻撃の被ダメに掛かる。 */
   armorDye?: Partial<Record<Element, number>>;
+  /** 効かない属性 (MonsterDef.immune から。battle-element-immunity.ts)。 */
+  immuneElements?: Element[];
+  /** 自爆の前ぶれを出した (つぎの手番で自爆する。battle-self-destruct.ts)。 */
+  fuse?: boolean;
   /** 効かない状態異常 (MonsterDef.statusResist から)。applyStatus が付与しない。 */
   statusResist?: StatusId[];
   /** onLethal (覇王/不動) を戦闘中に発動済みか (#456)。物理致死を耐える切り札は 1 戦闘 1 回のみ。
@@ -71,7 +81,7 @@ export interface Combatant {
   monsterId?: string;
   /** 仲間の職と Lv (D-PARTY-001)。あれば resolveTurnMulti が allyAutoAction でとくぎを選ぶ。
    *  主人公・召喚・モンスターは未設定 (召喚は今のまま通常攻撃)。 */
-  job?: { archetype: Archetype; level: number };
+  job?: { archetype: HeroClass; level: number };
 }
 
 /** stats と HP/MP から Combatant を組む。HP/MP の導出は呼び出し側の責務 (プレイヤーと
@@ -101,10 +111,11 @@ export function makeCombatant(name: string, stats: StatArray, maxHp: number, max
 
 /** モンスターの戦闘値。stats は tier 係数の**乗算**でスケールする (プレイヤーとは別式)。
  *  HP/MP は MonsterDef の明示値 (全モンスターが持つ) を使い、無い場合だけ def/int から導出。 */
-export function monsterStats(stats: StatArray, tierFactor: number): StatArray {
+export function monsterStats(stats: StatArray, tierFactor: number, tier: number): StatArray {
   // モンスターは防具を持たないので def にも下駄を掛ける (プレイヤーとの非対称は statFloor 参照)。
-  // 下駄はモンスター専用の小さい値 (monsterStatFloor) — 詳細はその doc を参照 (#536)。
-  const s = (v: number) => Math.round(BATTLE_TUNING.monsterStatFloor + v * tierFactor);
+  // 下駄はモンスター専用の値で tier ごとの表 (monsterStatFloor) — 詳細はその doc を参照 (#536・D-BALANCE-002)。
+  const floor = monsterStatFloorFor(tier);
+  const s = (v: number) => Math.round(floor + v * tierFactor);
   return [s(stats[0]), s(stats[1]), s(stats[2]), s(stats[3]), s(stats[4])];
 }
 
@@ -114,7 +125,7 @@ export function monsterStats(stats: StatArray, tierFactor: number): StatArray {
  * 単一 17 → 両方 19)。gear がアプリ本則 (強化値つき個体)、equipIds は sim 用の簡易形。
  * どちらも無ければ null (呼び出し側は加算をスキップ)。
  */
-function gearFlatBonus(archetype: Archetype, equipIds?: readonly string[], gear?: GearSelection): GearBonus | null {
+function gearFlatBonus(archetype: HeroClass, equipIds?: readonly string[], gear?: GearSelection): GearBonus | null {
   // 「中身のある方」を採る。空の gear ({}) で equipIds を無視すると、両方渡した呼び出しで装備が
   // 黙って消える (実測 def 17 → 15)。空判定を equipIds 側と対称にしてこの罠を構造的に潰す。
   if (gear && Object.keys(gear).length > 0) return gearBonusFromGear(archetype, gear);
@@ -132,9 +143,12 @@ function gearFlatBonus(archetype: Archetype, equipIds?: readonly string[], gear?
  *
  * 式の意味は docs/19-overworld.md §6.4.5 を参照。
  */
-function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray) {
+function growthOf(archetype: HeroClass, jobLevel: number, baseStats?: StatArray) {
   const t = BATTLE_TUNING;
-  const job = JOBS_BY_ID[archetype].stats;
+  // 見習いは決まった低い素ステ (診断が無いので個人の rpgStats も無い。D-DIAG-GATE-001)。
+  const novice = isNovice(archetype);
+  const job = novice ? NOVICE_STATS : JOBS_BY_ID[archetype].stats;
+  if (novice) baseStats = undefined;
   // 個人 rpgStats はジョブ基準値とブレンドして使う (baseStatsPersonalWeight)。
   // 個人値 100% は極端プロフィールで勝率 0〜100% に割れる (issue #279)。
   const w = t.baseStatsPersonalWeight;
@@ -157,7 +171,7 @@ function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray)
     stat,
     /** たいりょく。**丸めた値**を返す — ステータス画面に出す たいりょく が HP を説明できる
      *  必要があるため (「たいりょく 4」なのに HP 13 では表示の意味が無い)。 */
-    vit: Math.round(JOBS_BY_ID[archetype].vit * gr),
+    vit: Math.round((novice ? NOVICE_VIT : JOBS_BY_ID[archetype].vit) * gr),
     /** MP の**生値** (装備ボーナス適用**前**の素の かしこさ 基準)。丸めるかどうかは呼び出し側が
      *  決める (playerCombatant だけが丸める)。`stat(3)` をそのまま使うので式は 1 つしかなく、
      *  `round(playerStatsAt.maxMp) === playerCombatant.maxMp` が `mpIntScale` の値に依らず
@@ -177,7 +191,7 @@ function growthOf(archetype: Archetype, jobLevel: number, baseStats?: StatArray)
  * Worker 側で同じ入力 (analysis レコード) から再導出する。
  */
 export function playerCombatant(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   displayName: string,
@@ -226,6 +240,9 @@ export function playerCombatant(
     if (wEl) c.weaponElement = wEl;
     const dye = armorDye(gear);
     if (Object.keys(dye).length > 0) c.armorDye = dye;
+    const fx = gearEffects(archetype, gear); // 貴重な装備のパッシブ・効かない状態 (D-RARE-GEAR-001)
+    if (fx.passives.length) c.passives = [...c.passives, ...fx.passives];
+    if (fx.statusResist.length) c.statusResist = fx.statusResist;
   }
   return c;
 }
@@ -248,7 +265,7 @@ export interface CombatStatsRaw {
  * playerCombatant」のテストで固定する。
  */
 export function playerStatsAt(
-  archetype: Archetype,
+  archetype: HeroClass,
   jobLevel: number,
   playerLevel: number,
   baseStats?: StatArray,
@@ -305,7 +322,7 @@ const STAT_GAIN_LABELS: Array<[keyof CombatStatsRaw, string]> = [
  * (job: (jF,pF)→(jT,pF) / player: (jT,pF)→(jT,pT)) と二重計上しない。
  */
 export function levelUpGains(
-  archetype: Archetype,
+  archetype: HeroClass,
   from: { jobLevel: number; playerLevel: number },
   to: { jobLevel: number; playerLevel: number },
   baseStats?: StatArray,

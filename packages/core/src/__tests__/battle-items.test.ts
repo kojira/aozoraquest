@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  BATTLE_TUNING,
   ITEMS,
   activeEquipment,
   activeItems,
@@ -79,11 +78,10 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
     expect(texts(s2)).toContain('やくそうを もっていない!');
   });
 
-  it('種類ごとに battleItemCarryMax まで持ちこめ、戦闘で使えない品は持ちこまない', () => {
+  it('持っている数だけ持ちこめ (上限なし。D-CARRY-001)、戦闘で使えない品は持ちこまない', () => {
     const s = solo({ 'nemuri-kona': 9, 'kemuri-dama': 1, herb: 5 });
-    expect(BATTLE_TUNING.battleItemCarryMax).toBe(2);
-    expect(s.battleItems).toEqual({ 'nemuri-kona': 2, 'kemuri-dama': 1 });
-    expect(battleItemsFrom({ 'nemuri-kona': 9, herb: 3, 'slime-drop': 4 })).toEqual({ 'nemuri-kona': 9 });
+    expect(s.battleItems).toEqual({ 'nemuri-kona': 9, 'kemuri-dama': 1 });
+    expect(battleItemsFrom({ 'nemuri-kona': 9, herb: 3, 'stone-water': 4 })).toEqual({ 'nemuri-kona': 9 });
   });
 
   it('群れで targetIndex=1 なら 2 体目にだけ効く', () => {
@@ -107,10 +105,10 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
 
   it('決着で使った数を materials から引く (やくそう・しずくもまとめて、0 は消す)', () => {
     const m = materialsAfterBattleUse(
-      { herb: 3, 'sky-dew': 1, 'nemuri-kona': 2, 'slime-drop': 4 },
+      { herb: 3, 'sky-dew': 1, 'nemuri-kona': 2, 'stone-water': 4 },
       { herbsUsed: 1, tonicsUsed: 1, battleItemsUsed: { 'nemuri-kona': 2 } },
     );
-    expect(m).toEqual({ herb: 2, 'slime-drop': 4 });
+    expect(m).toEqual({ herb: 2, 'stone-water': 4 });
   });
 
   it('古い封印 state (battleItems の欄なし) でも動き、item は たたかう に落ちる', () => {
@@ -160,9 +158,9 @@ describe('どうぐの検証 (validateItems)', () => {
     expect(bad({ battle: { effects: [{ kind: 'recoil', ratio: 0.1 }] } })).toThrow(/使えない効果/);
     expect(bad({ battle: { effects: [{ kind: 'cleanse', target: 'enemy' as 'self' }] } })).toThrow(/target/);
   });
-  it('price は 0 以上、desc は 60 字まで、shopTier は 1〜3', () => {
+  it('price は 0 以上、desc は 60 字まで、shopTier は 1〜6', () => {
     expect(bad({ price: { power: -1, materials: 0 } })).toThrow(/price/);
     expect(bad({ desc: 'あ'.repeat(61) })).toThrow(/desc/);
-    expect(bad({ shopTier: 4 as 1 })).toThrow(/shopTier/);
+    expect(bad({ shopTier: 7 as 1 })).toThrow(/shopTier/);
   });
 });

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { Archetype } from '@aozoraquest/core';
-import { getJobEquipment } from './job-equipment';
+import { isNovice, type HeroClass } from '@aozoraquest/core';
+import { getJobEquipment, jobColorOf } from './job-equipment';
 
 interface AvatarProps {
   src?: string | undefined;
@@ -8,14 +8,14 @@ interface AvatarProps {
   size?: number;
   style?: CSSProperties;
   /** 表示したい本人のジョブ。指定すると装備と accent リングが重なる。 */
-  archetype?: Archetype | null | undefined;
+  archetype?: HeroClass | null | undefined;
 }
 
 /**
  * 円形アバター。archetype を渡すとジョブに応じた装備アイコンを周囲に配置する。
  */
 export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarProps) {
-  const equipment = archetype ? getJobEquipment(archetype) : null;
+  const equipment = archetype && !isNovice(archetype) ? getJobEquipment(archetype) : null;
 
   const outer: CSSProperties = {
     position: 'relative',
@@ -57,6 +57,8 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
       decoding="async"
       style={img}
     />
+  ) : archetype ? (
+    <JobFace archetype={archetype} />
   ) : (
     <div aria-hidden style={{ width: '100%', height: '100%' }} />
   );
@@ -200,6 +202,46 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
           )}
         </>
       )}
+    </span>
+  );
+}
+
+/** 写真の無い人 (ギルドの仲間・アバター未設定の主人公) の顔。16×16 のドット絵の胸像で、服と背景はジョブの色 (#1071)。 */
+const FACE_ROWS = [
+  '................',
+  '.....HHHHHH.....',
+  '....HHHHHHHH....',
+  '...HHHHHHHHHH...',
+  '...HHSSSSSSHH...',
+  '...HSSSSSSSSH...',
+  '...HSSESSESSH...',
+  '...HSSESSESSH...',
+  '....SSSSSSSS....',
+  '....SSSMMSSS....',
+  '.....SSSSSS.....',
+  '.......SS.......',
+  '...BBBBBBBBBB...',
+  '..BBBBBBBBBBBB..',
+  '.BBBBBBBBBBBBBB.',
+  '.BBBBBBBBBBBBBB.',
+] as const;
+const FACE_FILL: Record<string, string> = { H: '#3a2a1e', S: '#f2c9a0', E: '#2a1a12', M: '#c2665a' };
+
+function JobFace({ archetype }: { archetype: HeroClass }) {
+  const color = jobColorOf(archetype);
+  return (
+    <svg data-job-face={archetype} aria-hidden viewBox="0 0 16 16" width="100%" height="100%" shapeRendering="crispEdges" style={{ display: 'block', background: '#1c1c28' }}>
+      <rect width={16} height={16} fill={color} opacity={0.35} />
+      {FACE_ROWS.flatMap((row, y) => [...row].map((ch, x) => (ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={ch === 'B' ? color : FACE_FILL[ch]} />)))}
+    </svg>
+  );
+}
+
+/** 一覧・「だれの？」用の小さな顔 (装備の飾りを付けない。行からはみ出さない)。写真が無ければジョブの顔。 */
+export function FaceIcon({ src, archetype, size = 20 }: { src?: string | null | undefined; archetype: HeroClass; size?: number }) {
+  return (
+    <span aria-hidden style={{ display: 'inline-block', width: size, height: size, minWidth: size, borderRadius: '50%', overflow: 'hidden', verticalAlign: 'middle', boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' }}>
+      {src ? <img src={src} alt="" width={size * 2} height={size * 2} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }} /> : <JobFace archetype={archetype} />}
     </span>
   );
 }

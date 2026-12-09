@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { p256 } from '@noble/curves/p256';
 import { base64urlnopad } from '@scure/base';
-import { readGuard, createGuard, advanceGuard, deleteGuard, BATTLE_GUARD_COLLECTION, type BattleGuard } from '../src/battle-guard';
+import { readGuard, createGuard, advanceGuard, deleteGuard, battleGuardCollection, type BattleGuard } from '../src/battle-guard';
 import { rkeyForDid } from '../src/game-state';
 import { writeServerTokens } from '../src/oauth-store';
 import type { ServerPdsEnv } from '../src/server-pds';
@@ -27,9 +27,17 @@ async function makeEnv(): Promise<ServerPdsEnv> {
 }
 
 const guard = (turn: number): BattleGuard => ({
-  did: DID, battleId: 'btl-1', turn, sealed: { s: 1 }, state: { hp: 10 }, pendingTurnSeed: 0x12345678, rewarded: true,
+  did: DID, battleId: 'btl-1', turn, sealed: { s: 1 }, state: { hp: 10 }, pendingTurnSeed: 0x12345678, seedNonce: "n1", rewarded: true,
   expiresAt: '', createdAt: '', updatedAt: '',
 });
+
+/** レコードの中の整数以外の数値 (最初の 1 つ)。 */
+function findFloat(v: unknown, path = ''): { path: string; value: number } | null {
+  if (typeof v === 'number') return Number.isInteger(v) ? null : { path, value: v };
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { const f = findFloat(v[i], `${path}[${i}]`); if (f) return f; } return null; }
+  if (v && typeof v === 'object') { for (const [k, x] of Object.entries(v)) { const f = findFloat(x, `${path}.${k}`); if (f) return f; } }
+  return null;
+}
 
 /** getRecord(public GET) + DPoP putRecord/deleteRecord の swapRecord CAS を実装するモック。 */
 function guardPds() {
@@ -45,6 +53,9 @@ function guardPds() {
     const b = JSON.parse(init.body as string) as { rkey: string; record?: unknown; swapRecord?: string | null };
     const cur = store.get(b.rkey);
     if (url.includes('putRecord')) {
+      // 本物の PDS と同じく、整数以外の数値を持つレコードは 400 で拒む (AT Protocol のデータモデル)。
+      const float = findFloat(b.record);
+      if (float) return json(400, { error: 'InvalidRequest', message: `Expected one of null, boolean, integer, string, cid, bytes, array or object value type (got ${float.value}) at $.record${float.path}` });
       if (b.swapRecord === null && cur) return json(400, { error: 'InvalidSwap' });
       if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
       const cid = `cid${++counter}`;
@@ -52,9 +63,11 @@ function guardPds() {
       return json(200, { uri: 'x', cid });
     }
     if (url.includes('deleteRecord')) {
-      if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
+      // 本物の PDS と同じく、無い記録を消すと swapRecord を見ずに 200 で commit なし (#1125)。
+      if (!cur) return json(200, {});
+      if (typeof b.swapRecord === 'string' && cur.cid !== b.swapRecord) return json(400, { error: 'InvalidSwap' });
       store.delete(b.rkey);
-      return json(200, {});
+      return json(200, { commit: { cid: 'cm', rev: 'r' } });
     }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;
@@ -74,7 +87,8 @@ describe('battle-guard (OAuth 権威書き込み)', () => {
     const r = await readGuard(env, DID);
     expect(r?.guard.battleId).toBe('btl-1');
     expect(m.store.has(rkeyForDid(DID))).toBe(true);
-    expect(BATTLE_GUARD_COLLECTION).toBe('app.aozoraquest.battleGuard');
+    expect(battleGuardCollection(env)).toBe('app.aozoraquest.battleGuard');
+    expect(battleGuardCollection({ ...env, ADMIN_NSID_ENV: 'dev' })).toBe('app.aozoraquest.dev.battleGuard');
   });
 
   it('既存があると createGuard は InvalidSwap (二重戦闘を作らせない)', async () => {
@@ -92,6 +106,31 @@ describe('battle-guard (OAuth 権威書き込み)', () => {
     expect(c1).not.toBe(c0);
     await expect(advanceGuard(env, NOW, guard(1), c0)).rejects.toMatchObject({ xrpcError: 'InvalidSwap' });
     await expect(advanceGuard(env, NOW, guard(2), c1)).resolves.toBeTruthy();
+  });
+
+  it('戦闘の state に小数 (防具の染まり armorDye 0.5 など) があっても書けて、読むと同じ値に戻る (#998)', async () => {
+    const env = await makeEnv();
+    const m = guardPds();
+    globalThis.fetch = m.fn;
+    const state = { turn: 0, player: { hp: 30, armorDye: { water: 0.5 } }, monster: { hp: 9, statuses: [{ id: 'atkDown', turns: 2, magnitude: 0.75 }] } };
+    const { cid } = await createGuard(env, NOW, { ...guard(0), state });
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ ...state, seed: expect.any(Number) }); // seed は読むときに作る (D-SEED-SECRET-001)
+    const next = { ...state, turn: 1, player: { hp: 25, armorDye: { water: 0.55 } } };
+    await advanceGuard(env, NOW, { ...guard(1), state: next }, cid);
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ ...next, seed: expect.any(Number) });
+  });
+
+  it('前の形のガードも読める: 印の無い記録 / state を JSON 文字列で書いた記録 (#1000)', async () => {
+    const env = await makeEnv();
+    const m = guardPds();
+    globalThis.fetch = m.fn;
+    // 前の形の記録 (seedNonce が無く種が書いてある)。書いてある種は使わず、作り直す (D-SEED-SECRET-001)。
+    const { pendingTurnSeed: _p, seedNonce: _n, ...old } = guard(3);
+    m.store.set(rkeyForDid(DID), { value: { ...old, pendingTurnSeed: 0x12345678, state: { hp: 10, seed: 42 } }, cid: 'old' });
+    expect((await readGuard(env, DID))?.guard).toEqual({ ...old, seedNonce: '', pendingTurnSeed: expect.any(Number), state: { hp: 10, seed: expect.any(Number) } });
+    expect((await readGuard(env, DID))?.guard.pendingTurnSeed).not.toBe(0x12345678);
+    m.store.set(rkeyForDid(DID), { value: { ...guard(4), state: JSON.stringify({ hp: 7, armorDye: { water: 0.5 } }) }, cid: 'json' });
+    expect((await readGuard(env, DID))?.guard.state).toEqual({ hp: 7, armorDye: { water: 0.5 }, seed: expect.any(Number) });
   });
 
   it('deleteGuard は CID 一致で削除 / 不一致は InvalidSwap', async () => {

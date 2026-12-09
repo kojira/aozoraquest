@@ -7,6 +7,7 @@ import { SessionContext } from '../../src/lib/session';
 import { AdminScenario } from '../../src/routes/admin-scenario';
 import { AppShell } from '../../src/components/app-shell';
 import '../../src/styles.css';
+import { serveAdminPdsFrom } from './admin-pds';
 
 async function call(op: string, params: unknown) {
   const response = await fetch('/scenario-fixture-pds', { method: 'POST', body: JSON.stringify({ op, params }) });
@@ -21,6 +22,7 @@ const agent = {
     getRecord: (p: unknown) => call('get', p), putRecord: (p: unknown) => call('put', p), listRecords: (p: unknown) => call('list', p),
   } } },
 } as unknown as Agent;
+serveAdminPdsFrom('/scenario-fixture-pds');
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={['/admin/scenario']}>
     <SessionContext.Provider value={{ status: 'signed-in', did: agent.assertDid, agent }}>

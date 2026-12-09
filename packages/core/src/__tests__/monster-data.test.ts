@@ -83,7 +83,7 @@ describe('モンスターのレコード差し替え (#419)', () => {
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', hp: 0 })])).toThrow(MonsterDataError);
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', stats: [1, 2, 3] as never })])).toThrow(MonsterDataError);
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', ability: 'caster' })])).toThrow(MonsterDataError); // spell なし
-    expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', drops: [{ item: 'slime-drop', chance: 2 }] })])).toThrow(MonsterDataError);
+    expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', drops: [{ item: 'stone-water', chance: 2 }] })])).toThrow(MonsterDataError);
   });
 
   it('**tier1 が 3 体を下回る差し替えは拒否** (遭遇が壊れて街から出られなくなる)', () => {
@@ -203,7 +203,7 @@ describe('複数の能力 (#592 段階 2)', () => {
     setMonsterOverrides([
       ...trio(1, 'a'),
       base({
-        id: 'combo', name: 'こんぼ', hp: 60, mp: 60, stats: [10, 5, 1, 20, 4],
+        id: 'combo', name: 'こんぼ', hp: 60, mp: 60, stats: [10, 5, 1, 20, 4], tier: 2, // tier1 の下駄 10 だと Lv1 の戦士が削れない (D-BALANCE-002)
         abilities: ['healer', 'charger'], skillName: 'ためどん',
         abilityParams: { healChance: 1, lowHpRatio: 0.6, chargeChance: 1 },
       }),
@@ -277,7 +277,7 @@ describe('どうぐ・装備のレコード差し替え (#420)', () => {
     const ok = { id: 'wp-a', name: 'a', slot: 'weapon', kind: 'common', bonus: {}, grade: 1, price: { power: 1, materials: 0 } } as const;
     expect(() => core.setItemOverrides({ items: [], equipment: [] })).toThrow(core.ItemDataError); // 0 品
     expect(() => core.setItemOverrides({ items: [], equipment: [ok, { ...ok }] as never })).toThrow(core.ItemDataError); // id 重複
-    expect(() => core.setItemOverrides({ items: [], equipment: [{ ...ok, grade: 5 }] as never })).toThrow(core.ItemDataError);
+    expect(() => core.setItemOverrides({ items: [], equipment: [{ ...ok, grade: 7 }] as never })).toThrow(core.ItemDataError); // grade は 1〜6
     expect(() => core.setItemOverrides({ items: [], equipment: [{ ...ok, bonus: { zzz: 1 } }] as never })).toThrow(core.ItemDataError);
     // **exclusive なのに jobOnly なし = 誰も装備できない品** は保存で弾く
     expect(() => core.setItemOverrides({ items: [], equipment: [{ ...ok, kind: 'exclusive' }] as never })).toThrow(core.ItemDataError);
@@ -295,10 +295,10 @@ describe('店のラインナップ上書き (#422)', () => {
     const beforeA = core.townShopStock(a, 0);
     const beforeB = core.townShopStock(b, 1);
 
-    core.setShopOverrides([{ x: a.x, y: a.y, equipment: ['wp-knife'], materialId: 'slime-drop' }]);
+    core.setShopOverrides([{ x: a.x, y: a.y, equipment: ['wp-knife'], theme: 'fire' }]);
     const afterA = core.townShopStock(a, 0);
     expect(afterA.equipment).toEqual(['wp-knife']);
-    expect(afterA.materialId).toBe('slime-drop');
+    expect(afterA.materialId).toBe('stone-fire');
     expect(afterA.consumables).toEqual(beforeA.consumables); // 指定しないフィールドは生成のまま
     expect(core.townShopStock(b, 1)).toEqual(beforeB); // 他の店は不変
 
@@ -309,10 +309,24 @@ describe('店のラインナップ上書き (#422)', () => {
   it('**未知の id は保存で弾く** (「並んでいるのに買えない店」を静かに作らない)', () => {
     const t = core.worldOverlay().towns[0]!;
     expect(() => core.setShopOverrides([{ x: t.x, y: t.y, equipment: ['zzz-nope'] }])).toThrow(core.ShopDataError);
-    expect(() => core.setShopOverrides([{ x: t.x, y: t.y, materialId: 'zzz' }])).toThrow(core.ShopDataError);
+    expect(() => core.setShopOverrides([{ x: t.x, y: t.y, exchange: [{ itemId: 'zzz', stones: 3 }] }])).toThrow(core.ShopDataError);
     expect(() => core.setShopOverrides([{ x: t.x, y: t.y }, { x: t.x, y: t.y }])).toThrow(core.ShopDataError); // 重複
     // 全体が落ちている (部分適用していない)
     expect(core.shopOverrides()).toEqual([]);
+  });
+
+  it('交換の品は 魔石 (stones) か どうぐ (cost) のどちらかで払う。どうぐの id・数・同じ品は保存で弾く (D-CARRY-001)', () => {
+    const t = core.worldOverlay().towns[0]!;
+    const at = (exchange: unknown) => () => core.setShopOverrides([{ x: t.x, y: t.y, exchange } as never]);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 4 } }])).not.toThrow();
+    expect(core.townExchange(t, 1).entries).toEqual([{ itemId: 'sky-dew', cost: { herb: 4 } }]);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 4 }, stones: 2 }])).toThrow(/stones か cost/);
+    expect(at([{ itemId: 'sky-dew' }])).toThrow(/stones か cost/);
+    expect(at([{ itemId: 'sky-dew', cost: {} }])).toThrow(/空/);
+    expect(at([{ itemId: 'sky-dew', cost: { zzz: 4 } }])).toThrow(/存在しない/);
+    expect(at([{ itemId: 'sky-dew', cost: { herb: 0 } }])).toThrow(/1〜99/);
+    expect(at([{ itemId: 'herb', cost: { herb: 4 } }])).toThrow(/同じ/);
+    core.setShopOverrides(null);
   });
 
   it('サーバー権威と同じ経路で効く (shopCraft が見る stock が変わる)', () => {

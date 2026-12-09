@@ -3,7 +3,7 @@ import {
   BATTLE_TUNING,
   summonMonster,
   battleXpFor,
-  baselineXp,
+  strengthXp,
   favoredMonsterFor,
   pickTrialTier,
   startBattle,
@@ -12,6 +12,7 @@ import {
   MONSTERS_BY_ID,
   ITEMS,
 } from '../battle.js';
+import { formulaStonesFor, stonesFor } from '../mana-stones.js';
 
 describe('summonMonster', () => {
   it('tier ごとのプールから決定的に選ぶ', () => {
@@ -38,21 +39,14 @@ describe('summonMonster', () => {
     expect(stray?.hp).toBeDefined();
   });
 
-  it('色違い強い版: tint + 専用素材 + レア出現 (spawnWeight<1) で差別化されている', () => {
-    // 強い版と専用素材の対応 (変種ごとに専用素材)
-    const variants: Array<[string, string]> = [
-      ['red-slime', 'red-jelly'],
-      ['dusk-bat', 'dusk-wing'],
-      ['crimson-shroom', 'crimson-spore'],
-    ];
-    for (const [id, mat] of variants) {
+  it('色違い強い版: tint + レア出現 (spawnWeight<1) で差別化されている (落とす魔石は 3 倍。D-MATERIAL-001)', () => {
+    for (const id of ['red-slime', 'dusk-bat', 'crimson-shroom']) {
       const m = MONSTERS_BY_ID[id];
       // tier は 6→8 段階になった (#536)。色違いは序盤帯 (tier1-2) にいることを固定する。
       expect(m?.tier).toBeLessThanOrEqual(2);
       expect(m?.tint).toMatch(/^#[0-9a-f]{6}$/i); // 色違い (明示色)
       expect(m?.spawnWeight).toBeLessThan(1); // 出現は base より稀
-      expect(m?.drops.some((d) => d.item === mat)).toBe(true); // 専用素材を落とす
-      expect(ITEMS[mat]).toBeDefined();
+      expect(stonesFor(m!)).toBe(3 * formulaStonesFor({ ...m!, spawnWeight: 1 }));
     }
     // そらいろスライムは最弱の練習敵 (式で最低クラスの XP)。強い版 (red-slime) より低い。
     expect(battleXpFor('sky-slime')).toBeLessThan(battleXpFor('red-slime'));
@@ -127,14 +121,12 @@ describe('summonMonster', () => {
     }
   });
 
-  describe('勝利 XP は式＋個別調整 (battleXpFor / baselineXp)', () => {
+  describe('勝利 XP (battleXpFor。式は xp-strength.test.ts)', () => {
     it('全モンスターの勝利 XP は 0 より大きい (式 or 個別上書き)', () => {
       for (const m of MONSTERS) expect(battleXpFor(m.id)).toBeGreaterThan(0);
     });
 
-    it('XP は敵の強さと連動する: 硬い敵ほど高い / 上位 tier ほど上限が高い (レア除く)', () => {
-      // tier1 内: 硬い ヒカリダケ > 最弱 そらいろスライム (HP 連動)
-      expect(battleXpFor('glow-shroom')).toBeGreaterThan(battleXpFor('sky-slime'));
+    it('上位 tier ほど上限が高い (レア除く)', () => {
       expect(new Set(MONSTERS.map((m) => battleXpFor(m.id))).size).toBeGreaterThan(1);
       // レアなジャックポット (はぐれメタル型) を除けば tier が上ほど上限が高い。閾値未満の
       // spawnWeight = 「tier 単調性の対象外にするレア敵」の境界 (stray=0.06 を除外)。
@@ -147,37 +139,11 @@ describe('summonMonster', () => {
       expect(maxOf(3)).toBeGreaterThan(maxOf(2));
     });
 
-    it('想定 Lv8 以上は xp を明示している (式は序盤校正なので省略すると過小になる — 回帰防止)', () => {
-      // baselineXp は序盤帯 (Lv1-6) 校正。強い敵で xp を省くと式が ~1/3〜1/8 に崩落するため、
-      // 上位は必ず明示 xp を持たせる契約 (レビュー ★★)。
-      // **tier ではなく想定 Lv で判定する** — #536 で tier が 8 段階になり、
-      // 旧 tier1 の敵が tier2 に移ったため、tier 基準だと弱い敵にも明示を強いてしまう。
-      for (const m of MONSTERS) {
-        if ((m.level ?? 1) >= 8) {
-          expect(m.xp, `${m.id} (Lv${m.level}) は xp を明示すべき`).toBeGreaterThan(0);
-          // 式より十分高い (明示の意味がある) ことも確認
-          expect(m.xp!).toBeGreaterThan(baselineXp(m));
-        }
-      }
-    });
-
-    it('式 baselineXp: 基準 HP + atk/agi から算出 (xp 省略時のフォールバック)', () => {
-      // tier1-6 の敵は #536 で全て xp を明示した (DQ の刻みに合わせるため。式まかせだと
-      // tier2 の敵が tier1 の敵より低い XP になる逆転が起きていた)。式は「xp を書かずに
-      // 敵を足したとき」の保険として残っているので、式そのものを直接検証する。
-      const def = MONSTERS_BY_ID['sky-slime']!;
-      const { xp: _omitted, ...noXp } = def;
-      expect(baselineXp(noXp)).toBeGreaterThan(0);
-      expect(baselineXp(noXp)).toBeLessThanOrEqual(3); // 低 HP なので低 XP
-      // 明示値があるときは式より明示が優先される
-      expect(battleXpFor('sky-slime')).toBe(def.xp);
-    });
-
     it('個別上書き: はぐれスライムは低 HP でも xp=100 (ジャックポット)、未知 id は xpWin', () => {
       expect(MONSTERS_BY_ID['stray-slime']!.xp).toBe(100);
       expect(battleXpFor('stray-slime')).toBe(100);
       // 低 HP なので式なら低 XP になる = 上書きが効いている証拠
-      expect(baselineXp(MONSTERS_BY_ID['stray-slime']!)).toBeLessThan(100);
+      expect(strengthXp(MONSTERS_BY_ID['stray-slime']!)).toBeLessThan(100);
       expect(battleXpFor('no-such-monster')).toBe(BATTLE_TUNING.xpWin);
     });
   });

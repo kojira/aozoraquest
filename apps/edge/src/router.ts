@@ -16,24 +16,27 @@ import { readState } from './game-state';
 import { handleClientMetadata, handleOAuthStart, handleOAuthStatus, handleOAuthCallback, type OAuthRoutesEnv } from './oauth-routes';
 import { claimXp, adminSetJobXp, adminGrantPower, spendPower, XpClaimError } from './xp-claim';
 import { shopCraft, shopBuy, shopSell, shopForge, shopDiscard, ShopError } from './shop';
-import { handleMove, handleTurn, handleTeleport, handleGear, handleReset, migrateInitState, playerLuk, ResolverError } from './battle-resolver';
+import { shopExchange } from './shop-exchange';
+import { handleMove, handleTurn, handleTeleport, handleGear, handleReset, migrateInitState, playerLukAndJob, ResolverError } from './battle-resolver';
 import { handleFieldSkill, handleItem } from './field-heal';
 import { handleSearch } from './field-search';
 import { signPosition, verifyPosition } from './world-token';
-import { handleQuestComplete, GameQuestError } from './game-quest';
+import { handleQuestComplete, GameQuestError } from './game-quest'; import { questRewardInput } from './quest-equipment';
 import { handleQuestAcceptWithBattle, handleStoryBattle } from './story-battle';
 import { handleInnRest } from './inn-rest';
+import { handleFieldReviveRoute } from './field-revive';
 import { handlePartyCandidates, handlePartyReroll, handlePartySet } from './party-route';
-import { handlePartyOrdersRoute } from './party-orders-route'; import { handleCasinoRoute } from './casino-route';
-import { ensureAuthoredWorld, handleAdminCache } from './world-authoring';
+import { handlePartyOrdersRoute } from './party-orders-route'; import { handleBattleCurrentRoute } from './battle-current'; import { handleCasinoRoute } from './casino-route'; import { handleMarketRoute } from './market-route'; import { handleShopSellGearRoute } from './shop-sell-gear';
+import { adminNsidRoot, ensureAuthoredWorld, handleAdminCache } from './world-authoring';
 import { handleAdminBlob, handleAdminData, type AdminDataEnv } from './admin-data';
 import { ServerWriteError } from './server-pds';
 import { isEdgeAdmin } from './oauth-config';
 import { readPdsUsage, opsRemaining, PUT_RECORD_POINTS } from './pds-usage';
 import { LXM, type Command } from '@aozoraquest/core';
+import type { AtprotoEndpointsEnv } from './atproto-endpoints';
 
 /** WORKER_DID / SERVER_DID / OAUTH_* / ADMIN_DIDS / OAUTH_TOKENS は OAuthRoutesEnv から継承。 */
-export interface Env extends OAuthRoutesEnv, AdminDataEnv {
+export interface Env extends OAuthRoutesEnv, AdminDataEnv, AtprotoEndpointsEnv {
   ENVIRONMENT?: string;
   /** カンマ区切り。空 or 未設定なら CORS 全許可 (dev 用)。production では必ず設定する */
   ALLOWED_ORIGINS?: string;
@@ -42,16 +45,6 @@ export interface Env extends OAuthRoutesEnv, AdminDataEnv {
 }
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
-
-/** リクエストの Origin から NSID prefix を決める (#363: edge は 1 デプロイで dev/prod を捌く)。
- *  client の VITE_NSID_ENV と一致させる: dev.aozoraquest.app→`app.aozoraquest.dev`、
- *  localhost→`app.aozoraquest.local`、本番→`app.aozoraquest`。 */
-function nsFromOrigin(req: Request): string {
-  const origin = req.headers.get('origin') ?? '';
-  if (origin.includes('dev.aozoraquest.app')) return 'app.aozoraquest.dev';
-  if (origin.includes('localhost') || origin.includes('127.0.0.1')) return 'app.aozoraquest.local';
-  return 'app.aozoraquest';
-}
 
 /** service auth の lexicon method (lxm)。エンドポイントごとに別値。 */
 const LXM_WHOAMI = LXM.whoami;
@@ -71,6 +64,7 @@ const LXM_SHOP_SELL = LXM.shopSell;
 const LXM_SHOP_BUY = LXM.shopBuy;
 const LXM_SHOP_FORGE = LXM.shopForge;
 const LXM_SHOP_DISCARD = LXM.shopDiscard;
+const LXM_SHOP_EXCHANGE = LXM.shopExchange;
 const LXM_POWER_SPEND = LXM.powerSpend;
 const LXM_ADMIN_PDS_USAGE = LXM.adminPdsUsage;
 const LXM_QUEST_ACCEPT = LXM.questAccept;
@@ -157,7 +151,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     // PDS へは書かない = 初回 move で確定)。initialized はレコード実在を表す。
     try {
       const rec = await readState(env, did);
-      const state = rec?.state ?? (await migrateInitState(did, new Date().toISOString(), nsFromOrigin(req)));
+      const state = rec?.state ?? (await migrateInitState(did, new Date().toISOString(), adminNsidRoot(env)));
       // 位置トークンも一緒に返す → client は初回から有効トークンを持て、初手 move の再同期/ワープを防ぐ。
       // mapId (#424) も載せる — 内部マップに居るまま再読み込みしたとき、
       // 初手 move がフィールド判定になって壁にめり込むのを防ぐ。
@@ -193,7 +187,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
         // index.ts の waitUntil ロードが間に合わず「倒したのに数えられない」が無言で起きるので待つ
         // (ロード済みならキャッシュ即返し。設計レビュー ★★)。
         await ensureAuthoredWorld(env, nowSec());
-        return cors(json(await handleTurn(env, did, body.battleId, body.turn, body.command as Command, nowSec(), nsFromOrigin(req), skillIndex, targetIndex, itemId, body.allies)), allowedOrigin);
+        return cors(json(await handleTurn(env, did, body.battleId, body.turn, body.command as Command, nowSec(), adminNsidRoot(env), skillIndex, targetIndex, itemId, body.allies)), allowedOrigin);
       }
       if (typeof body.dx !== 'number' || typeof body.dy !== 'number') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
       // **移動もワールドの読み込みを待つ。** ゲート (#424)・NPC (#425)・地図はここで効くので、
@@ -201,7 +195,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       // 「人がいない」が無言で起きる (実際に踏んだ)。ロード済みならキャッシュ即返しで
       // コストは乗らない。
       await ensureAuthoredWorld(env, nowSec());
-      return cors(json(await handleMove(env, did, body.dx, body.dy, typeof body.token === 'string' ? body.token : undefined, nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleMove(env, did, body.dx, body.dy, typeof body.token === 'string' ? body.token : undefined, nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
@@ -221,7 +215,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { x?: number; y?: number };
     if (typeof body.x !== 'number' || typeof body.y !== 'number') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      return cors(json(await handleTeleport(env, did, body.x, body.y, nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleTeleport(env, did, body.x, body.y, nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
@@ -243,7 +237,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     if (body.target !== undefined && typeof body.target !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
       if (body.target !== undefined) await ensureAuthoredWorld(env, nowSec()); // なじみの仲間は world.story にいる
-      return cors(json(await handleItem(env, did, body.item, nowSec(), nsFromOrigin(req), undefined, body.target)), allowedOrigin);
+      return cors(json(await handleItem(env, did, body.item, nowSec(), adminNsidRoot(env), undefined, body.target)), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
@@ -262,7 +256,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { caster?: unknown; skillId?: unknown; target?: unknown; rkey?: unknown };
     try {
       await ensureAuthoredWorld(env, nowSec()); // なじみの仲間は world.story にいる
-      return cors(json(await handleFieldSkill(env, did, body, nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleFieldSkill(env, did, body, nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
@@ -282,7 +276,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { gear?: unknown };
     if (typeof body.gear !== 'object' || body.gear === null) return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      return cors(json(await handleGear(env, did, body.gear as Parameters<typeof handleGear>[2], nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleGear(env, did, body.gear as Parameters<typeof handleGear>[2], nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
@@ -303,7 +297,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     try {
       // 置きアイテムは管理データ由来。コールドスタート直後に未ロードだと普段のしらべるに落ちてパワーを使う。
       await ensureAuthoredWorld(env, nowSec());
-      return cors(json(await handleSearch(env, did, typeof body.token === 'string' ? body.token : undefined, nowSec(), nsFromOrigin(req), undefined,
+      return cors(json(await handleSearch(env, did, typeof body.token === 'string' ? body.token : undefined, nowSec(), adminNsidRoot(env), undefined,
         typeof body.key === 'string' && body.key.length <= 128 ? body.key : undefined)), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
@@ -332,7 +326,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       // ユーザー PDS のパワー残高・冒険はじめの持ち物・開始位置が取り込まれないまま固定される
       // (以後 readState が null を返さないので migrateInitState は二度と走らない)。
       // 「世界を開く前にホームから投稿する」だけで踏む経路なので致命的。
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const result = await claimXp(env, did, { archetype: body.archetype, postUri: body.postUri }, nowSec(),
         (d, iso) => migrateInitState(d, iso, ns));
       return cors(json(result), allowedOrigin);
@@ -362,7 +356,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     }
     // 対象は自分のみ (他人の state は動かせない)。管理でも他人のデータは触らせない。
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const r = await adminSetJobXp(env, did, body.archetype, body.level, nowSec(), (d, iso) => migrateInitState(d, iso, ns));
       return cors(json(r), allowedOrigin);
     } catch (e) {
@@ -404,7 +398,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { reason?: unknown; key?: unknown };
     if (body.reason !== 'card-draw' || typeof body.key !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       return cors(json(await spendPower(env, did, { reason: body.reason, key: body.key }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
       if (e instanceof XpClaimError) return cors(json({ error: 'bad_request', reason: e.message }, e.status), allowedOrigin);
@@ -429,7 +423,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { amount?: unknown };
     if (typeof body.amount !== 'number') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       return cors(json(await adminGrantPower(env, did, body.amount, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
       if (e instanceof XpClaimError) return cors(json({ error: 'bad_request', reason: e.message }, e.status), allowedOrigin);
@@ -452,11 +446,11 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { itemId?: unknown; rkey?: unknown; token?: unknown };
     if (typeof body.itemId !== 'string' || typeof body.rkey !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const pos = positionFrom(env, body.token, did);
       // 強化値の抽選に効く luk はサーバーが出す (client 申告を使わない)。
-      const luk = await playerLuk(env, did, ns);
-      return cors(json(await shopCraft(env, did, { itemId: body.itemId, rkey: body.rkey, luk, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
+      const { luk, archetype } = await playerLukAndJob(env, did, ns);
+      return cors(json(await shopCraft(env, did, { itemId: body.itemId, rkey: body.rkey, luk, archetype, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
       if (e instanceof ShopError) return cors(json({ error: e.code ?? 'shop_error', message: e.message }, e.status), allowedOrigin);
       return cors(battleError(e), allowedOrigin);
@@ -479,7 +473,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       ? (body.rkeys as [string, string]) : null;
     if (!pair || typeof body.rkey !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const pos = positionFrom(env, body.token, did);
       return cors(json(await shopForge(env, did, { rkeys: pair, rkey: body.rkey, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
@@ -505,7 +499,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       ? (body.rkeys as string[]) : null;
     if (!rkeys || typeof body.rkey !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       return cors(json(await shopDiscard(env, did, { rkeys, rkey: body.rkey }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
       if (e instanceof ShopError) return cors(json({ error: e.code ?? 'shop_error', message: e.message }, e.status), allowedOrigin);
@@ -526,10 +520,10 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     } catch (e) {
       return cors(json({ error: 'unauthorized', reason: e instanceof ServiceAuthError ? e.message : 'verify_failed' }, 401), allowedOrigin);
     }
-    const body = (await req.json().catch(() => ({}))) as { questId?: unknown; token?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { questId?: unknown; token?: unknown; choice?: unknown };
     if (typeof body.questId !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       // コールドスタート直後だと定義が未ロードで「そのクエストは無い」に落ちるので、ここは待つ
       // (TTL 内はキャッシュ即返しでコスト無し)。
       await ensureAuthoredWorld(env, nowSec());
@@ -537,7 +531,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       const posToken = typeof body.token === 'string' ? body.token : undefined;
       return cors(json(accept
         ? await handleQuestAcceptWithBattle(env, did, body.questId, posToken, nowSec(), ns)
-        : await handleQuestComplete(env, did, body.questId, nowSec(), init, posToken)), allowedOrigin);
+        : await handleQuestComplete(env, did, body.questId, nowSec(), init, posToken, questRewardInput(did, ns, body.choice))), allowedOrigin);
     } catch (e) {
       if (e instanceof GameQuestError) return cors(json({ error: e.code ?? 'quest_error', message: e.message }, e.status), allowedOrigin);
       return cors(battleError(e), allowedOrigin);
@@ -559,7 +553,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     if (typeof body.npcId !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
       await ensureAuthoredWorld(env, nowSec());
-      return cors(json(await handleStoryBattle(env, did, body.npcId, typeof body.token === 'string' ? body.token : undefined, nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleStoryBattle(env, did, body.npcId, typeof body.token === 'string' ? body.token : undefined, nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       if (e instanceof GameQuestError) return cors(json({ error: e.code ?? 'quest_error', message: e.message }, e.status), allowedOrigin);
       return cors(battleError(e), allowedOrigin);
@@ -580,14 +574,18 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { token?: unknown };
     try {
       await ensureAuthoredWorld(env, nowSec());
-      return cors(json(await handleInnRest(env, did, typeof body.token === 'string' ? body.token : undefined, nowSec(), nsFromOrigin(req))), allowedOrigin);
+      return cors(json(await handleInnRest(env, did, typeof body.token === 'string' ? body.token : undefined, nowSec(), adminNsidRoot(env))), allowedOrigin);
     } catch (e) {
       return cors(battleError(e), allowedOrigin);
     }
   }
 
-  const partyOrders = await handlePartyOrdersRoute(req, url, env, nowSec(), nsFromOrigin(req), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (partyOrders) return partyOrders; // さくせん (D-PARTY-004)
-  const casino = await handleCasinoRoute(req, url, env, nowSec(), nsFromOrigin(req), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (casino) return casino; // カジノ (D-CASINO-001)
+  const battleCurrent = await handleBattleCurrentRoute(req, url, env, (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (battleCurrent) return battleCurrent; // 戦闘の読み直し (#1006)
+  const partyOrders = await handlePartyOrdersRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (partyOrders) return partyOrders; // さくせん (D-PARTY-004)
+  const casino = await handleCasinoRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (casino) return casino; // カジノ (D-CASINO-001)
+  const revive = await handleFieldReviveRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (revive) return revive; // ほこら・フィールドのどうぐ (D-REVIVE-001)
+  const market = await handleMarketRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (market) return market; // 装備を街で売る (D-MARKET-001)
+  const sellGear = await handleShopSellGearRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (sellGear) return sellGear; // 装備を店に うる (D-GEAR-SELL-001)
   // パーティの編成・ギルドの候補・候補の引き直し (D-PARTY-001 / D-PARTY-002)。ギルドの受付のそばにいるかは edge が確かめる。
   if (req.method === 'POST' && LXM_PARTY_BY_PATH[url.pathname]) {
     const token = bearer(req);
@@ -602,7 +600,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     if (typeof body.guild !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
       await ensureAuthoredWorld(env, nowSec());
-      const pos = typeof body.token === 'string' ? body.token : undefined, ns = nsFromOrigin(req);
+      const pos = typeof body.token === 'string' ? body.token : undefined, ns = adminNsidRoot(env);
       if (url.pathname === '/api/party/candidates') return cors(json(await handlePartyCandidates(env, did, body.guild, pos, nowSec(), ns)), allowedOrigin);
       if (url.pathname === '/api/party/reroll') return cors(json(await handlePartyReroll(env, did, body.guild, body.rkey, pos, nowSec(), ns)), allowedOrigin);
       return cors(json(await handlePartySet(env, did, body.guild, body.ids, pos, nowSec(), ns, body.payOverLevel, body.rkey)), allowedOrigin);
@@ -625,11 +623,34 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
     const body = (await req.json().catch(() => ({}))) as { itemId?: unknown; rkey?: unknown; token?: unknown };
     if (typeof body.itemId !== 'string' || typeof body.rkey !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const pos = positionFrom(env, body.token, did);
       // 値段と品揃えは管理データ (world.items) にしか無い。コールド isolate でも読み込みを待つ。
       await ensureAuthoredWorld(env, nowSec());
       return cors(json(await shopBuy(env, did, { itemId: body.itemId, rkey: body.rkey, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
+    } catch (e) {
+      if (e instanceof ShopError) return cors(json({ error: e.code ?? 'shop_error', message: e.message }, e.status), allowedOrigin);
+      return cors(battleError(e), allowedOrigin);
+    }
+  }
+
+  // 魔石の交換 (D-MATERIAL-001)。町の魔石だけで買う。品と数はサーバーが町のデータから決める。
+  if (req.method === 'POST' && url.pathname === '/api/shop/exchange') {
+    const token = bearer(req);
+    if (!token) return cors(json({ error: 'missing_token' }, 401), allowedOrigin);
+    let did: string;
+    try {
+      ({ iss: did } = await verifyServiceAuth(token, { audience: env.WORKER_DID ?? 'did:web:edge.aozoraquest.app', lxm: LXM_SHOP_EXCHANGE }));
+    } catch (e) {
+      return cors(json({ error: 'unauthorized', reason: e instanceof ServiceAuthError ? e.message : 'verify_failed' }, 401), allowedOrigin);
+    }
+    const body = (await req.json().catch(() => ({}))) as { id?: unknown; rkey?: unknown; token?: unknown };
+    if (typeof body.id !== 'string' || typeof body.rkey !== 'string') return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
+    try {
+      const ns = adminNsidRoot(env);
+      const pos = positionFrom(env, body.token, did);
+      await ensureAuthoredWorld(env, nowSec());
+      return cors(json(await shopExchange(env, did, { id: body.id, rkey: body.rkey, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {
       if (e instanceof ShopError) return cors(json({ error: e.code ?? 'shop_error', message: e.message }, e.status), allowedOrigin);
       return cors(battleError(e), allowedOrigin);
@@ -652,7 +673,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     }
     try {
-      const ns = nsFromOrigin(req);
+      const ns = adminNsidRoot(env);
       const pos = positionFrom(env, body.token, did);
       return cors(json(await shopSell(env, did, { materialId: body.materialId, count: body.count, rkey: body.rkey, ...(pos ? { pos } : {}) }, nowSec(), (d, iso) => migrateInitState(d, iso, ns))), allowedOrigin);
     } catch (e) {

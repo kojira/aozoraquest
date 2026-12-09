@@ -107,19 +107,27 @@ const APPLY: Record<AdminWorldRecordName, (value: unknown) => Promise<void> | vo
   dialogue: (v) => { if (v != null) setDialogue(v as DialogueData); },
 };
 
-/** 全 world.* レコードを決まった順に読んで適用する。地図が読めなければ同梱の地図に倒す。 */
+/** 全 world.* レコードを同時に読み、決まった順に適用する。地図が読めなければ同梱の地図に倒す。 */
 export async function loadAdminWorld(
   fetchRecord: AdminWorldRecordFetch,
   onError: (name: AdminWorldRecordName, e: unknown) => void,
   cache?: AdminWorldRecordCache,
 ): Promise<void> {
+  // **読みは全部同時に始め、適用は決まった順に 1 つずつ** (D-MOVE-PERF-001)。順に読むと 15 往復ぶん
+  // (edge で 3〜5 秒) かかっていた。適用の順 (characters が先、quests は npcs の後 …) はそのまま。
+  const reads = new Map(ADMIN_WORLD_RECORDS.map((name) => {
+    const p = Promise.resolve().then(() => fetchRecord(name));
+    p.catch(() => {}); // 適用の順が来るまでに失敗しても unhandled にしない (下で受ける)
+    return [name, p] as const;
+  }));
+  const prefetched: AdminWorldRecordFetch = (name) => reads.get(name)!;
   for (const name of ADMIN_WORLD_RECORDS) {
     if (cache?.names.includes(name)) {
-      await loadCachedRecord(name, fetchRecord, onError, cache);
+      await loadCachedRecord(name, prefetched, onError, cache);
       continue;
     }
     try {
-      await APPLY[name](await fetchRecord(name));
+      await APPLY[name](await prefetched(name));
     } catch (e) {
       onError(name, e);
       if (name === 'map') await loadStaticWorldMap().catch(() => {});

@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { MONSTERS, setGameQuests, setNpcs, setStory, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
+import { EQUIPMENT, MONSTERS, activeItems, setCharacters, setGameQuests, setItemOverrides, setNpcs, setStory, type EquipmentDef, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
+import { WorldServerError } from './world-server';
 import { guildReception } from './npc-talk';
 import { PARTY_LINES } from './party-lines';
 import { useNpcQuestTalk } from './use-npc-quest-talk';
+import { guildQuests, rankState } from './adventurer-rank-test-quests';
+
+const accept = vi.hoisted(() => vi.fn());
+const complete = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/world-server', async (orig) => ({ ...(await orig<typeof import('@/lib/world-server')>()), serverQuestAccept: accept, serverQuestComplete: complete }));
 
 const MON = MONSTERS[0]!;
 const quest = (id: string, title: string): GameQuestDef => ({ id, title, npcId: 'desk', intro: ['たのむ'], done: ['ありがとう'], objective: { kind: 'defeat', monsterId: MON.id, count: 1 } });
@@ -39,35 +45,75 @@ describe('useNpcQuestTalk ギルドの「依頼を見る」', () => {
   });
 });
 
-describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001)', () => {
+describe('useNpcQuestTalk ギルドの「なかまを さがす」(D-PARTY-001 / D-RANK-001)', () => {
   const GUILD: NpcDef = { ...DESK, guildReception: true };
-  const flagsRef = { current: [] as string[] };
   const renderWith = () => renderHook(() => useNpcQuestTalk({
-    agent: null, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef, materialsRef: { current: {} },
+    agent: null, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
     applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
   }));
-  beforeEach(() => { setNpcs([GUILD]); setStory({ recruits: [{ id: 'r', name: 'カイト', archetype: 'warrior', guild: 'desk', line: 'よろしく。' }] }); });
-  afterEach(() => { setStory(null); setNpcs(null); flagsRef.current = []; });
+  beforeEach(() => { setNpcs([GUILD]); setGameQuests(guildQuests(GUILD.id)); setStory({ recruits: [{ id: 'r', name: 'カイト', archetype: 'warrior', guild: 'desk', line: 'よろしく。' }] }); });
+  afterEach(() => { setStory(null); setGameQuests(null); setNpcs(null); });
   const labels = (r: ReturnType<typeof renderWith>['result']) => r.current.npcChoices?.map(c => c.label);
+  const pick = (r: ReturnType<typeof renderWith>['result'], label: string) => act(() => { void r.current.npcChoices!.find(c => c.label === label)!.onSelect(); });
 
-  it('第1章の終わり (futaba_letter_done) から出る。ガチャ (D-PARTY-002) では名前つきの冒険者がいなくても毎日来るので出る', () => {
+  it('ランク 1 でも出て、選ぶと ランク 2 まで あと いくつ かを話す (編成画面は開かない)', () => {
     const { result } = renderWith();
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
-    expect(labels(result)).not.toContain('なかまを さがす');
-    flagsRef.current = ['futaba_letter_done'];
-    act(() => result.current.setNpcTalk(guildReception(GUILD)));
-    expect(labels(result)).toEqual(['依頼を見る', '報告する', 'なかまを さがす', '話す', 'やめる']);
-    setStory({ recruits: [] });
-    act(() => result.current.setNpcTalk(guildReception(GUILD)));
-    expect(labels(result)).toContain('なかまを さがす');
+    expect(labels(result)).toEqual([`依頼を見る(${guildQuests(GUILD.id).length})`, '報告する', 'なかまを さがす', '話す', 'やめる']);
+    pick(result, 'なかまを さがす');
+    expect(result.current.npcTalk?.guild).toBe('message');
+    const r2 = rankState(2);
+    expect(result.current.npcTalk?.lines).toEqual([`なかまを つれて いけるのは 冒険者ランク 2 から。ギルドの依頼を あと ${r2.questsDone.length} こ こなして、戦いに あと ${r2.battleWins} かい 勝ってね。`]);
   });
 
-  it('選ぶと guild: party の段になる (編成画面を開く)', () => {
-    flagsRef.current = ['futaba_letter_done'];
+  it('ランク 2 から 選ぶと guild: party の段になる (編成画面を開く)。ガチャ (D-PARTY-002) では名前つきの冒険者がいなくても出る', () => {
     const { result } = renderWith();
+    act(() => result.current.setQuest({ activeQuests: [], done: rankState(2).questsDone, battleWins: rankState(2).battleWins, adventurerRank: 2 }));
+    setStory({ recruits: [] });
     act(() => result.current.setNpcTalk(guildReception(GUILD)));
-    act(() => { void result.current.npcChoices!.find(c => c.label === 'なかまを さがす')!.onSelect(); });
+    pick(result, 'なかまを さがす');
     expect(result.current.npcTalk?.guild).toBe('party');
+  });
+});
+
+describe('useNpcQuestTalk ギルドの依頼の報告で冒険者ランクが上がる (D-RANK-001・D-RANK-002)', () => {
+  const GUILD: NpcDef = { ...DESK, guildReception: true };
+  beforeEach(() => { setNpcs([GUILD]); setGameQuests(guildQuests(GUILD.id)); complete.mockReset(); });
+  afterEach(() => { setGameQuests(null); setNpcs(null); });
+  const report = async (r: { current: ReturnType<typeof useNpcQuestTalk> }) => {
+    act(() => r.current.setNpcTalk(guildReception(GUILD)));
+    act(() => { void r.current.npcChoices!.find(c => c.label.startsWith('報告する'))!.onSelect(); });
+    await act(async () => { await r.current.npcChoices![0]!.onSelect(); });
+  };
+  const hook = () => renderHook(() => useNpcQuestTalk({
+    agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
+    applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
+  }));
+  const r2 = rankState(2), r3 = rankState(3);
+
+  it('サーバーがランクを上げた報告で、受付が その場で「おめでとう！」と なかまの枠が ひらいたことを言う。上がらない報告では言わない', async () => {
+    const before = r2.questsDone.slice(0, -1);
+    const last = r2.questsDone.at(-1)!;
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: last, progress: 0 }], done: before, battleWins: r2.battleWins, adventurerRank: 1 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...before, last], battleWins: r2.battleWins, adventurerRank: 2, power: 1, materials: {} });
+    await report(result);
+    expect(result.current.npcTalk?.lines).toEqual(['ありがとう', 'おめでとう！ 冒険者ランクが 2 に あがったよ。', 'なかまを もう ひとり つれて いけるよ。']);
+    const next = r3.questsDone[r2.questsDone.length]!;
+    act(() => result.current.setQuest({ activeQuests: [{ id: next, progress: 0 }], done: r2.questsDone, battleWins: r2.battleWins, adventurerRank: 2 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...r2.questsDone, next], battleWins: r2.battleWins, adventurerRank: 2, power: 1, materials: {} });
+    await report(result);
+    expect(result.current.npcTalk?.lines).toEqual(['ありがとう']);
+  });
+
+  it('依頼は そろったが 勝ちが足りない報告では、受付が「あとは 戦いの けいけんだね（あと N 勝）」と言う', async () => {
+    const before = r2.questsDone.slice(0, -1);
+    const last = r2.questsDone.at(-1)!;
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: last, progress: 0 }], done: before, battleWins: 0, adventurerRank: 1 }));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [...before, last], battleWins: 0, adventurerRank: 1, power: 1, materials: {} });
+    await report(result);
+    expect(result.current.npcTalk?.lines).toEqual(['ありがとう', `依頼は じゅうぶん。あとは 戦いの けいけんだね（あと ${r2.battleWins} 勝）。`]);
   });
 });
 
@@ -94,10 +140,10 @@ describe('useNpcQuestTalk 受付のメニューと「話す」', () => {
   it('依頼を見る・報告する に件数を半角かっこで出す。0件なら件数なし。個人の頼みごとは 依頼を見る に数えない', () => {
     const { result } = renderGuild();
     act(() => result.current.setNpcTalk(guildReception(FUTABA)));
-    expect(result.current.npcChoices?.map(c => c.label)).toEqual(['依頼を見る(1)', '報告する', '話す', 'やめる']);
+    expect(result.current.npcChoices?.map(c => c.label)).toEqual(['依頼を見る(1)', '報告する', 'なかまを さがす', '話す', 'やめる']);
     act(() => result.current.setQuest({ activeQuests: [{ id: 'futaba-letter', progress: 0 }], done: [] }));
     act(() => result.current.setNpcTalk(guildReception(FUTABA)));
-    expect(result.current.npcChoices?.map(c => c.label)).toEqual(['依頼を見る(1)', '報告する(1)', '話す', 'やめる']);
+    expect(result.current.npcChoices?.map(c => c.label)).toEqual(['依頼を見る(1)', '報告する(1)', 'なかまを さがす', '話す', 'やめる']);
   });
 
   it('依頼を見る は個人の頼みごとを出さない', () => {
@@ -144,3 +190,83 @@ describe('useNpcQuestTalk 受付のメニューと「話す」', () => {
     expect(result.current.npcChoices?.map(c => c.label)).toEqual(['ことりのおれい（やくそうを1こ (0/1)）', '戻る']);
   });
 });
+
+describe('useNpcQuestTalk 受注の知らせ (I-01)', () => {
+  const GUILD: NpcDef = { ...DESK, guildReception: true };
+  const named: GameQuestDef = { ...quest('feather', '{c:homura}の はね'), npcId: 'desk' };
+  beforeEach(() => {
+    setCharacters([{ id: 'homura', name: 'ほむら' }]);
+    setNpcs([GUILD]); setGameQuests([named]);
+    accept.mockReset(); accept.mockResolvedValue({ activeQuests: [{ id: 'feather', progress: 0 }], questsDone: [] });
+  });
+  afterEach(() => { setGameQuests(null); setNpcs(null); setCharacters(null); });
+
+  it('地図の下の知らせとギルドの会話で、クエスト名の {c:id} を名前にする', async () => {
+    const notices: (string | null)[] = [];
+    const { result } = renderHook(() => useNpcQuestTalk({
+      agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: {} },
+      applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: (n) => { notices.push(n); }, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
+    }));
+    act(() => result.current.setNpcTalk(guildReception(GUILD)));
+    act(() => { void result.current.npcChoices!.find(c => c.label.startsWith('依頼を見る'))!.onSelect(); });
+    await act(async () => { await result.current.npcChoices!.find(c => c.label === '受注する')!.onSelect(); });
+    expect(notices).toContain('「ほむらの はね」を請け負った!');
+    expect(result.current.npcTalk?.lines[0]).toBe('『ほむらの はね』を請け負った！');
+  });
+});
+
+describe('useNpcQuestTalk 報酬の装備を選ぶ (D-RARE-GEAR-001)', () => {
+  const SWORD: EquipmentDef = { id: 'pc-t-sword', name: 'そらいろのつるぎ', slot: 'weapon', kind: 'sword', bonus: { atk: 7 }, grade: 1, price: { power: 0, materials: 0 }, precious: true };
+  const STAFF: EquipmentDef = { id: 'pc-t-staff', name: 'そらいろのつえ', slot: 'weapon', kind: 'staff', bonus: { atk: 5, int: 4 }, grade: 1, price: { power: 0, materials: 0 }, precious: true };
+  const PAINTER: NpcDef = { id: 'painter', name: 'えかき', x: 3, y: 3, lines: ['やあ'] };
+  const side: GameQuestDef = { id: 'side-paint-blue', title: '空色のえのぐ', npcId: 'painter', intro: ['たのむ'], done: ['ありがとう！'], objective: { kind: 'collect', itemId: 'herb', count: 1 }, reward: { power: 5, choices: [SWORD.id, STAFF.id] } };
+  beforeEach(() => {
+    setItemOverrides({ items: activeItems(), equipment: [...EQUIPMENT, SWORD, STAFF] });
+    setNpcs([PAINTER]); setGameQuests([side]);
+    complete.mockReset();
+  });
+  afterEach(() => { setGameQuests(null); setNpcs(null); setItemOverrides(null); });
+  const renderTalk = (archetype: string) => renderHook(() => useNpcQuestTalk({
+    agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: undefined }, flagsRef: { current: [] }, materialsRef: { current: { herb: 1 } },
+    applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
+    archetypeRef: { current: archetype },
+  }));
+
+  it('お礼のあとに、主人公の職に合う品だけを「名前（部位 値）」で出し、「あとで」を張りつける。選ぶと choice を送ってもらう', async () => {
+    complete.mockRejectedValueOnce(new WorldServerError('ほうびを えらんでほしい', 400, 'choice_required'));
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: [side.id], power: 10, materials: {}, rewarded: { power: 5, equipment: SWORD.id }, pieces: [{ rkey: 'quest-side-paint-blue', itemId: SWORD.id, level: 0 }] });
+    const { result } = renderTalk('guardian');
+    act(() => result.current.setQuest({ activeQuests: [{ id: side.id, progress: 0 }], done: [] }));
+    await act(async () => { result.current.openDirectNpc(PAINTER); });
+    expect(result.current.npcTalk?.lines).toEqual(['ありがとう！', 'おれいを ひとつ えらんでね。']);
+    expect(result.current.npcChoices!.map((c) => c.label)).toEqual(['そらいろのつるぎ（ぶき こうげき +7）', 'あとで']);
+    expect(result.current.npcChoices!.at(-1)!.pinned).toBe(true);
+    await act(async () => { await result.current.npcChoices![0]!.onSelect(); });
+    expect(complete).toHaveBeenLastCalledWith(expect.anything(), side.id, undefined, SWORD.id);
+    expect(result.current.npcTalk?.lines.at(-1)).toBe('そらいろのつるぎとあおぞらパワー5をもらった！');
+  });
+
+  it('「あとで」を選ぶと会話を閉じ、クエストは進行中のまま', async () => {
+    complete.mockRejectedValueOnce(new WorldServerError('ほうびを えらんでほしい', 400, 'choice_required'));
+    const { result } = renderTalk('mage');
+    act(() => result.current.setQuest({ activeQuests: [{ id: side.id, progress: 0 }], done: [] }));
+    await act(async () => { result.current.openDirectNpc(PAINTER); });
+    expect(result.current.npcChoices!.map((c) => c.label)).toEqual(['そらいろのつえ（ぶき こうげき +5 かしこさ +4）', 'あとで']);
+    act(() => { void result.current.npcChoices!.at(-1)!.onSelect(); });
+    expect(result.current.npcTalk).toBeNull();
+  });
+
+  it('合う品が 3 つ以上なら 2 品ずつのページにし、次へ・前へ を下端に張りつける', async () => {
+    complete.mockRejectedValueOnce(new WorldServerError('ほうびを えらんでほしい', 400, 'choice_required'));
+    setGameQuests([{ ...side, reward: { power: 5, choices: [SWORD.id, STAFF.id, 'wp-knife'] } }]);
+    const { result } = renderTalk('fighter'); // 剣・杖・共用 すべて装備できる
+    act(() => result.current.setQuest({ activeQuests: [{ id: side.id, progress: 0 }], done: [] }));
+    await act(async () => { result.current.openDirectNpc(PAINTER); });
+    expect(result.current.npcChoices!.map((c) => c.label)).toEqual([expect.stringContaining('そらいろのつるぎ'), expect.stringContaining('そらいろのつえ'), '次へ', 'あとで']);
+    act(() => { void result.current.npcChoices!.find((c) => c.label === '次へ')!.onSelect(); });
+    expect(result.current.npcChoices!.map((c) => c.label)).toEqual([expect.stringContaining('ナイフ'), '前へ', 'あとで']);
+    expect(result.current.npcChoices!.filter((c) => c.pinned).map((c) => c.label)).toEqual(['前へ', 'あとで']);
+    expect(result.current.quest.activeQuests).toEqual([{ id: side.id, progress: 0 }]);
+  });
+});
+

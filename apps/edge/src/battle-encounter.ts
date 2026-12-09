@@ -1,20 +1,22 @@
 /**
  * 遭遇の組み立てと封印 (sealEncounter)。battle-resolver.ts から移した (800 行の上限。D-PARTY-001)。
  * パーティの仲間 (GameState.party) を allies に並べる。ボスの強さは章の想定人数で合わせてあるので、仲間の数で HP を変えない (D-PARTY-002 §12)。
- * 台本負け (scripted) は 1 対 1 のまま (仲間は加わらない)。
+ * 台本負け (scripted) にも仲間が加わる (全員倒れて負ける。D-HOMURA-SHOW-001)。
  */
 import {
   startBattle, battleItemsFrom, jobLevelFromXp, playerLevelFromXp, partyCapacity, partyDefsOf, partyMembers, recruitById,
-  wrap, regionOf, tierForRegion, worldOverlay, BATTLE_TUNING, type Tier,
+  wrap, regionOf, regionFavorAffinity, questEncounterFocus, tierForRegion, bandForRegion, worldOverlay, BATTLE_TUNING, type Tier,
   type BattleState,
   WORLD_MAP_ID, WORLD_SIZE,
   interiorById,
   type StoryBattleDef,
 } from '@aozoraquest/core';
-import { entropyU32 } from './kuda';
-import { readGuard, createGuard, advanceGuard, type BattleGuard } from './battle-guard';
+import { guardTurnSeed, newSeedNonce } from './battle-guard-seed';
+import type { BattleGuard } from './battle-guard';
+import { cachedDiagnosis } from './diagnosis-cache';
+import { writeEncounterGuard } from './encounter-guard-write';
 import type { GameState, PartyState } from './game-state';
-import { DEFAULT_NS, jobXpOf, readDiagnosis, type ResolverEnv } from './battle-resolver';
+import { DEFAULT_NS, jobXpOf, type ResolverEnv } from './battle-resolver';
 
 /** ガードに封印する startBattle 由来のメタ (turn では state を使うが、報酬/撃破記録用に残す)。 */
 /** 遭遇タイルのキー。**mapId を含める** — フィールドと内部の同じ座標を別のマスとして扱う。
@@ -57,7 +59,9 @@ export type Guard = BattleGuard<SealedMeta, BattleState>;
 /** client 向けに BattleState から内部 seed を除去 (先読み防止 #348)。 */
 export function stripState(s: BattleState) {
   const { seed: _seed, ...rest } = s;
-  return rest;
+  // ボスの型の位置 (どの列の何手め) と drain の受けた量は画面へ送らない。見えるのは前ぶれのログだけ (D-ENDGAME-001)。
+  const hide = (c: BattleState['monster']) => { const { pattern: _p, weakDmg: _w, ...r } = c; return r; };
+  return { ...rest, monster: hide(rest.monster), ...(rest.enemies ? { enemies: rest.enemies.map(hide) } : {}) };
 }
 
 /** バトルガードの寿命 (秒)。各ターンで更新。切れたガードは move 時に flush = クラッシュしても
@@ -75,20 +79,10 @@ export interface EncounterInfo {
 /** 遭遇を成立させ snapshot を封印してガードを作る。位置は**権威** (move が渡す) = tier を選べない。
  *  `monsterSeed` は tile+30分枠+秘密から決定的 (置かれた敵)。client には返さない。export はテスト用。 */
 export async function sealEncounter(env: ResolverEnv, userDid: string, state: GameState, x: number, y: number, monsterSeed: number, now: number, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch, mapId: string = WORLD_MAP_ID, story?: StoryBattleDef): Promise<EncounterInfo> {
-  // 互いに依存しない外部往復 (診断 / kuda / 既存ガード) は同時に始める。直列だと遭遇する一歩だけ
-  // 応答が数百 ms〜秒遅れ、client の次の歩行が止まって「引っかかる」。
-  // 失敗は従来の順 (診断 → kuda → ガード) で返す = 診断未実施はガードの読みに失敗しても 409。
-  const [diag, seed, guardRead] = await Promise.allSettled([
-    readDiagnosis(userDid, ns, fetchImpl),
-    entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY }),
-    readGuard<SealedMeta, BattleState>(env, userDid),
-  ]);
-  if (diag.status === 'rejected') throw diag.reason;
-  if (seed.status === 'rejected') throw seed.reason;
-  if (guardRead.status === 'rejected') throw guardRead.reason;
-  const { archetype, baseStats, handle, playerXp } = diag.value;
-  const pendingTurnSeed = seed.value.value;
-  const existing = guardRead.value;
+  // 遭遇の 1 歩で待つ外部往復を減らす (D-MOVE-PERF-001)。診断は歩いている間に読んでおいた値を使い
+  // (diagnosis-cache)、戦いの記録の読み書きは応答の後に回す (encounter-guard-write)。
+  // 乱数はその場の CSPRNG (kuda は待たない。docs/21 §4.3 で kuda は任意。カジノは kuda のまま)。
+  const { archetype, baseStats, handle, playerXp } = await cachedDiagnosis(userDid, ns, fetchImpl);
   // 内部マップ (#424) は座標が 0〜127 のローカル系で region が常に 0 になるため、
   // 地域から tier を引くと**どの危険度を選んでも tier1 の敵しか出ない**。設定値を使う。
   const interior = mapId !== WORLD_MAP_ID ? interiorById(mapId) : undefined;
@@ -102,15 +96,26 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const spawn = worldOverlay().spawn;
   const distance = (a: number, b: number) => Math.min(wrap(a - b), WORLD_SIZE - wrap(a - b));
   const nearFutaba = mapId === WORLD_MAP_ID && Math.max(distance(x, spawn.x), distance(y, spawn.y)) <= 8;
+  // 戦闘に出る仲間は先に決める。群れの数 (D-PARTY-005) はこの人数で引き、同じ仲間を allies に並べる。
+  // 戦闘に出るのは冒険者ランクで連れていける人数まで (入れている順。D-RANK-001)。
+  const members = partyMembers(partyDefsOf(state.party, recruitById, jobLevel).slice(0, partyCapacity(state) - 1), jobLevel, partyCarryOf(state.party));
   const battle = startBattle(archetype, jobLevel, playerLevel, handle, tier, monsterSeed, state.materials['herb'] ?? 0, { hp: state.carryHp, mp: state.carryMp }, {
     baseStats, gear: state.gearSel, tonics: state.materials['sky-dew'] ?? 0, battleItems: battleItemsFrom(state.materials), vitalsVariance: BATTLE_TUNING.monsterVitalsVariance,
+    // 地域の相性 (docs/19)。フィールドだけ (内部マップは region が常に 0)。画面の「よく出る敵」と同じ値 (#1022)。町の地方はテーマの属性の敵 (D-MATERIAL-001)。
+    // 受注中の討伐依頼の敵は、依頼主の街のリージョンで出やすい (D-EARLY-001)。相性と同じくフィールドだけ。
+    // tier1 の早い帯 (D-BALANCE-003): ふたば・ほむら・こだまのまわりで顔ぶれと群れの数が変わる。
+    ...(mapId === WORLD_MAP_ID ? { affinity: regionFavorAffinity(tier, regionOf(x, y)), focus: questEncounterFocus(state.activeQuests, regionOf(x, y)), band: bandForRegion(regionOf(x, y)) } : {}),
     // ストーリー戦は定義の敵で固定 (ふたばの近くでも)。同じ敵を count 体。
-    // 群れ (D-PARTY-001) はパーティを組めるようになってから (partyCapacity > 1 = futaba_letter_done)。ふたばの近くとストーリー戦は今のまま。
-    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state.flags ?? []) > 1 ? { group: true } : {}),
+    // 群れ (D-PARTY-001) はパーティを組めるようになってから (冒険者ランク 2 = partyCapacity > 1。D-RANK-001)。数は戦闘に出る人数で決まる (D-PARTY-005)。
+    // ふたばの近くとストーリー戦は今のまま。
+    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state) > 1 ? { group: { partySize: 1 + members.length } } : {}),
   });
-  const party = story?.scripted ? [] : joinParty(battle, state, jobLevel);
+  const party = joinParty(battle, state, members);
   const rewarded = state.power >= BATTLE_TUNING.powerCost;
   const battleId = 'b' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // ターンの種は記録に書かず、秘密 + battleId + nonce + ターン番号から作る (D-SEED-SECRET-001)。
+  const seedNonce = newSeedNonce();
+  const pendingTurnSeed = guardTurnSeed(env, battleId, seedNonce, 0);
   const nowIso = new Date(now * 1000).toISOString();
   // move では毎歩ガードを読まない (ステートレス高速化)。**client は戦闘中は move しない**ので、ここに
   // 来た時点で既存ガードは必ず孤立 (戦闘を終えず離脱した残骸)。期限内でも破棄して新しい遭遇を成立させる。
@@ -120,19 +125,17 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const guard: Guard = {
     did: userDid, battleId, turn: 0, sealed: { archetype, tier, tile: tileKey(mapId, x, y), ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), baseStats: [...baseStats],
       ...(story ? { story: { battleId: story.id, winFlag: story.winFlag, ...(story.loseFlag ? { loseFlag: story.loseFlag } : {}) } } : {}),
-      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, rewarded,
+      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, seedNonce, rewarded,
     expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), createdAt: nowIso, updatedAt: nowIso,
   };
-  // 読んだ後に別の遭遇がガードを作った/置き換えたら InvalidSwap → 上位で 409 (二重戦闘を作らせない)。
-  if (existing) await advanceGuard(env, now, guard, existing.cid);
-  else await createGuard(env, now, guard);
+  // 既存の (孤立) ガードの読みと CAS の書き込みは encounter-guard-write が、応答の後に行う。
+  await writeEncounterGuard(env, now, guard);
   return { battleId, monsterId: battle.monsterId, state: stripState(battle), rewarded };
 }
 
-/** 仲間を allies に並べる (倒れた仲間・定義の消えた仲間は出ない)。仲間は自分の Lv で戦う (partyDefsOf。D-PARTY-002 §11)。
+/** 仲間を allies に並べる。members は partyMembers (倒れた仲間・定義の消えた仲間は出ない。仲間は自分の Lv で戦う。D-PARTY-002 §11)。
  *  戦闘に出た仲間の id を返す。 */
-function joinParty(battle: BattleState, state: GameState, jobLevel: number): string[] {
-  const members = partyMembers(partyDefsOf(state.party, recruitById, jobLevel), jobLevel, partyCarryOf(state.party));
+function joinParty(battle: BattleState, state: GameState, members: ReturnType<typeof partyMembers>): string[] {
   if (members.length === 0) return [];
   battle.allies = [battle.player, ...members.map((m) => m.combatant)];
   battle.enemies = battle.enemies ?? [battle.monster];

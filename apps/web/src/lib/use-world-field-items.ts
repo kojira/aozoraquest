@@ -1,19 +1,21 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
 import { BATTLE_TUNING, ITEMS, SEARCH_TUNING, regionOf, regionsAround, townAt, worldOverlay } from '@aozoraquest/core';
-import { serverItem, serverSearch, serverTeleport, WorldServerError, type ScenarioMessage } from '@/lib/world-server';
+import { serverItem, serverSearch, serverTeleport, WorldServerError, type ScenarioMessage, type ServerParty } from '@/lib/world-server';
+import { restedParty } from '@/lib/use-field-heal';
 import { placedSearchFreeAt, placedStateText, placedTakenText } from '@/lib/placed-search-text';
 import { piecesFromServer } from '@/lib/use-world-shop';
 import type { CraftedPiece } from '@/lib/crafting';
 import type { WipePhase } from '@/components/encounter-wipe';
 import type { WorldInventory } from '@/lib/use-world-inventory';
 import type { Vitals } from '@/lib/world-view';
+import { soundPlayer } from '@/lib/sound/sound-player';
 
 /**
  * フィールドで使う どうぐ (やくそう/そらのしずく/そらのはね) と しらべる、
  * そらのはね帰還のワイプ進行。消費と在庫はサーバーが確定し、応答で表示を同期する。
  */
-export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower, setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked, setCraftedPieces }: {
+export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower, setSearchMsg, setFeatherOpen, setWipe, fieldItemBlocked, setCraftedPieces, setParty }: {
   agent: Agent | null;
   did: string | null;
   combat: { maxHp: number; maxMp: number } | null;
@@ -37,6 +39,8 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
   fieldItemBlocked: () => boolean;
   /** 宝箱から装備が出たら所持個体を応答で更新する (D-CHEST-001)。 */
   setCraftedPieces: Dispatch<SetStateAction<CraftedPiece[]>>;
+  /** そらのはねで街に着いたら 仲間も休ませる (HUD の仲間の数字。D-HUD-PARTY-001)。 */
+  setParty: Dispatch<SetStateAction<ServerParty>>;
 }) {
   const { herbStock, setHerbStock, tonicStock, setTonicStock, featherStock, setFeatherStock, materialsRef, setMaterialsView, applyServerMaterials, subtractMaterial, openedRef } = inventory;
   /** そらのはね帰還のワイプ待ち (cover 完了時に onCoverDone がテレポートを実行する) */
@@ -80,6 +84,7 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
             setWs(wsRef.current);
             // そらのはね消費はサーバー確定 → 在庫を応答で同期。
             setFeatherStock(res.materials['sky-feather'] ?? 0);
+            setParty(restedParty);
             materialsRef.current = res.materials;
             setMaterialsView({ ...res.materials });
           })
@@ -90,7 +95,7 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
     }
     // エンカウントは serverMove が既に封印済み (battle は準備完了) なので覆い切ったら開くだけ。
     setWipe('reveal');
-  }, [scheduleSave, agent, materialsRef, moveBusyRef, setFeatherStock, setMaterialsView, setNotice, setWipe, setWs, tokenRef, wsRef]);
+  }, [scheduleSave, agent, materialsRef, moveBusyRef, setFeatherStock, setMaterialsView, setNotice, setParty, setWipe, setWs, tokenRef, wsRef]);
   const onRevealDone = useCallback(() => setWipe(null), [setWipe]);
   // hold タイムアウト (通常は到達しない。serverMove は遭遇 state を同期で返すので hold に入らない)。
   // 保険としてマップに開き直す。
@@ -99,8 +104,9 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
     setWipe('reveal');
   }, [setNotice, setWipe]);
 
-  // フィールドでやくそうを使う (移動せずに回復。消費の保存は TODO(W3) で DO に)
-  const useHerbOnField = useCallback((): string | void => {
+  // フィールドでやくそうを使う (移動せずに回復)。回復の量はサーバーが引く (幅と うん。D-HEAL-RANGE-001) ので、
+  // 応答の healed を出す。在庫は先に減らし、失敗なら戻す。
+  const useHerbOnField = useCallback(async (): Promise<string | void> => {
     if (!combat || herbStock <= 0) return;
     const cur = wsRef.current;
     if (!cur) return;
@@ -109,22 +115,26 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
       setNotice('HPは満タンだ。');
       return 'HPは満タンだ。';
     }
-    const heal = Math.round(combat.maxHp * BATTLE_TUNING.herbHealRatio);
-    const healed = Math.min(combat.maxHp, hpNow + heal);
-    // 楽観更新 (即応) → サーバー権威で確定 (在庫消費 + HP 回復を gameState に)。失敗ならロールバック。
+    if (!agent) return 'サーバーに つながらない';
     setHerbStock((n) => n - 1);
     subtractMaterial('herb', 1);
-    setWs({ ...cur, hp: healed >= combat.maxHp ? null : healed });
-    if (agent) void serverItem(agent, 'herb').then((res) => {
+    try {
+      const res = await serverItem(agent, 'herb');
       setHerbStock(res.materials['herb'] ?? 0);
       materialsRef.current = res.materials;
       setMaterialsView({ ...res.materials });
       setWs((s) => (s ? { ...s, hp: res.carryHp ?? null } : s));
-    }).catch((e) => { console.warn('[world] herb use failed', e); setHerbStock((n) => n + 1); setNotice('やくそうを使えなかった (通信エラー)。'); });
-    const m = `やくそうを使った! HPが${healed - hpNow}回復。`;
-    setNotice(m);
-    scheduleSave();
-    return m;
+      const m = `やくそうを使った! HPが${res.healed}回復。`;
+      setNotice(m);
+      scheduleSave();
+      return m;
+    } catch (e) {
+      console.warn('[world] herb use failed', e);
+      setHerbStock((n) => n + 1);
+      const m = 'やくそうを使えなかった (通信エラー)。';
+      setNotice(m);
+      return m;
+    }
   }, [combat, herbStock, agent, scheduleSave, subtractMaterial, materialsRef, setHerbStock, setMaterialsView, setNotice, setWs, wsRef]);
 
   // フィールドでそらのしずくを使う (MP 回復)
@@ -212,17 +222,19 @@ export function useWorldFieldItems({ agent, did, combat, inventory, wsRef, setWs
         if (res.openedSpots) openedRef.current = res.openedSpots;
         if (res.pieces) setCraftedPieces(piecesFromServer(res.pieces));
         if (res.scenarioMessages?.length) pendingNoticesRef.current = [...pendingNoticesRef.current, ...res.scenarioMessages];
+        soundPlayer.playSe(res.placed.kind === 'chest' ? 'chest' : 'item');
         setSearchMsg(placedTakenText(res.placed));
         return;
       }
       if (res.placedState) { setSearchMsg(placedStateText(res.placedState, res.hint)); return; }
       if (!res.found) { setSearchMsg(`あたりを調べたが、何もなかった… (残りパワー${res.power})`); return; }
       const isConsumable = res.found === 'herb' || res.found === 'sky-dew';
+      soundPlayer.playSe('item');
       setSearchMsg(`調べると、${ITEMS[res.found]?.name ?? res.found}を1つ見つけた! (${isConsumable ? 'どうぐ' : 'もちもの'}で確認 / 残りパワー${res.power})`);
     } catch (e) {
       console.warn('[world] search failed', e);
       // 持ち物がいっぱい: 宝箱は開けていない (あとで取りに戻れる)。
-      if (e instanceof WorldServerError && e.code === 'pieces_full') { pendingSearchRef.current = null; setSearchMsg('もちものが いっぱいだ。'); return; }
+      if (e instanceof WorldServerError && e.code === 'pieces_full') { pendingSearchRef.current = null; setSearchMsg('もちものが いっぱいだ。なんでも屋で うるか、すてて へらそう。'); return; }
       setSearchMsg('調べられなかった (通信エラー)。もう一度どうぞ。');
     }
   }, [agent, did, applyServerMaterials, flagsRef, openedRef, pendingNoticesRef, serverPowerRef, setCraftedPieces, setSearchMsg, setServerPower, tokenRef, wsRef]);

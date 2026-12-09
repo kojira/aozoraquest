@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { jobDisplayName, overLevelPower, partyCapacity, partyDefsOf, recruitById, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
+import { jobDisplayName, npcTownTier, overLevelPower, partyCapacity, partyDefsOf, recruitById, tierRecommendLabel, type AdventurerProgress, type NpcDef, type PartyAlly, type RecruitCandidate } from '@aozoraquest/core';
 import { ModalShell } from './world-item-modals';
 import { PartyMemberList, starText, type PartyLoad } from './party-modal';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
 import { PARTY_LINES } from '@/lib/party-lines';
-import { AllyNameButton, AllyStatusModal } from './ally-status-modal';
+import { AllyNameButton, StatusModal } from './status-modal';
+import { JobGuideButton, JobGuideModal } from './job-guide';
+import { FaceIcon } from './avatar';
+import { AdventurerRankPanel } from './adventurer-rank-panel';
+import { partyCountLine } from '@/lib/adventurer-rank-view';
 
 export { PARTY_LINES };
 
@@ -18,6 +22,7 @@ const newRkey = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) =>
  * はずす・いれかえるときは 1 回だけ確かめる (はずした仲間とは もう会えない)。
  * パワーを払って、今日の候補を引き直せる (§10)。パワーが足りなければボタンを押せない。
  * Lv の足りない人は「Lv N から」と「パワー◯で くわえる」(§14)。パワーが足りなければ押せない。払ったら残りのパワーを出しなおす。
+ * 上に冒険者ランクと なかまの枠 (ランク N で ひらく) を出す (D-RANK-001)。
  */
 export function GuildPartyModal({ guild, jobLevel, load, save, candidates, reroll, onClose }: {
   guild: NpcDef;
@@ -31,7 +36,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   reroll: (rkey: string) => Promise<ServerPartyCandidates>;
   onClose: () => void;
 }) {
-  const [data, setData] = useState<{ party: ServerParty; flags: string[] } | null>(null);
+  const [data, setData] = useState<{ party: ServerParty; rank: AdventurerProgress } | null>(null);
   const [offer, setOffer] = useState<ServerPartyCandidates | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const [swapIn, setSwapIn] = useState<RecruitCandidate | null>(null);
@@ -40,6 +45,8 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   const [busy, setBusy] = useState(false);
   /** つよさを開いている候補 (入ったときの Lv で見せる)。 */
   const [viewing, setViewing] = useState<RecruitCandidate | null>(null);
+  /** ジョブの せつめいを開いている候補 (D-JOB-GUIDE-001。パーティの組み方を選ぶため)。 */
+  const [guideOf, setGuideOf] = useState<RecruitCandidate | null>(null);
   const closeView = useCallback(() => setViewing(null), []);
   useEffect(() => {
     let live = true;
@@ -87,7 +94,7 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   // 今のデータに無い id (admin で消した冒険者) は数えず、送らない (edge も同じく落とす)。
   const members = data ? partyDefsOf(data.party, recruitById, jobLevel) : [];
   const ids = members.map((m) => m.id);
-  const cap = data ? partyCapacity(data.flags) - 1 : 0;
+  const cap = data ? partyCapacity(data.rank) - 1 : 0;
   const offered = (offer?.candidates ?? []).filter((c) => !ids.includes(c.id));
   const canReroll = !!offer && offer.power >= offer.rerollPower;
   const add = (c: RecruitCandidate) => {
@@ -111,8 +118,9 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
         )}
         {data && offer && (
           <>
+            <AdventurerRankPanel rank={data.rank} members={ids.length} />
             <section aria-label="いまの パーティ" style={{ marginBottom: '0.6em' }}>
-              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>いまの パーティ（{ids.length}/{Math.max(cap, 0)}）</div>
+              <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 2px' }}>{partyCountLine(data.rank, ids.length)}</div>
               <PartyMemberList party={data.party} jobLevel={jobLevel} right={(r) => swapIn
                 ? <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.map((id) => (id === r.id ? swapIn.id : id)), said: PARTY_LINES.joined(swapIn.name), pay: overLevelPower(swapIn.minLevel, jobLevel) > 0 })}>{r.name}と いれかえる</button>
                 : <button type="button" disabled={busy || !!parting} style={small} onClick={() => setParting({ who: r, ids: ids.filter((id) => id !== r.id), said: PARTY_LINES.left(r.name), pay: false })}>{r.name}を はずす</button>} />
@@ -121,13 +129,15 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
             <section aria-label={PARTY_LINES.heading}>
               <div style={{ fontSize: '0.8em', margin: '0 0 2px' }}>{PARTY_LINES.heading}</div>
               <div style={{ fontSize: '0.72em', ...muted, margin: '0 0 4px' }}>{PARTY_LINES.onceOnly}</div>
+              <div data-testid="tier-recommend" style={{ fontSize: '0.72em', ...muted, margin: '0 0 4px' }}>{tierRecommendLabel(npcTownTier(guild))}</div>
               {offered.length === 0 ? <p style={{ fontSize: '0.85em', margin: '0.2em 0' }}>{PARTY_LINES.goneToday}</p> : offered.map((c) => {
                 const price = overLevelPower(c.minLevel, jobLevel);
                 const locked = price > 0;
                 return (
                   <div key={c.id} data-candidate style={{ display: 'flex', alignItems: 'center', gap: '0.5em', padding: '0.35em 0.4em', margin: '0 0 4px', fontSize: '0.85em' }}>
+                    <FaceIcon archetype={c.archetype} size={28} />
                     <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                      <AllyNameButton name={c.name} onOpen={() => setViewing(c)} /> <span style={muted}>{jobDisplayName(c.archetype)} Lv{c.level}</span> <span aria-label={`★${c.star}`} style={{ color: '#f5c542' }}>{starText(c.star)}</span>
+                      <AllyNameButton name={c.name} onOpen={() => setViewing(c)} /> <span style={muted}>{jobDisplayName(c.archetype)} Lv{c.level}</span> <JobGuideButton label="？" name={c.name} onOpen={() => setGuideOf(c)} /> <span aria-label={`★${c.star}`} style={{ color: '#f5c542' }}>{starText(c.star)}</span>
                       {locked && <span style={muted}>（Lv {c.minLevel} から）</span>}
                       <span style={{ display: 'block', fontSize: '0.9em' }}>「{c.line}」</span>
                     </span>
@@ -141,7 +151,8 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
           </>
         )}
       </div>
-      {viewing && <AllyStatusModal ally={viewing} onClose={closeView} />}
+      {viewing && <StatusModal allies={[viewing]} over onClose={closeView} />}
+      {guideOf && <JobGuideModal id={guideOf.archetype} onClose={() => setGuideOf(null)} />}
     </ModalShell>
   );
 }

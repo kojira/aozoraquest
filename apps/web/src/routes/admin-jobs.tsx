@@ -35,8 +35,8 @@ import { loadJobsRecord, saveJobs } from '@/lib/world-authoring';
  * とくぎ・パッシブの**効果**はここでは編集できない (関数なので DSL が要る)。
  */
 
-/** 持ち込みやくそうの上限 (連戦の持久力に効く。scripts/sim-endurance と同じ値)。 */
-const WORLD_HERB_MAX = 3;
+/** 街を出るときの やくそう (連戦の持久力に効く。scripts/sim-endurance の既定と同じ値。持ちこむ数に上限は無い。D-CARRY-001)。 */
+const SIM_START_HERBS = 3;
 
 const STAT_LABELS = ['こうげき', 'まもり', 'すばやさ', 'かしこさ', 'うん'] as const;
 /** チェックで意味があるカテゴリだけ。**common / cloth / charm は canEquip が
@@ -51,7 +51,7 @@ function simulateEndurance(job: Archetype, tier: number, lv: number, trials: num
   for (let t = 0; t < trials; t++) {
     let hp: number | undefined;
     let mp: number | undefined;
-    let herbs = WORLD_HERB_MAX;
+    let herbs = SIM_START_HERBS;
     let battles = 0;
     for (let b = 0; b < CAP; b++) {
       const s = startBattle(
@@ -66,7 +66,7 @@ function simulateEndurance(job: Archetype, tier: number, lv: number, trials: num
       battles++;
       hp = r.player.hp;
       mp = r.player.mp;
-      herbs = Math.min(WORLD_HERB_MAX, r.herbs ?? 0);
+      herbs = r.herbs ?? 0;
     }
     total += battles;
     if (battles >= CAP) capped++;
@@ -97,7 +97,7 @@ export function AdminJobs() {
     const agent = session.agent;
     const adminDid = getPrimaryAdminDid();
     if (!agent || !adminDid) { setLoadState('failed'); return; }
-    void loadJobsRecord(agent, adminDid)
+    void loadJobsRecord(adminDid)
       .then(() => {
         if (cancelled) return;
         setList(currentJobParams());

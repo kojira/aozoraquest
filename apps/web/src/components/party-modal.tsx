@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type AllyMode, bondHearts, jobDisplayName, partyCombatants, partyDefsOf, recruitById, type NpcDef, type PartyAlly } from '@aozoraquest/core';
+import { type AdventurerProgress, type AllyMode, bondHearts, jobDisplayName, partyCombatants, partyDefsOf, recruitById, type NpcDef, type PartyAlly } from '@aozoraquest/core';
 import { ModalShell } from './world-item-modals';
 import type { ServerParty, ServerPartyCandidates } from '@/lib/world-server';
 import { GuildPartyModal } from './guild-party-modal';
-import { AllyNameButton, AllyStatusModal } from './ally-status-modal';
+import { AllyNameButton, partyStatusTarget, StatusModal } from './status-modal';
 import { heartsText } from '@/lib/bond-view';
 import { RenameButton, type PartyRenameProps } from './party-rename';
+import { FaceIcon } from './avatar';
 
 /** さくせん を変える (サーバーへ送り、world の party を更新する。D-PARTY-004)。 */
 export type PartyModeSave = (id: string, mode: AllyMode | null) => Promise<void>;
 
-/** パーティの読み込み (権威 state の party と flags)。 */
-export type PartyLoad = () => Promise<{ party: ServerParty; flags: string[] }>;
+/** パーティの読み込み (権威 state の party と、冒険者ランク。D-RANK-001・D-RANK-002)。 */
+export type PartyLoad = () => Promise<{ party: ServerParty; rank: AdventurerProgress }>;
 
 const muted = { color: 'var(--color-muted)' };
 
@@ -36,23 +37,20 @@ export function PartyMemberList({ party, jobLevel, right, onMode, rename }: { pa
         const v = partyMemberView(r, party);
         return (
           <div key={r.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5em', padding: '0.35em 0.4em', margin: '0 0 4px', fontSize: '0.85em', opacity: v.hp <= 0 ? 0.5 : 1 }}>
+            <FaceIcon archetype={r.archetype} size={28} />
             <span style={{ flex: '1 1 auto', minWidth: 0 }}>
               <AllyNameButton name={v.name} onOpen={() => setViewing(r)} /> <span style={muted}>{v.job} Lv{v.level}</span> <span aria-label={`★${v.star.length}`} style={{ color: '#f5c542' }}>{v.star}</span> <span aria-label={`きずな ♥${bondHearts(party.bond?.[r.id])}`} style={{ color: '#e8667a' }}>{heartsText(party.bond?.[r.id])}</span>
-              <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace', fontSize: '0.9em' }}>HP {v.hp}/{v.maxHp}　MP {v.mp}/{v.maxMp}</span>
+              <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace', fontSize: '0.9em' }}>HP {v.hp}/{v.maxHp}　MP {v.mp}/{v.maxMp}{v.hp <= 0 && <span data-down style={{ fontFamily: 'inherit', marginLeft: '0.5em' }}>たおれている</span>}</span>
             </span>
             {right?.(r)}
             {rename && <RenameButton ally={r} rename={rename} />}
           </div>
         );
       })}
-      {viewing && <AllyStatusModal ally={{ ...viewing, xp: ownXp(viewing, party), bond: party.bond?.[viewing.id] ?? 0, mode: party.mode?.[viewing.id] }} hp={party.hp?.[viewing.id]} mp={party.mp?.[viewing.id]} onClose={closeView}
-        {...(onMode ? { onMode: (m: AllyMode | null) => onMode(viewing.id, m) } : {})} />}
+      {viewing && <StatusModal allies={[partyStatusTarget(viewing, party)]} over onClose={closeView} onMode={onMode} />}
     </>
   );
 }
-
-/** 仲間が自分で持っている経験値 (生成の仲間は members、なじみは party.xp)。§11 より前に入れたなじみには無い。 */
-const ownXp = (a: PartyAlly, party: ServerParty) => party.members?.find((m) => m.id === a.id)?.xp ?? party.xp?.[a.id];
 
 /** メニューの「なかま」: 一覧だけ (外すのはギルドで)。 */
 export function PartyModal({ jobLevel, load, onClose, onMode, rename }: { jobLevel: number; load: PartyLoad; onClose: () => void; onMode?: PartyModeSave | undefined; rename?: PartyRenameProps | undefined }) {

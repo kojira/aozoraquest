@@ -108,3 +108,14 @@ export function recruitSeed(env: WorldTokenEnv, did: string, guild: string, day:
   const mac = hmac(sha256, secretBytes(env), new TextEncoder().encode(`recruit:${did}|${guild}|${day}|${roll}`));
   return ((mac[0]! << 24) | (mac[1]! << 16) | (mac[2]! << 8) | mac[3]!) >>> 0;
 }
+
+/**
+ * 戦いの記録 (battleGuard) の乱数の種 (D-SEED-SECRET-001)。サーバー秘密 + battleId + 記録の nonce (+ ターン番号)。
+ * 記録は誰でも読めるので種そのものは書かず、読むたびにここで作る (battle-guard-seed.ts)。
+ * turn を渡すとそのターンの種、省くと戦闘の種 (state.seed)。
+ */
+export function battleGuardSeed(env: WorldTokenEnv, battleId: string, nonce: string, turn?: number): number {
+  const part = turn === undefined ? 'battle' : `turn:${turn}`;
+  const mac = hmac(sha256, secretBytes(env), new TextEncoder().encode(`guard-seed:${battleId}|${nonce}|${part}`));
+  return ((mac[0]! << 24) | (mac[1]! << 16) | (mac[2]! << 8) | mac[3]!) >>> 0;
+}

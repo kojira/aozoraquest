@@ -9,13 +9,13 @@
  * - パーティから外すと gear は消え、pieces は 1 個も減らない
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { activeEquipment, activeItems, playerCombatant, setInteriors, setItemOverrides, setMonsterOverrides, setNpcs, setStory, storyBattleById, worldOverlay, xpForAllyLevel, type EquipmentDef, type MonsterDef, type PartyRecruit } from '@aozoraquest/core';
+import { activeEquipment, activeItems, playerCombatant, setInteriors, setItemOverrides, setMonsterOverrides, setNpcs, setStory, storyBattleById, worldOverlay, xpForAllyLevel, type EquipmentDef, type MonsterDef, type PartyRecruit, setGameQuests } from '@aozoraquest/core';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { handleGear, sealEncounter } from '../src/battle-resolver';
 import { handlePartyGear } from '../src/party-gear';
 import { handlePartySet } from '../src/party-route';
 import { shopDiscard, shopForge } from '../src/shop';
-import { GS, guildRoom, LETTER, makeEnv, near, NOW, pds, RECEPTION, USER } from './support/party-env';
+import { GUILD_QUESTS, GS, guildRoom, makeEnv, near, NOW, pds, RECEPTION, rankState, USER } from './support/party-env';
 
 const mon = (id: string, over: Partial<MonsterDef> = {}): MonsterDef => ({ id, name: id, species: 'slime', level: 1, tier: 1, stats: [7, 5, 6, 2, 4], hp: 5, drops: [], intro: 'て。', ...over });
 const MONS = [mon('a'), mon('b'), mon('c'), mon('wall', { storyOnly: true, tier: 2, hp: 9999, stats: [0, 999, 1, 1, 1] })];
@@ -31,9 +31,10 @@ describe('仲間の装備 (D-PARTY-004)', () => {
     setMonsterOverrides(MONS);
     setInteriors([guildRoom()], []);
     setNpcs([RECEPTION]);
+    setGameQuests(GUILD_QUESTS);
     setStory({ battles: [{ id: 'b-wall', monsterId: 'wall', count: 1, winFlag: 'beat-wall' }], recruits: [{ id: 'r-1', name: 'カイト', archetype: 'warrior', guild: 'g-bluesky', line: 'よろしく。' }] });
   });
-  afterAll(() => { setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); setItemOverrides(null); });
+  afterAll(() => { setGameQuests(null); setStory(null); setNpcs(null); setInteriors(null, null); setMonsterOverrides(TEST_MONSTERS); setItemOverrides(null); });
   afterEach(() => { globalThis.fetch = orig; setItemOverrides(null); });
 
   async function world(over: Partial<ReturnType<typeof GS>>) {
@@ -134,7 +135,7 @@ describe('仲間の装備 (D-PARTY-004)', () => {
 
   describe('戦闘とパーティ', () => {
     it('仲間の装備は戦闘の atk に乗る。からだが空なら ぬののふく', async () => {
-      const { env, m } = await world({ flags: [LETTER], pieces: [piece('p1')], party: { ids: [KAI.id], members: [KAI], gear: { [KAI.id]: sword } } });
+      const { env, m } = await world({ ...rankState(2), pieces: [piece('p1')], party: { ids: [KAI.id], members: [KAI], gear: { [KAI.id]: sword } } });
       const enc = await sealEncounter(env, USER, m.gs(), 10, 10, 1, NOW, undefined, undefined, undefined, storyBattleById('b-wall'));
       const base = playerCombatant('warrior', 1, 1, 'カイ');
       expect(enc.state.allies![1]!.atk).toBe(base.atk + 7);
@@ -143,7 +144,7 @@ describe('仲間の装備 (D-PARTY-004)', () => {
 
     it('パーティから外すと gear は消え、pieces は 1 個も減らない', async () => {
       const env = await makeEnv();
-      const m = pds(GS({ flags: [LETTER, 'yuuhi_feather_done'], pieces: [piece('p1')], party: { ids: ['r-1', KAI.id], members: [KAI], gear: { 'r-1': sword } } }));
+      const m = pds(GS({ ...rankState(3), pieces: [piece('p1')], party: { ids: ['r-1', KAI.id], members: [KAI], gear: { 'r-1': sword } } }));
       globalThis.fetch = m.fn;
       await handlePartySet(env, USER, 'g-bluesky', [KAI.id], near(env), NOW);
       expect(m.gs().party!.gear).toBeUndefined();

@@ -4,6 +4,7 @@ import { test, expect, chromium, type BrowserContext, type Page } from '@playwri
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * Gemini Nano の無いブラウザ (= iOS / Android と同じ条件) で、召喚済みユーザーが精霊タブの儀式で確認シートを承諾してブルスコン (LFM2.5) を導入し、
@@ -13,13 +14,13 @@ import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
  * - キャッシュが消えたら翻訳時に勝手にダウンロードせず、翻訳 UI を消して精霊タブの儀式ボタンを戻す。
  * WebGPU と重み (AQ_SLM_LOCAL_DIR = HF の wgsl/lfm2.5-1.2b-jp-q4 と同じ中身) が要るので CI では skip。
  */
-const PORT = 4286;
+const PORT = fixturePort(4286);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/slm-translation.html`;
 const LOCAL_DIR = process.env.AQ_SLM_LOCAL_DIR;
 const SHOTS = process.env.SLM_SHOTS;
 let vite: ViteDevServer;
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     optimizeDeps: { entries: ['e2e/fixtures/slm-translation.tsx'], include: ['react-dom/client'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });
@@ -161,7 +162,7 @@ test('空きが足りない端末では始めずに文言を出す', async () =>
   await browser.close();
 });
 
-test('召喚前に「今はやめる」: ダウンロードせず、手書きの口上で儀式を終える', async () => {
+test('召喚前に「今はやめる」: 儀式を始めず、何も書かない (#1110)', async () => {
   test.skip(!LOCAL_DIR || !existsSync(path.join(LOCAL_DIR, 'header.json')), 'AQ_SLM_LOCAL_DIR に重みが無い');
   test.setTimeout(120_000);
   const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
@@ -171,11 +172,14 @@ test('召喚前に「今はやめる」: ダウンロードせず、手書きの
   const page = await context.newPage();
   await page.goto(`${URL}?spirit&unsummoned`);
   test.skip(!(await page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()))), 'WebGPU adapter が無い');
-  await page.getByRole('button', { name: '召喚の儀式を始める' }).click();
+  const ritualButton = page.getByRole('button', { name: '召喚の儀式を始める' });
+  await ritualButton.click();
   await page.getByRole('button', { name: '今はやめる' }).click();
-  await expect(page.getByText('青空の気配が集まる…')).toBeVisible();
-  await expect(page.getByText('ブルスコン、あらわれた!')).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => page.evaluate(() => (window as unknown as { pdsWrites: number }).pdsWrites), { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(page.getByRole('dialog', { name: 'ブルスコンを呼び出す' })).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  await expect(page.getByText('青空の気配が集まる…')).toHaveCount(0);
+  await expect(ritualButton).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { pdsWrites: number }).pdsWrites)).toBe(0);
   expect(hits).toEqual([]);
   await context.close();
   await browser.close();

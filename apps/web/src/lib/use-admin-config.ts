@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from './session';
 import { getPrimaryAdminDid } from './runtime-config';
-import { getRecord, putRecord } from './atproto';
+import { putRecord } from './atproto';
+import { getRecordForDid } from './repo-read';
 
 /**
  * **主管理者の PDS にある設定レコードを読み書きする** (docs/14-admin §コンフィグ配信)。
@@ -44,10 +45,10 @@ export function useAdminConfig<T>(collection: string, rkey: string) {
     let cancelled = false;
     (async () => {
       try {
-        // **読むのは主管理者の repo**。web 本体 (runtime-config) が読む先と揃えないと、
+        // **読むのは主管理者の repo** (主管理者の PDS から。D-PDS-READ-001)。web 本体 (runtime-config) が読む先と揃えないと、
         // 副管理者でログインしたときに自分の空 repo を見て「0 人」と表示し、
         // それが本番設定だと誤読させる。
-        const v = await getRecord<T>(agent, adminDid ?? did, collection, rkey);
+        const v = await getRecordForDid<T>(adminDid ?? did, collection, rkey, { strict: true });
         if (!cancelled) setState((s) => ({ ...s, loaded: true, loadFailed: false, value: v }));
       } catch (e) {
         if (!cancelled) setState((s) => ({ ...s, loaded: true, loadFailed: true, err: String((e as Error)?.message ?? e) }));
@@ -59,7 +60,7 @@ export function useAdminConfig<T>(collection: string, rkey: string) {
   /** 最新値を読み直して返す (保存直前の突き合わせ用)。state も更新する。 */
   const reload = useCallback(async (): Promise<T | null> => {
     if (!agent) return null;
-    const v = await getRecord<T>(agent, adminDid ?? did ?? '', collection, rkey);
+    const v = await getRecordForDid<T>(adminDid ?? did ?? '', collection, rkey, { strict: true });
     setState((s) => ({ ...s, value: v, loaded: true, loadFailed: false }));
     return v;
   }, [agent, adminDid, did, collection, rkey]);

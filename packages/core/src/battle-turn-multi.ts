@@ -4,19 +4,24 @@
  */
 
 import { SKILLS, runSkillMulti } from './skills.js';
-import { resolveTargets, type CombatSides } from './combat-target.js';
-import { STATUS_REGISTRY, applyBeforeAct, tickStatuses } from './statuses.js';
+import { downed, resolveTargets, type CombatSides } from './combat-target.js';
+import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
 import { skillMpCostOf, skillsForJob, mpTraitFires } from './battle-job-skills.js';
 import { type Combatant } from './battle-combatant.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
-import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents } from './battle-state.js';
+import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
+import { withCharacterNames } from './character-data.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
 import { canUseBattleItem, itemTargetsOneAlly, missingBattleItemText, skillTargetsOneAlly, useBattleItem } from './battle-items.js';
 import { allyAutoAction } from './battle-party.js';
+import { itemHealAmount, itemTargetsDownAlly, skillTargetsDownAlly } from './revive.js';
+import { actsLast, patternAct, patternEndOfTurn } from './battle-boss-pattern.js';
+import { pickMonsterCancel, useMonsterCancel } from './cancel-statuses.js';
+import { runSelfDestruct } from './battle-self-destruct.js';
 import { watchHeals } from './bond.js';
 import { outOfStockText, pinAllyOrders, runAllyOrder } from './battle-ally-orders.js';
 
@@ -43,9 +48,11 @@ function multiEnemyAct(enemy: Combatant, allies: Combatant[], enemies: Combatant
     releaseMonsterCharge(enemy, def, to, rng, events);
     return;
   }
+  if (def?.patternSets?.length) { patternAct(enemy, def, allies, rng, events, enemies); return; }
   const action = monsterCommand(enemy, state, rng);
   // 選ぶときは直前の手 (lastAoe) を見る。選んだら下ろし、この手番の技が全体なら技の側で立て直す。
-  const debuff = action === 'debuff' ? pickDebuff(def, enemy, allies) : undefined;
+  const debuff = action === 'debuff' ? pickDebuff(def, enemy, allies, enemies) : undefined;
+  const cancel = action === 'cancel' ? pickMonsterCancel(def, enemy, allies, enemies) : undefined;
   enemy.lastAoe = false;
   if (action === 'flee' && enemies.length === 1) {
     state.outcome = 'monster-fled';
@@ -74,8 +81,17 @@ function multiEnemyAct(enemy: Combatant, allies: Combatant[], enemies: Combatant
     castMonsterSpell(enemy, def, to, rng, events);
     return;
   }
+  if (action === 'selfDestruct') {
+    runSelfDestruct(enemy, def, allies, rng, events);
+    if (allies[0]!.hp <= 0) state.outcome = 'lose'; // 主人公がまきこまれて倒れたら負け
+    return;
+  }
   if (debuff) {
-    useMonsterDebuff(enemy, debuff, allies, rng, events);
+    useMonsterDebuff(enemy, debuff, allies, rng, events, enemies);
+    return;
+  }
+  if (cancel) {
+    useMonsterCancel(enemy, cancel, allies, events, enemies);
     return;
   }
   // attack / flee (集団戦は通常攻撃に退避) / spell 未定義の cast。
@@ -89,7 +105,7 @@ function partyMemberAct(actor: Combatant, index: number, state: BattleState, sid
   const skills = skillsForJob(actor.job!.archetype, actor.job!.level);
   const skill = skills[a.skillIndex];
   const def = skill ? SKILLS[skill.kind] : undefined;
-  const cost = skillMpCostOf(actor);
+  const cost = skillMpCostOf(actor, skill?.kind);
   if (a.command === 'skill' && skill && def && actor.mp >= cost) {
     actor.mp -= cost;
     if (def.parry) {
@@ -152,8 +168,10 @@ export function resolveTurnMulti(
 
   // ── コマンド実効化 (ソロと同じ防御的措置) ──
   let cmd: Command = command;
-  const skillCost = skillMpCostOf(player); // 発明家/巫女の MP 割引を反映
-  if (command === 'skill' && player.mp < skillCost) {
+  const skillCost = skillMpCostOf(player, selectedSkill.kind); // 発明家/巫女の MP 割引・とくぎの倍率を反映
+  if (command === 'skill' && skills.length === 0) {
+    cmd = 'attack'; // とくぎを持たない (見習い。D-DIAG-GATE-001)。署名の欄 playerSkill は使わない
+  } else if (command === 'skill' && player.mp < skillCost) {
     events.push({ actor: 'player', text: `MPが足りない! (${player.mp}/${skillCost})` });
     cmd = 'attack';
   } else if (command === 'herb' && state.herbs <= 0) {
@@ -200,12 +218,15 @@ export function resolveTurnMulti(
   // 行動順: 全参加者を agi + 乱数で並べる (playerFirst 撤廃)
   const order = [...allies, ...enemies]
     .filter((c) => c.hp > 0)
-    .map((c) => ({ c, roll: c.agi + rng() * 20 }))
+    .map((c) => ({ c, roll: orderAgi(c) + rng() * 20 })) // 素早さの状態も効く (D-SUPPORT-001)
     .sort((a, b) => b.roll - a.roll)
     .map((x) => x.c);
+  order.sort((a, b) => Number(!isAlly(a) && actsLast(MONSTERS_BY_ID[a.monsterId ?? state.monsterId], a)) - Number(!isAlly(b) && actsLast(MONSTERS_BY_ID[b.monsterId ?? state.monsterId], b)));
 
   // 主人公が倒れたら負け (D-PARTY-001)。コマンドとやくそうを持つのは主人公だけなので、仲間だけ残っても続けない。
-  const heroDown = () => player.hp <= 0;
+  // 台本負け (scripted) は仲間まで全員倒れて決着する (主人公だけ倒れても仲間は戦い続ける。D-HOMURA-SHOW-001)。
+  const heroDown = () => (state.story?.scripted ? allies.every((a) => a.hp <= 0) : player.hp <= 0);
+  const partyDown = heroDown;
   const enemiesDown = () => enemies.every((e) => e.hp <= 0);
   // 主人公のねらう敵は、ターンの頭 (コマンドを選んだとき) に生きていた敵の targetIndex 番目。
   // 先に動いた仲間がほかの敵を倒すと「生きている敵の何番目か」がずれるので、動く時点の番号へ数えなおす。
@@ -218,8 +239,16 @@ export function resolveTurnMulti(
   const chosenAlly = aimsAlly ? allies.filter((a) => a.hp > 0)[targetIndex] : undefined;
   const heroAllyIndex = () => Math.max(0, allies.filter((a) => a.hp > 0).indexOf(chosenAlly!));
   const heroAlly = () => allies.filter((a) => a.hp > 0)[heroAllyIndex()] ?? player;
+  // 生き返らせる手 (D-REVIVE-001) では targetIndex は「倒れた味方の何番目か」。先に起きていたら、まだ倒れている先頭。
+  const aimsDown = (cmd === 'skill' && skillTargetsDownAlly(selectedSkill.kind)) || (cmd === 'item' && itemTargetsDownAlly(itemId!));
+  const chosenDown = aimsDown ? downed(allies)[targetIndex] : undefined;
+  const heroPickIndex = () => (aimsDown ? Math.max(0, downed(allies).indexOf(chosenDown!)) : heroAllyIndex());
 
   const pinned = pinAllyOrders(allies, enemies, allyOrders);
+  // めいれい の ぼうぎょ・見切り も主人公と同じくターンの頭で構える (行動順によらず大技に間にあう)。
+  allies.forEach((a, i) => { const o = pinned[i]?.order; if (!o || !a.job || a.hp <= 0) return;
+    if (o.command === 'guard') a.guarding = true;
+    else if (o.command === 'skill') { const k = skillsForJob(a.job.archetype, a.job.level)[o.skillIndex]; if (k && SKILLS[k.kind]?.parry && a.mp >= skillMpCostOf(a)) a.parrying = true; } });
 
   for (const actor of order) {
     if (state.outcome !== 'ongoing' || heroDown() || enemiesDown()) break;
@@ -247,12 +276,12 @@ export function resolveTurnMulti(
             player,
             sides,
             (defender) => ({ attacker: player, defender, rng, events, skillName: selectedSkill.name, actorSide: 'player', engine: { doAttack, doMagic } }),
-            { targetIndex: heroTargetIndex(), allyIndex: heroAllyIndex(), label: selectedSkill.name, events, actor: 'player' },
+            { targetIndex: heroTargetIndex(), allyIndex: heroPickIndex(), label: selectedSkill.name, events, actor: 'player' },
           );
         }
       } else if (cmd === 'herb') {
         const to = heroAlly();
-        const heal = Math.round(to.maxHp * t.herbHealRatio);
+        const heal = itemHealAmount('herb', { luk: player.luk, rng });
         to.hp = Math.min(to.maxHp, to.hp + heal);
         state.herbs -= 1;
         state.herbsUsed += 1;
@@ -267,7 +296,7 @@ export function resolveTurnMulti(
         const text = to === player ? `${player.name}はそらのしずくを飲んだ! MPが${gain}回復。` : `${player.name}は${to.name}に そらのしずくを飲ませた! MPが${gain}回復。`;
         events.push({ actor: 'player', text: `${text}(残り${state.tonics})` });
       } else if (cmd === 'item') {
-        useBattleItem(state, itemId!, sides, heroTargetIndex(), rng, events, heroAllyIndex());
+        useBattleItem(state, itemId!, sides, heroTargetIndex(), rng, events, heroPickIndex());
       }
       // guard / flee 失敗はこのターン行動なし
     } else if (isAlly(actor) && actor.job && pinned[allies.indexOf(actor)]) {
@@ -292,6 +321,8 @@ export function resolveTurnMulti(
     for (const c of [...allies, ...enemies]) {
       tickStatuses(c, { rng, events, actor: isAlly(c) ? 'player' : 'monster' });
     }
+    for (const e of enemies) { const d = MONSTERS_BY_ID[e.monsterId ?? state.monsterId]; if (d?.patternSets?.length) patternEndOfTurn(e, d, rng, events); }
+    if (!partyDown()) pushStoryBattleLines(state, events, withCharacterNames);
   }
   // 見切り/余韻の後始末
   for (const c of [...allies, ...enemies]) c.parrying = false;

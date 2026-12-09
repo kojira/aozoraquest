@@ -7,6 +7,7 @@ import {
   summonMonster,
   startBattle,
   resolveTurn,
+  materialsAfterBattleUse,
   MONSTERS,
   MONSTERS_BY_ID,
   type BattleState,
@@ -282,9 +283,17 @@ describe('resolveTurn', () => {
     expect(s1.herbsUsed).toBe(0);
   });
 
-  it('持ち込みやくそうは herbCarryMax でクランプ', () => {
-    const s = startBattle('warrior', 1, 1, '戦士', 1, 1, 99);
-    expect(s.herbs).toBe(BATTLE_TUNING.herbCarryMax);
+  it('持ちこむ数に上限は無い: やくそう 10 で始めた戦闘は 10 こ使え、決着で手持ちから 10 引く (D-CARRY-001)', () => {
+    let s = startBattle('warrior', 30, 30, '戦士', 1, 1, 10, undefined, { tonics: 7 });
+    expect(s.herbs).toBe(10);
+    expect(s.tonics).toBe(7);
+    for (let i = 0; i < 10; i++) {
+      s = { ...s, player: { ...s.player, hp: s.player.maxHp - 40 }, monster: { ...s.monster, hp: s.monster.maxHp } };
+      s = resolveTurn(s, 'herb');
+    }
+    expect(s.herbsUsed).toBe(10);
+    expect(s.herbs).toBe(0);
+    expect(materialsAfterBattleUse({ herb: 12, 'sky-dew': 7 }, s)).toEqual({ herb: 2, 'sky-dew': 7 });
   });
 
   it('そらのしずく: MP を回復し、残数と使用数が更新される。切れたらフォールバック', () => {
@@ -405,9 +414,12 @@ describe('resolveTurn', () => {
     // + T2/T3 強化 (#444 の敵 atk 底上げ) 後は tier3 の競り合い帯が上がり、warrior は
     // jobLv15 (T3 ~42%) が拮抗帯 (#507 でジョブ Lv 基準に貼り直し)。ここで予告防御 (reactive) が attack 連打 (spam) を上回る
     // = 防御の存在意義。強化された charger の予告を防がないと事故死するため差が明確に出る。
-    const HERBS = 2;
+    // やくそうは決まった量 (D-REVIVE-001) で tier3 の HP には小さく、両方の手で差がつかないので持たせない (防御の差だけを見る)。
+    // D-BALANCE-005 で tier3〜6 の道の敵を強くした (monsterTierScale) ので、tier5 jobLv15 では両方 5% で差が出ない。
+    // 題のとおり tier3 で測り、競り合う jobLv13 (約 55〜60%) に置く。
+    const HERBS = 0;
     const reactive = (seed: number) => {
-      let s = startBattle('warrior', 15, 1, '戦士', 5, seed, HERBS);
+      let s = startBattle('warrior', 13, 1, '戦士', 3, seed, HERBS);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
         const p = s.player;
         // 予告があれば防御、HP 危険域なら やくそう、なければ攻撃
@@ -416,7 +428,7 @@ describe('resolveTurn', () => {
       return s.outcome;
     };
     const spam = (seed: number) => {
-      let s = startBattle('warrior', 15, 1, '戦士', 5, seed, HERBS);
+      let s = startBattle('warrior', 13, 1, '戦士', 3, seed, HERBS);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
         const p = s.player;
         s = resolveTurn(s, s.herbs > 0 && p.hp < p.maxHp * 0.45 ? 'herb' : 'attack');
@@ -450,18 +462,21 @@ describe('resolveTurn', () => {
     }
   });
 
-  it('やくそうは拮抗帯で意味がある (やくそう有り > ガードのみ) — tier3 / jobLv5', () => {
-    // tier が想定プレイヤーレベル化した (#518) ので、jobLv5 が競り合う帯は tier2 (想定 Lv10)。
+  it('やくそうは拮抗帯で意味がある (やくそう有り > ガードのみ) — tier2 / jobLv2', () => {
+    // tier が想定プレイヤーレベル化した (#518) ので、競り合う Lv は tier ごとに決まる。
+    // D-BALANCE-004 で tier3 の敵を強くした (monsterTierScale) ので、tier3 で競り合うのは jobLv5 → jobLv7。
+    // D-BALANCE-005 で tier3 の HP をさらに上げたので、やくそう (決まった量 10) は tier3 ではどの Lv でも差が出ない
+    // (tier3 からは帯ごとの回復薬)。やくそうの帯の tier2 で、競り合う jobLv2 (約 90%) に置く。
     // そこで「やくそう込み」が「ガードのみ」に勝ることを固定する。
     const reactiveHerb = (s: BattleState): Command =>
       s.monster.charging ? 'guard' : s.herbs > 0 && s.player.hp < s.player.maxHp * 0.45 ? 'herb' : 'attack';
     let withHerb = 0;
     let guardOnlyWins = 0;
     for (let seed = 0; seed < 200; seed++) {
-      let s = startBattle('warrior', 5, 8, '戦士', 3, seed, BATTLE_TUNING.herbCarryMax);
+      let s = startBattle('warrior', 2, 8, '戦士', 2, seed, 3);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) s = resolveTurn(s, reactiveHerb(s));
       if (s.outcome === 'win') withHerb++;
-      let g = startBattle('warrior', 5, 8, '戦士', 3, seed);
+      let g = startBattle('warrior', 2, 8, '戦士', 2, seed);
       for (let i = 0; i < 60 && g.outcome === 'ongoing'; i++) {
         g = resolveTurn(g, g.monster.charging ? 'guard' : 'attack');
       }

@@ -11,6 +11,7 @@ import {
   type GameQuestDef,
   type QuestObjective,
 } from '@aozoraquest/core';
+import { QuestGearRewardField } from '@/components/admin/precious-gear-editor';
 import { useSession } from '@/lib/session';
 import { getPrimaryAdminDid, isAdminDid } from '@/lib/runtime-config';
 import { loadAuthoredWorld, loadQuestAuthoringRecords, loadScenarioRecord, saveGameQuests } from '@/lib/world-authoring';
@@ -42,11 +43,10 @@ export function AdminQuests() {
     setLoaded(false);
     const adminDid = getPrimaryAdminDid();
     if (!session.agent || !adminDid) return;
-    const agent = session.agent;
     void (async () => {
-      await loadAuthoredWorld(agent);
-      const quests = await loadQuestAuthoringRecords(agent, adminDid);
-      await loadScenarioRecord(agent, adminDid);
+      await loadAuthoredWorld();
+      const quests = await loadQuestAuthoringRecords(adminDid);
+      await loadScenarioRecord(adminDid);
       if (!cancelled) { setList(quests); setLoaded(true); }
     })().catch(() => { if (!cancelled) setNote('保存済みデータを読み込めなかった。画面を開き直してね。'); });
     return () => { cancelled = true; };
@@ -351,6 +351,7 @@ export function AdminQuests() {
                 )}
               </span>
             ))}
+            {field('報酬の装備', <QuestGearRewardField value={current} onChange={(reward) => update(current.id, { reward } as Partial<GameQuestDef>)} />)}
             {field('解禁フラグ', (
               <span style={{ display: 'flex', gap: '0.3em', alignItems: 'center', flex: 1 }}>
                 <input

@@ -27,3 +27,16 @@ describe('npcDialogueLines effect tags (E2)', () => {
     expect(lines[0]!.portrait?.src).toContain('expression=sad');
   });
 });
+
+// D-HOMURA-SHOW-001: a line written entirely in （…） is narration, not the NPC's speech.
+describe('npcDialogueLines narration', () => {
+  const bluesky = { id: 'kodama-bluesky', name: 'Blueskyちゃん', spritePreset: 'bluesky' as const, expressionImages: { sad } };
+  test('a （…） line has no speaker, portrait or voice; effects stay', () => {
+    expect(npcDialogueLines(bluesky, ['（黒いすすの跡だけが、ゆらゆら残っている。）'])).toEqual([{ text: '（黒いすすの跡だけが、ゆらゆら残っている。）' }]);
+    expect(npcDialogueLines(bluesky, ['[sad][fx:flash-red]（火がふきあがった。）'])).toEqual([{ text: '（火がふきあがった。）', effects: [{ kind: 'flash', color: 'red' }] }]);
+  });
+  test('a normal line and a line that only starts with （…） keep the speaker and voice', () => {
+    const [normal, aside] = npcDialogueLines(bluesky, ['ようこそ。', '（小さな声で）……ようこそ。']);
+    for (const l of [normal!, aside!]) { expect(l.speaker).toBe('Blueskyちゃん'); expect(l.voice).toBeDefined(); }
+  });
+});

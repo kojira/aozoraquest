@@ -14,6 +14,8 @@ import { readServerTokens, readPdsNonce, writePdsNonce } from './oauth-store';
 import { readRateLimitHeaders, recordPdsUsage } from './pds-usage';
 import { loadOAuthConfig, OAuthConfigError, type OAuthEnv } from './oauth-config';
 import { PdsError } from './pds';
+import { timed } from './request-timing';
+import { defer } from './request-defer';
 
 export interface ServerPdsEnv extends OAuthEnv {
   OAUTH_TOKENS?: KVNamespace;
@@ -36,28 +38,30 @@ async function authedXrpc<T>(env: ServerPdsEnv, now: number, nsid: string, body:
   if (now >= tokens.expiresAt) throw new ServerWriteError('access token 失効 (cron 補充待ち)', 'token-expired');
   let cfg;
   try {
-    cfg = loadOAuthConfig(env);
+    cfg = await timed('oauth-config', () => loadOAuthConfig(env));
   } catch (e) {
     if (e instanceof OAuthConfigError) throw new ServerWriteError(e.message, 'not-configured');
     throw e;
   }
 
-  const nonce = (await readPdsNonce(kv)) ?? undefined;
+  const nonce = (await timed('kv.pdsNonce', () => readPdsNonce(kv))) ?? undefined;
   let latest = nonce;
   // repo は常にサーバーアカウントの DID。**body の後に置き**、呼び出し側が誤って
   // repo を含めても上書きできないようにする (認証境界の固定。レビュー ★)。
-  const res = await dpopFetch(
+  const res = await timed(`pds-write.${nsid.slice(nsid.lastIndexOf('.') + 1)}`, () => dpopFetch(
     `${tokens.pdsUrl}/xrpc/${nsid}`,
     raw
       ? { method: 'POST', headers: { 'content-type': raw.contentType }, body: raw.bytes.slice().buffer }
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, repo: tokens.did }) },
     { jwk: cfg.dpopJwk, accessToken: tokens.accessToken, now, nonce, onNonce: (n) => { latest = n; } },
-  );
-  if (latest && latest !== nonce) await writePdsNonce(kv, latest); // 次回のため保存 (別キー)
+  ));
+  if (latest && latest !== nonce) await timed('kv.pdsNonce.write', () => writePdsNonce(kv, latest!)); // 次回のため保存 (別キー)
 
   // **レート上限のヘッダを拾って残す** (#548)。全ユーザーが 1 つのサーバーアカウント repo を
   // 共有しているので、ここが天井に近づいたら PDS を分割する必要がある。best-effort。
-  await recordPdsUsage(kv, readRateLimitHeaders(res), now);
+  // 5 分に 1 回 KV を読み書きする (dev のブラウザ経由で 650ms 待った)。数字を残すだけなので応答の後に回す (D-TURN-PERF-001)。
+  const usage = timed('kv.pdsUsage', () => recordPdsUsage(kv, readRateLimitHeaders(res), now));
+  if (!defer(usage)) await usage;
 
   const text = await res.text();
   let json: Record<string, unknown> = {};
@@ -95,9 +99,20 @@ export async function serverUploadBlob(env: ServerPdsEnv, now: number, bytes: Ui
   return authedXrpc<{ blob: unknown }>(env, now, 'com.atproto.repo.uploadBlob', {}, { bytes, contentType });
 }
 
-/** サーバー repo の deleteRecord (認証付き、swapRecord CAS 対応)。 */
-export async function serverDeleteRecord(env: ServerPdsEnv, now: number, collection: string, rkey: string, swapRecord?: string): Promise<void> {
+/**
+ * サーバー repo の deleteRecord (認証付き、swapRecord CAS 対応)。
+ *
+ * **swapRecord を付けたのに commit が返らなければ InvalidSwap にする** (#1125)。PDS は、もう無い記録を
+ * 消すときは swapRecord を見ずに 200 `{}` を返す (questtest で確かめた)。それを「消せた」と受け取ると、
+ * 同じ記録を 2 つのリクエストが同時に消しに来たとき 2 つとも通り、決着の報酬が 2 回出る。
+ */
+export async function serverDeleteRecord(env: ServerPdsEnv, now: number, collection: string, rkey: string, swapRecord?: string, opts: { goneOk?: boolean } = {}): Promise<void> {
   const body: Record<string, unknown> = { collection, rkey };
   if (swapRecord !== undefined) body.swapRecord = swapRecord;
-  await authedXrpc(env, now, 'com.atproto.repo.deleteRecord', body);
+  const res = await authedXrpc<{ commit?: unknown }>(env, now, 'com.atproto.repo.deleteRecord', body);
+  if (swapRecord === undefined || res.commit) return;
+  // 消すこと自体が目的の呼び出し (そらのはね・リセット) は、もう無ければそれでよい (goneOk)。
+  if (opts.goneOk) return;
+  console.warn(`CAS delete: 記録はもう無かった (${collection})。競合として扱う`);
+  throw new PdsError('記録はもう無い (swapRecord の CID ではない)', 400, 'InvalidSwap');
 }

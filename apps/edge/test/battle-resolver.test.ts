@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { p256 } from '@noble/curves/p256';
 import { base64urlnopad } from '@scure/base';
-import { sealEncounter, handleMove, handleTeleport, handleTurn, handleReset, migrateInitState, initialPosition, ResolverError, GUARD_TTL_SEC, type ResolverEnv } from '../src/battle-resolver';
+import { sealEncounter, handleMove, handleTeleport, handleTurn, handleReset, migrateInitState, initialPosition, resetNoMonstersLog, ResolverError, GUARD_TTL_SEC, type ResolverEnv } from '../src/battle-resolver';
 import { writeServerTokens } from '../src/oauth-store';
 import { handleInnRest } from '../src/inn-rest';
-import { clearMonsters, setMonsterOverrides, startBattle, tierForRegion, regionOf, wrap, BASE_PALETTE, setGameQuests, setInteriors, setNpcs, terrainAt, isWalkable, worldOverlay, type Command, type InteriorMap } from '@aozoraquest/core';
+import { clearMonsters, setMonsterOverrides, startBattle, tierForRegion, regionOf, regionAffinity, wrap, BASE_PALETTE, setGameQuests, setInteriors, setNpcs, terrainAt, isWalkable, worldOverlay, type Command, type InteriorMap } from '@aozoraquest/core';
 import { XP_EPOCH, type GameState } from '../src/game-state';
 import { signPosition } from '../src/world-token';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
@@ -63,9 +63,11 @@ function resolverMock(opts: { diagnosis?: unknown; gameState?: GameState } = {})
       return json(200, { uri: 'x', cid });
     }
     if (url.includes('deleteRecord')) {
-      if (typeof b.swapRecord === 'string' && (!cur || cur.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
+      // 本物の PDS と同じく、無い記録を消すと swapRecord を見ずに 200 で commit なし (#1125)。
+      if (!cur) return json(200, {});
+      if (typeof b.swapRecord === 'string' && cur.cid !== b.swapRecord) return json(400, { error: 'InvalidSwap' });
       store.delete(k);
-      return json(200, {});
+      return json(200, { commit: { cid: 'cm', rev: 'r' } });
     }
     return json(404, { error: 'nf' });
   }) as unknown as typeof fetch;
@@ -87,7 +89,7 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
         expect(r.monsterId).toBe('sky-slime');
       }
       const x = wrap(c.x + 9), y = c.y;
-      const expected = startBattle('warrior', 1, 1, 'test', tierForRegion(regionOf(x, y)), seed).monsterId;
+      const expected = startBattle('warrior', 1, 1, 'test', tierForRegion(regionOf(x, y)), seed, 0, undefined, { affinity: regionAffinity(regionOf(x, y)) }).monsterId;
       expect((await sealEncounter(env, USER, GS(), x, y, seed, NOW)).monsterId).toBe(expected);
       const inside = await sealEncounter(env, USER, GS(), c.x, c.y, seed, NOW, undefined, undefined, 'test-interior');
       expect(inside.monsterId).toBe(startBattle('warrior', 1, 1, 'test', tierForRegion(regionOf(c.x, c.y)), seed).monsterId);
@@ -109,13 +111,24 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     expect(r2.battleId).not.toBe(r.battleId);
   });
 
-  it('sealEncounter: power 0 → rewarded=false / 診断なし → 409', async () => {
-    let env = await makeEnv();
+  it('sealEncounter: power 0 → rewarded=false', async () => {
+    const env = await makeEnv();
     globalThis.fetch = resolverMock({ diagnosis: DIAG, gameState: GS({ power: 0 }) }).fn;
     expect((await sealEncounter(env, USER, GS({ power: 0 }), 5, 5, 12345, NOW)).rewarded).toBe(false);
-    env = await makeEnv();
-    globalThis.fetch = resolverMock({ diagnosis: undefined, gameState: GS() }).fn;
-    await expect(sealEncounter(env, USER, GS(), 5, 5, 12345, NOW)).rejects.toMatchObject({ status: 409 });
+  });
+
+  // D-DIAG-GATE-001: 診断が無い・職が不正でも断らず、見習い (とくぎ無し・弱い) で戦える。
+  it('sealEncounter: 診断なし・職が不正 → 見習いで遭遇が成立し、とくぎが無い', async () => {
+    for (const diagnosis of [undefined, { archetype: 'not-a-job', rpgStats: { atk: 20, def: 20, agi: 20, int: 20, luk: 20 } }]) {
+      const env = await makeEnv();
+      globalThis.fetch = resolverMock({ diagnosis: diagnosis as never, gameState: GS() }).fn;
+      const r = await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+      expect(r.battleId).toMatch(/^b[0-9a-f]{24}$/);
+      expect(r.state.playerSkills).toEqual([]);
+      const enc = await sealEncounter(env, USER, GS(), 5, 5, 12345, NOW);
+      const t = await handleTurn(env, USER, enc.battleId, 0, 'skill', NOW);
+      expect(t.state.turn).toBe(1); // とくぎを送っても たたかう になって進む
+    }
   });
 
   it('move: 隣接1マスだけ許可 (斜め2マス/同地は 400) + 位置を進め署名トークンを返す', async () => {
@@ -282,10 +295,10 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     expect(s2.playerXp).toBe(500_000); // MAX_MIGRATE_PLAYER_XP
     expect(s2.jobXp).toEqual({}); // 偽造された巨大な投稿 XP も、そもそも取り込まないので無害
 
-    // レコード無し (未診断・power 無し) は 初期パワー 20・Lv1 で fail-open (#795)
+    // レコード無し (未診断・power 無し) は 初期パワー 50・Lv1 で fail-open (#795 / #1034)
     globalThis.fetch = migrateFetch(null, null);
     const s3 = await migrateInitState(USER, '');
-    expect(s3.power).toBe(20);
+    expect(s3.power).toBe(50);
     expect(s3.playerXp).toBe(0);
     expect(s3.jobXp).toEqual({});
     // 冒険はじめの持ち物: やくそう 1 + そらのはね 1 (どのケースでも初期付与される)。
@@ -297,7 +310,7 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     expect(isWalkable(terrainAt(s3.x, s3.y))).toBe(true);
   });
 
-  it('migrateInitState: 初期パワーは最低 20。残高がそれより多ければそのまま (#795)', async () => {
+  it('migrateInitState: 初期パワーは最低 50。残高がそれより多ければそのまま (#795 / #1034)', async () => {
     const json = (s: number, b: unknown) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
     const powerFetch = (power: unknown) => (async (url: string) => {
       if (url.includes('plc.directory')) return json(200, { id: USER, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: USER_PDS }] });
@@ -306,12 +319,12 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
       return json(400, { error: 'RecordNotFound' });
     }) as unknown as typeof fetch;
     globalThis.fetch = powerFetch({ viaPosts: 5 });
-    expect((await migrateInitState(USER, '')).power).toBe(20);
-    globalThis.fetch = powerFetch({ viaPosts: 50 });
     expect((await migrateInitState(USER, '')).power).toBe(50);
-    // PDS が引けない (catch 経路) ときも 20 から始まる
+    globalThis.fetch = powerFetch({ viaPosts: 80 });
+    expect((await migrateInitState(USER, '')).power).toBe(80);
+    // PDS が引けない (catch 経路) ときも 50 から始まる
     globalThis.fetch = (async () => { throw new Error('network down'); }) as unknown as typeof fetch;
-    expect((await migrateInitState(USER, '')).power).toBe(20);
+    expect((await migrateInitState(USER, '')).power).toBe(50);
   });
 
   it('initialPosition: 街の一つ下。そこが歩けなければ街そのもの (#703)', () => {
@@ -695,11 +708,63 @@ describe('街の内部へ入ると帰還先も更新する (#424)', () => {
   });
 });
 
+describe('属性のある防具を着て歩く (#998)', () => {
+  const orig = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = orig; vi.restoreAllMocks(); });
+
+  it('防具の染まり (小数) があっても遭遇が成立する — PDS は整数以外の数値を拒むので、ガードにそのまま書くと遭遇が黙って消えていた', async () => {
+    const env = await makeEnv();
+    // ほしのころも (void, 染まり 0.5)。オーナーは みずの ころも (water, 0.5) で同じことが起きた。
+    const m = resolverMock({ diagnosis: DIAG, gameState: GS({ gearSel: { armor: { id: 'ar-star-robe', level: 0 } } }) });
+    const hasFloat = (v: unknown): boolean => typeof v === 'number' ? !Number.isInteger(v) : Array.isArray(v) ? v.some(hasFloat) : !!v && typeof v === 'object' && Object.values(v).some(hasFloat);
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (url.includes('putRecord') && hasFloat((JSON.parse(init!.body as string) as { record: unknown }).record)) {
+        return new Response(JSON.stringify({ error: 'InvalidRequest', message: 'Expected one of null, boolean, integer, string, cid, bytes, array or object value type (got 0.5)' }), { status: 400, headers: { 'content-type': 'application/json' } });
+      }
+      return m.fn(url, init);
+    }) as unknown as typeof fetch;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let encounter: Awaited<ReturnType<typeof handleMove>>['encounter'];
+    for (let x = 30; x < 400 && !encounter; x++) {
+      const y = 40;
+      if (!isWalkable(terrainAt(x, y)) || !isWalkable(terrainAt(x + 1, y)) || terrainAt(x + 1, y) === 'town') continue;
+      const token = signPosition(env, { did: USER, x, y, counter: 1, iat: NOW });
+      encounter = (await handleMove(env, USER, 1, 0, token, NOW)).encounter;
+    }
+    expect(error).not.toHaveBeenCalled();
+    expect(encounter).toBeDefined();
+    expect(encounter!.state.player.armorDye).toEqual({ void: 0.5 });
+  });
+
+  it('遭遇の封印 (戦いの記録の書き込み) に失敗したら、移動は通して encounterFailed を返す (画面で知らせるため)', async () => {
+    const env = await makeEnv();
+    const m = resolverMock({ diagnosis: DIAG, gameState: GS() });
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (url.includes('putRecord') && (JSON.parse(init!.body as string) as { collection: string }).collection.endsWith('.battleGuard')) {
+        return new Response(JSON.stringify({ error: 'InvalidRequest', message: 'rejected' }), { status: 400, headers: { 'content-type': 'application/json' } });
+      }
+      return m.fn(url, init);
+    }) as unknown as typeof fetch;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let failed: Awaited<ReturnType<typeof handleMove>> | undefined;
+    for (let x = 30; x < 400 && !failed; x++) {
+      const y = 40;
+      if (!isWalkable(terrainAt(x, y)) || !isWalkable(terrainAt(x + 1, y)) || terrainAt(x + 1, y) === 'town') continue;
+      const token = signPosition(env, { did: USER, x, y, counter: 1, iat: NOW });
+      const r = await handleMove(env, USER, 1, 0, token, NOW);
+      expect(r.encounter).toBeUndefined();
+      if (r.encounterFailed) failed = r;
+    }
+    expect(failed).toMatchObject({ encounterFailed: true });
+    expect(typeof failed!.token).toBe('string'); // 移動は通っている
+  });
+});
+
 describe('モンスターが 0 体のときの移動 (D-MONSTER-001)', () => {
   const orig = globalThis.fetch;
   afterEach(() => { globalThis.fetch = orig; setMonsterOverrides(TEST_MONSTERS); vi.restoreAllMocks(); });
 
-  it('遭遇マスへ移動しても encounter を返さず、状態の読み取りも封印もしない (エラーログも出さない)', async () => {
+  it('遭遇マスへ移動しても encounter を返さず、状態の読み取りも封印もしない。敵 0 体は毎回 (60 秒に 1 回) error を出す', async () => {
     const env = await makeEnv();
     const m = resolverMock({ diagnosis: DIAG, gameState: GS() });
     let pdsCalls = 0;
@@ -716,13 +781,20 @@ describe('モンスターが 0 体のときの移動 (D-MONSTER-001)', () => {
     expect(hit).toBeDefined();
 
     clearMonsters();
+    resetNoMonstersLog();
     pdsCalls = 0;
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const token = signPosition(env, { did: USER, x: hit!.x, y: hit!.y, counter: 1, iat: NOW });
     const r = await handleMove(env, USER, 1, 0, token, NOW);
     expect(r.x).toBe(wrap(hit!.x + 1));
     expect(r.encounter).toBeUndefined();
-    expect(error).not.toHaveBeenCalled(); // 今までは 'encounter failed (移動は通す)' を遭遇マスのたびに出していた
     expect(pdsCalls).toBe(0); // readState も guard の封印もしない
+    // 'encounter failed' ではなく「敵が読めていない」を出す (無言で遭遇が止まらない)。
+    expect(error.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('no monsters loaded')]);
+    // 間引き: 60 秒以内の次の歩では出さず、60 秒たてばまた出す。
+    await handleMove(env, USER, 1, 0, token, NOW + 30);
+    expect(error).toHaveBeenCalledTimes(1);
+    await handleMove(env, USER, 1, 0, token, NOW + 60);
+    expect(error).toHaveBeenCalledTimes(2);
   });
 });

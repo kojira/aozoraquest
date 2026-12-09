@@ -56,9 +56,9 @@ export function AdminScenario() {
     if (!agent || !adminDid) { setLoadState('failed'); return; }
     // **クエストを先に読む** — 条件が questId の実在を引くので、直接開くと
     // 「クエストが存在しない」で読み込みが落ち、正常なレコードなのに保存不能になる。
-    void loadAuthoredWorld(agent)
-      .then(() => loadQuestAuthoringRecords(agent, adminDid))
-      .then(() => loadScenarioRecord(agent, adminDid))
+    void loadAuthoredWorld()
+      .then(() => loadQuestAuthoringRecords(adminDid))
+      .then(() => loadScenarioRecord(adminDid))
       .then((events) => {
         if (cancelled) return;
         setList(events.map((e) => ({ ...e, when: e.when.map((c) => ({ ...c })), setFlags: [...e.setFlags] })));

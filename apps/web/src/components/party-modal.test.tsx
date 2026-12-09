@@ -22,7 +22,7 @@ function World({ candidates }: { candidates: (guild: string) => Promise<ServerPa
   const load = useCallback(async () => {
     const party = { ids: [] };
     setParty(party);
-    return { party, flags: ['futaba_letter_done'] };
+    return { party, rank: {} };
   }, []);
   return <PartyModals guildNpc={GUILD} menuOpen={false} jobLevel={6} load={load} save={vi.fn()} candidates={candidates} reroll={vi.fn()} onGuildClose={vi.fn()} onMenuClose={vi.fn()} />;
 }

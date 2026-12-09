@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { partyDefsOf, recruitById, type Archetype, type EquipSlot, type GearSelection } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberGear, recruitById, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
 import { GearModal } from './gear-modal';
 import { equipWithHands } from '@/lib/use-world-shop';
 import { refsOfSelection, selectionOfRefs, wornByOthers, type GearWearer } from '@/lib/gear-who';
@@ -12,9 +12,11 @@ import type { ServerParty } from '@/lib/world-server';
  * ほかの人が着ている品は「ミオが そうび中」と出して選べなくする。仲間がいなければ今と同じ。
  * 主人公の着脱は今までどおり (gear/self の rkey 参照)。仲間は {id, level} をサーバーへ送る (POST /api/party/gear)。
  */
-export function PartyGearModal({ archetype, heroName, pieces, refs, party, jobLevel, busy, errorText, onEquip, onUnequip, onDiscard, saveAllyGear, onClose }: {
-  archetype: Archetype | null;
+export function PartyGearModal({ archetype, heroName, heroAvatarUrl, pieces, refs, party, jobLevel, busy, errorText, onEquip, onUnequip, onDiscard, saveAllyGear, onClose }: {
+  archetype: HeroClass | null;
   heroName: string;
+  /** 主人公の写真 (「だれの？」の顔。無ければジョブの顔)。 */
+  heroAvatarUrl?: string | null | undefined;
   pieces: CraftedPiece[];
   refs: GearRefs;
   party: ServerParty;
@@ -52,7 +54,8 @@ export function PartyGearModal({ archetype, heroName, pieces, refs, party, jobLe
       setAllyBusy(false);
     }
   };
-  const whose = allies.length ? { options: wearers.map((w) => ({ who: w.who, name: w.name })), current: ally?.id ?? 'hero', onChange: (w: string) => { setAllyErr(null); setWho(w); } } : undefined;
+  const faces = (w: GearWearer) => (w.who === 'hero' ? { archetype, avatarUrl: heroAvatarUrl } : { archetype: allies.find((a) => a.id === w.who)?.archetype });
+  const whose = allies.length ? { options: wearers.map((w) => ({ who: w.who, name: w.name, ...faces(w) })), current: ally?.id ?? 'hero', onChange: (w: string) => { setAllyErr(null); setWho(w); } } : undefined;
 
   return (
     <GearModal
@@ -67,6 +70,7 @@ export function PartyGearModal({ archetype, heroName, pieces, refs, party, jobLe
       onClose={onClose}
       whose={whose}
       wornBy={wornBy}
+      battleGear={ally ? (g) => partyMemberGear(g, ally.level) : undefined}
     />
   );
 }

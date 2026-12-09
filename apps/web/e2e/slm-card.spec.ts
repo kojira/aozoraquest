@@ -4,6 +4,7 @@ import { test, expect, chromium } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * Gemini Nano の無いブラウザ (= iOS / Android と同じ条件) のカード画面 (D-SLM-CARD-001 PR3):
@@ -11,13 +12,13 @@ import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
  * → 「引き直す」でパックが開いてカードが出る (5 回)。どれもブルスコンの 4 行方式で書かれ、取得は導入の時だけ。
  * WebGPU と重み (AQ_SLM_LOCAL_DIR) が要るので CI では skip。
  */
-const PORT = 4288;
+const PORT = fixturePort(4288);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/slm-translation.html`;
 const LOCAL_DIR = process.env.AQ_SLM_LOCAL_DIR;
 const SHOTS = process.env.SLM_SHOTS;
 let vite: ViteDevServer;
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     optimizeDeps: { entries: ['e2e/fixtures/slm-translation.tsx'], include: ['react-dom/client'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });

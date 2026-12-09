@@ -6,18 +6,22 @@ import { gunzipSync } from 'node:zlib';
 import { encodeWorldMap, starterTownInterior, starterTownGates, worldOverlay } from '@aozoraquest/core';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { starterTownNpcs } from '../../../packages/core/src/__tests__/helpers/starter-town-fixture';
+import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
+
+const PORT = fixturePort(4273);
 
 let vite: ViteDevServer;
-const URL = 'http://127.0.0.1:4273/e2e/fixtures/admin-starter-village.html';
+const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/admin-starter-village.html`;
 const INTERIORS = 'app.aozoraquest.dev.world.interiors';
-test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), plugins: [react()],
+test.beforeAll(async ({ browser }) => {
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), plugins: [react()],
     resolve: { alias: { '@': path.join(process.cwd(), 'src') } },
     define: { 'import.meta.env.VITE_NSID_ENV': JSON.stringify('test'), 'import.meta.env.VITE_NSID_ROOT': JSON.stringify('app.aozoraquest'),
       'import.meta.env.VITE_ADMIN_DIDS': JSON.stringify('did:plc:villageadmin') },
-    server: { host: '127.0.0.1', port: 4273, strictPort: true },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await vite.listen();
+  await warmFixturePage(browser, `http://127.0.0.1:${PORT}/e2e/fixtures/admin-starter-village.html`);
 });
 test.afterAll(async () => { await vite?.close(); });
 

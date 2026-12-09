@@ -12,26 +12,19 @@ import { skillMpCostOf, skillsForJob } from './battle-job-skills.js';
 import { type Combatant, playerCombatant } from './battle-combatant.js';
 import { type AllyMode, type Command, type BattleState } from './battle-state.js';
 import { autoBattleAction } from './battle-auto.js';
+import { downed } from './combat-target.js';
+import { skillTargetsDownAlly } from './revive.js';
+import { isSupportWorth, supportPick } from './support-spells.js';
+import { skillTargetsOneAlly } from './battle-items.js';
 import type { RecruitDef } from './recruits.js';
 import type { GearSelection } from './equipment.js';
 
-/** 入れられる人数 (主人公を含む) が増える章の終わりのフラグ。どれも無ければ 1 人。 */
-export const PARTY_SIZE_FLAGS: ReadonlyArray<readonly [flag: string, size: number]> = [
-  ['futaba_letter_done', 2],
-  ['yuuhi_feather_done', 3],
-  ['soyogi_feather_done', 4],
-];
 /** からだが空の仲間に自動で着せる防具と、着せはじめる Lv (D-PARTY-004 §9: 最初の Lv1 から)。 */
 export const PARTY_ARMOR = { id: 'ar-cloth', fromLevel: 1 } as const;
 /** 全体回復を使う目安 (味方の誰かがこの割合を下回ったら)。 */
 const PARTY_HEAL_BELOW = 0.5;
 /** さくせん ごとの回復の目安 (D-PARTY-004 §1)。ガンガン・じゅもんせつやく は 25%、いのちだいじに は 65%。 */
 const TACTIC_HEAL_BELOW: Record<Exclude<AllyMode, 'manual'>, number> = { gangan: 0.25, inochi: 0.65, jumon: 0.25 };
-
-/** 主人公を含めた、いま入れられる人数。 */
-export function partyCapacity(flags: readonly string[]): number {
-  return PARTY_SIZE_FLAGS.reduce((n, [flag, size]) => (flags.includes(flag) ? Math.max(n, size) : n), 1);
-}
 
 /** 持ちこしの HP/MP (仲間の id ごと)。値が無い仲間は全快。 */
 export interface PartyCarry {
@@ -78,6 +71,17 @@ const isPartyHeal = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind
 const isOneAllyHeal = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'heal' && e.target === 'oneAlly');
 const isAreaAttack = (kind: string) => !!SKILLS[kind]?.effects.some((e) => (e.kind === 'damage' || e.kind === 'fixedDamage') && e.target === 'allEnemies');
 
+/** 全回復 (割合 1) を使う目安: いちばん弱った人の HP がこの割合を下回ったとき (D-REVIVE-001)。 */
+const FULL_HEAL_BELOW = 0.3;
+const healRatioOf = (kind: string) => Math.max(0, ...(SKILLS[kind]?.effects ?? []).map((e) => (e.kind === 'heal' ? e.ratio ?? 0 : 0)));
+/** 条件に合う回復のとくぎの番号。MP が足りるものだけ。弱った人が FULL_HEAL_BELOW 未満なら いちばん大きい回復、ほかは いちばん小さい回復。 */
+function healPick(skills: readonly { kind: string }[], ally: Combatant, pred: (kind: string) => boolean, worst: number): number {
+  const ok = skills.map((k, i) => ({ i, r: healRatioOf(k.kind) })).filter(({ i }) => pred(skills[i]!.kind) && ally.mp >= skillMpCostOf(ally, skills[i]!.kind));
+  if (!ok.length) return -1;
+  const pick = ok.reduce((a, b) => (worst < FULL_HEAL_BELOW ? (b.r > a.r ? b : a) : b.r < a.r ? b : a));
+  return pick.i;
+}
+
 const isHealSkill = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'heal');
 const isDamageSkill = (kind: string) => !!SKILLS[kind]?.effects.some((e) => e.kind === 'damage' || e.kind === 'fixedDamage');
 
@@ -119,16 +123,25 @@ function baseAutoAction(state: BattleState, allyIndex: number, turnSeed: number 
   const cost = skillMpCostOf(ally);
   const living = (state.enemies ?? [state.monster]).filter((e) => e.hp > 0);
   const canCast = ally.mp >= cost;
-  const heal = skills.findIndex((k) => isPartyHeal(k.kind));
+  // 倒れた仲間がいて、生き返らせるとくぎの MP があれば、まず起こす (D-REVIVE-001。番号は倒れた味方の何番目か = 先頭)。
+  const revive = skills.findIndex((k) => skillTargetsDownAlly(k.kind) && ally.mp >= skillMpCostOf(ally, k.kind));
+  if (revive >= 0 && downed(allies).length > 0) return { command: 'skill', skillIndex: revive, targetIndex: 0 };
   const livingAllies = allies.filter((a) => a.hp > 0);
   const hurt = livingAllies.some((a) => a.hp < a.maxHp * healBelow);
-  if (canCast && heal >= 0 && hurt) return { command: 'skill', skillIndex: heal, targetIndex: 0 };
+  // 回復は、いちばん弱った人が FULL_HEAL_BELOW を下回れば 全回復 (MP が足りれば)、ほかは いつもの回復。
+  const worst = livingAllies.length ? Math.min(...livingAllies.map((a) => a.hp / a.maxHp)) : 1;
+  const heal = healPick(skills, ally, isPartyHeal, worst);
+  if (heal >= 0 && hurt) return { command: 'skill', skillIndex: heal, targetIndex: 0 };
   // 全体回復が無ければ、味方 1 人の回復を HP の割合がいちばん低い味方 (主人公を含む) に。
-  const oneHeal = skills.findIndex((k) => isOneAllyHeal(k.kind));
-  if (canCast && oneHeal >= 0 && hurt) {
+  const oneHeal = healPick(skills, ally, isOneAllyHeal, worst);
+  if (oneHeal >= 0 && hurt) {
     const lowest = livingAllies.reduce((a, b) => (b.hp / b.maxHp < a.hp / a.maxHp ? b : a));
     return { command: 'skill', skillIndex: oneHeal, targetIndex: livingAllies.indexOf(lowest) };
   }
+  // 補助の じゅもん (D-SUPPORT-001/002): 戦いのおわりまで続くので、ボス・群れ・HP の多い敵には 1 回ずつ (まだ効いていない相手にだけ)。うちけし は敵に強化か ため があれば。
+  const worth = isSupportWorth(living, livingAllies, !!state.story);
+  const support = supportPick(skills, (k) => ally.mp >= skillMpCostOf(ally, k), () => worth, livingAllies, living);
+  if (support) return { command: 'skill', ...support };
   const area = skills.findIndex((k) => isAreaAttack(k.kind));
   if (canCast && area >= 0 && living.length >= 2) return { command: 'skill', skillIndex: area, targetIndex: 0 };
   if (living.length === 0) return { command: 'attack', skillIndex: 0, targetIndex: 0 };
@@ -140,8 +153,8 @@ function baseAutoAction(state: BattleState, allyIndex: number, turnSeed: number 
   delete view.allies;
   delete view.enemies;
   const a = autoBattleAction(view, turnSeed);
-  // 1 対 1 の先読みで味方 1 人の回復を選んだら、今までどおり自分に (敵の番号を味方の番号に使わない)。
-  if (a.command === 'skill' && canCast) return { command: 'skill', skillIndex: a.skillIndex, targetIndex: isOneAllyHeal(skills[a.skillIndex]?.kind ?? '') ? livingAllies.indexOf(ally) : targetIndex };
+  // 1 対 1 の先読みで味方 1 人へのとくぎ (回復・補助) を選んだら、今までどおり自分に (敵の番号を味方の番号に使わない)。
+  if (a.command === 'skill' && canCast) return { command: 'skill', skillIndex: a.skillIndex, targetIndex: skillTargetsOneAlly(skills[a.skillIndex]?.kind ?? '') ? livingAllies.indexOf(ally) : targetIndex };
   if (a.command === 'guard') return { command: 'guard', skillIndex: 0, targetIndex };
   return { command: 'attack', skillIndex: 0, targetIndex };
 }

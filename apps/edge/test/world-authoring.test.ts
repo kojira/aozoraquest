@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { activeMonsters, clearMonsters, clearMonsterArts, monsterArtSvg, encodeMonstersForRecord, setMonsterOverrides, type MonsterDef, BASE_PARTS, BIOME_PARTS, encodeWorldMap, setWorldMap, setInteriors, interiorById, interiorTerrainAt, interiorWalkableAt, terrainAt, isWalkableAt, worldParts, allNpcs, setNpcs, setShopOverrides, shopOverrides, type NpcDef, type ShopOverride } from '@aozoraquest/core';
-import { ensureAuthoredWorld, resetAuthoredWorldCache } from '../src/world-authoring';
+import { authoredWorldRefresh, ensureAuthoredWorld, resetAuthoredWorldCache } from '../src/world-authoring';
 import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 
 const DID = 'did:plc:admin';
@@ -157,11 +157,11 @@ describe('ensureAuthoredWorld: monsters の KV last-good (D-MONSTER-001)', () =>
     await ensureAuthoredWorld(env, NOW);
     expect(puts).toEqual([KEY]);
     expect(JSON.parse(data.get(KEY)!).cid).toBe('cid-a');
-    await ensureAuthoredWorld(env, NOW + 301);
-    await ensureAuthoredWorld(env, NOW + 602);
+    await ensureAuthoredWorld(env, NOW + 301); await authoredWorldRefresh(); // 読み直しは裏で走る (D-MOVE-PERF-001)
+    await ensureAuthoredWorld(env, NOW + 602); await authoredWorldRefresh(); // 読み直しは裏で走る (D-MOVE-PERF-001)
     expect(puts).toHaveLength(1);
     cid = 'cid-b';
-    await ensureAuthoredWorld(env, NOW + 903);
+    await ensureAuthoredWorld(env, NOW + 903); await authoredWorldRefresh(); // 読み直しは裏で走る (D-MOVE-PERF-001)
     expect(puts).toHaveLength(2);
     expect(JSON.parse(data.get(KEY)!).cid).toBe('cid-b');
     expect(activeMonsters()).toHaveLength(TEST_MONSTERS.length);
@@ -202,5 +202,46 @@ describe('ensureAuthoredWorld: monsters の KV last-good (D-MONSTER-001)', () =>
     expect(puts).toEqual([]);
     expect(JSON.parse(data.get(KEY)!).cid).toBe('cid-kv');
     expect(activeMonsters()).toHaveLength(CACHED.length);
+  });
+});
+
+describe('ensureAuthoredWorld: 読み込み済みなら更新を待たせない (D-MOVE-PERF-001)', () => {
+  const orig = globalThis.fetch;
+  const env = { ADMIN_DIDS: DID };
+  beforeEach(() => { resetAuthoredWorldCache(); setNpcs([NPC]); });
+  afterEach(() => { globalThis.fetch = orig; resetAuthoredWorldCache(); setNpcs(null); });
+
+  it('5 分たって読み直すあいだも、移動は前の世界ですぐ進み、読み終えたら新しい世界になる', async () => {
+    globalThis.fetch = fakePds({ npcs: { npcs: [NPC] } });
+    await ensureAuthoredWorld(env, NOW);
+    // 次の読み込みは PDS が返事をしない (遅い) あいだ止まる。
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const slow = fakePds({ npcs: { npcs: [] } });
+    globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { await gate; return slow(...a); }) as typeof fetch;
+    const later = NOW + 301;
+    const outcome = await Promise.race([
+      ensureAuthoredWorld(env, later).then(() => 'resolved'),
+      new Promise((r) => setTimeout(() => r('waited'), 50)),
+    ]);
+    expect(outcome).toBe('resolved');
+    expect(allNpcs().map((n) => n.id)).toEqual(['elder']);
+    release();
+    await authoredWorldRefresh();
+    expect(allNpcs()).toEqual([]);
+  });
+
+  it('まだ一度も読んでいない isolate は、読み終えるまで待つ', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const pds = fakePds({ npcs: { npcs: [] } });
+    globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { await gate; return pds(...a); }) as typeof fetch;
+    let done = false;
+    const p = ensureAuthoredWorld(env, NOW).then(() => { done = true; });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(done).toBe(false);
+    release();
+    await p;
+    expect(allNpcs()).toEqual([]);
   });
 });

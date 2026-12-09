@@ -3,18 +3,19 @@ import path from 'node:path';
 import { test, expect, chromium } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import { SLM_BASE_URL } from '../src/lib/slm-wgsl/weights';
+import { fixtureCacheDir, fixturePort } from './fixture-vite';
 
 /**
  * アプリの slm-wgsl (WebGPU) で LFM2.5-1.2B-JP を動かし、HF int4 fake-quant 参照の greedy 生成と EOS まで全トークン一致するか確かめる。
  * 参照は src/lib/slm-wgsl/lfm-tokenizer.fixture.json の 4 プロンプト (翻訳 2 件・ブルスコン・カード (c) の 1 件)。
  * WebGPU と重み (AQ_SLM_LOCAL_DIR = HF の wgsl/lfm2.5-1.2b-jp-q4 と同じ中身) が要るので CI では skip。
  */
-const PORT = 4287;
+const PORT = fixturePort(4287);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixtures/slm-parity.html`;
 const LOCAL_DIR = process.env.AQ_SLM_LOCAL_DIR;
 let vite: ViteDevServer;
 test.beforeAll(async () => {
-  vite = await createServer({ configFile: false, root: process.cwd(), optimizeDeps: { entries: ['e2e/fixtures/slm-parity.ts'] },
+  vite = await createServer({ cacheDir: fixtureCacheDir, configFile: false, root: process.cwd(), optimizeDeps: { entries: ['e2e/fixtures/slm-parity.ts'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true } });
   await vite.listen();
 });

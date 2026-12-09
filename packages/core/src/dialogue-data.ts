@@ -17,10 +17,15 @@ export const DIALOGUE_SCENE_IDS = [
   'opening.prologue', 'opening.rescue', 'opening.invitation', 'opening.handoff', 'opening.blessing',
   'guild.first', 'guild.return', 'inn.ask', 'inn.thanks', 'inn.decline', 'shop.tutorial',
 ] as const;
-export type DialogueSceneId = (typeof DIALOGUE_SCENE_IDS)[number];
+/** 無くてもよい場面 (無ければその会話を出さないだけ)。
+ *  `guild.novice` = 見習い (診断が無い主人公) にギルドの受付が診断をすすめる (D-DIAG-GATE-001)。 */
+export const OPTIONAL_DIALOGUE_SCENE_IDS = ['guild.novice'] as const;
+export type DialogueSceneId = (typeof DIALOGUE_SCENE_IDS)[number] | (typeof OPTIONAL_DIALOGUE_SCENE_IDS)[number];
+/** シナリオのイベントが流す場面 (D-HOMURA-SHOW-001)。名前はデータが決める。無くてもよい。 */
+export const STORY_SCENE_RE = /^story\.[a-z0-9][a-z0-9-]{0,47}$/;
 
 /** 受付 NPC ごとの上書き (`guild.first:<npcId>`) を持てる場面。 */
-const OVERRIDABLE: readonly DialogueSceneId[] = ['guild.first', 'guild.return'];
+const OVERRIDABLE: readonly DialogueSceneId[] = ['guild.first', 'guild.return', 'guild.novice'];
 /** 場面ごとに使える差し込み。ここに無い `{name}` は保存で弾く。 */
 const PLACEHOLDERS: Partial<Record<DialogueSceneId, readonly string[]>> = { 'opening.blessing': ['power'], 'inn.ask': ['price'] };
 export type DialogueVars = Partial<Record<'price' | 'power', number | string>>;
@@ -78,7 +83,7 @@ export function validateDialogue(data: DialogueData): void {
   for (const s of scenes) {
     if (!s || typeof s.id !== 'string') throw new DialogueDataError('場面の id が不正');
     const { base, npcId } = splitSceneId(s.id);
-    const known = (DIALOGUE_SCENE_IDS as readonly string[]).includes(base);
+    const known = (DIALOGUE_SCENE_IDS as readonly string[]).includes(base) || (OPTIONAL_DIALOGUE_SCENE_IDS as readonly string[]).includes(base) || STORY_SCENE_RE.test(s.id);
     if (!known || (npcId !== undefined && (npcId.trim() === '' || !OVERRIDABLE.includes(base as DialogueSceneId)))) {
       throw new DialogueDataError(`知らない場面 (${s.id})`);
     }
@@ -116,6 +121,11 @@ export function setDialogue(data: DialogueData | null): void {
 /** いま読み込まれている会話 (保存済みの参照チェック用)。 */
 export function currentDialogue(): DialogueData {
   return { scenes: [...sceneById].map(([id, lines]) => ({ id, lines })) };
+}
+
+/** シナリオの場面 `story.<name>` の行 (無ければ空)。 */
+export function storySceneLines(id: string): SceneLine[] {
+  return STORY_SCENE_RE.test(id) ? (sceneById.get(id) ?? []).map((l) => ({ ...l })) : [];
 }
 
 /**

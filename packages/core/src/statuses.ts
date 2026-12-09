@@ -46,6 +46,10 @@ export interface StatusInstance {
    *  スキップする (turns:1 の麻痺が「付与ターン末に即消え」で無効化されるのを防ぐ)。これにより
    *  turns=N が「対象の以後 N ターンに効く」の直感どおりになる。applyStatus が立て、最初の tick が畳む。 */
   fresh?: boolean;
+  /** 戦いのおわりまで続く (D-SUPPORT-002。補助の じゅもん)。turns は減らない。消えるのは能力で消されたとき
+   *  (cancel-statuses.ts の うちけし・かき消しの いき・みぶるい・浄化) だけ。source = かけた とくぎ の名前 (消えたときの 1 行に使う)。 */
+  lasting?: boolean;
+  source?: string;
 }
 
 /** フック呼び出しの文脈。ディスパッチャが「処理中の状態インスタンス」と「c 側」を差し込む。 */
@@ -199,8 +203,8 @@ export const STATUS_REGISTRY: Record<StatusId, StatusDef> = {
   atkDown: { id: 'atkDown', name: '攻撃力低下', restack: 'refresh', powerCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 0.7) },
   defUp: { id: 'defUp', name: '守備力上昇', restack: 'refresh', incomingCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 0.7) },
   defDown: { id: 'defDown', name: '守備力低下', restack: 'refresh', incomingCalc: (p, _c, ctx) => p * (ctx.status?.magnitude ?? 1.3) },
-  agiUp: { id: 'agiUp', name: '素早さ上昇', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? 1.5) },
-  agiDown: { id: 'agiDown', name: '素早さ低下', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? 0.6) },
+  agiUp: { id: 'agiUp', name: '素早さ上昇', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? AGI_STATUS_DEFAULT.agiUp) },
+  agiDown: { id: 'agiDown', name: '素早さ低下', restack: 'refresh', dodgeCalc: (d, _c, ctx) => d * (ctx.status?.magnitude ?? AGI_STATUS_DEFAULT.agiDown) },
   // 破滅の予言 (予言者): turnEnd でカウントダウン、最終ターン (turns===1) に magnitude の大ダメージ。
   // fresh スキップにより付与ターンは進まず、以後 N ターンかけて破滅が訪れる (予告 → 炸裂の緊張)。
   // とげの盾 (守護者): 物理被弾で攻撃者に反射 (magnitude=反射割合、既定 0.3)。
@@ -494,6 +498,16 @@ export function applyBeforeAct(c: Combatant, ctx: HookCtx): boolean {
   return blocked;
 }
 
+/** 素早さの状態の既定の倍率 (回避と行動順の両方に掛ける)。 */
+const AGI_STATUS_DEFAULT = { agiUp: 1.5, agiDown: 0.6 } as const;
+
+/** 行動順に使う素早さ: agi に agiUp/agiDown の倍率を掛ける (D-SUPPORT-001)。回避への効き (dodgeCalc) はそのまま。 */
+export function orderAgi(c: Combatant): number {
+  let v = c.agi;
+  for (const s of c.statuses ?? []) if (s.id === 'agiUp' || s.id === 'agiDown') v *= s.magnitude ?? AGI_STATUS_DEFAULT[s.id];
+  return v;
+}
+
 /** 回避率補正 (c=回避側)。 */
 export function applyDodgeCalc(dodge: number, c: Combatant, ctx: HookCtx): number {
   let v = dodge;
@@ -601,7 +615,7 @@ export function tickStatuses(c: Combatant, ctx: HookCtx): void {
       inst.fresh = false; // 付与ターンの tick は「消費」せず fresh だけ畳む
       continue;
     }
-    inst.turns -= 1;
+    if (!inst.lasting) inst.turns -= 1; // 戦いのおわりまで続く状態は減らない (D-SUPPORT-002)
   }
   c.statuses = c.statuses.filter((s) => s.turns > 0);
 }
@@ -641,6 +655,7 @@ export function applyStatus(c: Combatant, inst: StatusInstance): boolean {
     if (mode === 'refresh') {
       existing.turns = Math.max(existing.turns, inst.turns);
       if (inst.magnitude !== undefined) existing.magnitude = inst.magnitude;
+      if (inst.lasting) { existing.lasting = true; if (inst.source) existing.source = inst.source; } // 重ねがけは倍率の上書きだけ (強くならない)
       existing.fresh = true; // 再付与も当ターンは効かせ始めない (直感的な turns 意味を維持)
       return true;
     }

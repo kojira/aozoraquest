@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readServerTokens, writeServerTokens, readPdsNonce, writePdsNonce, clearServerTokens, putPendingAuth, takePendingAuth, SERVER_OAUTH_KEY, type ServerOAuthTokens } from '../src/oauth-store';
+import { readServerRepo, resetServerRepoCache, readServerTokens, writeServerTokens, readPdsNonce, writePdsNonce, clearServerTokens, putPendingAuth, takePendingAuth, SERVER_OAUTH_KEY, type ServerOAuthTokens } from '../src/oauth-store';
 import type { AuthServerMetadata } from '../src/oauth-metadata';
 
 /** 最小の in-memory KVNamespace モック (get/put/delete のみ)。 */
@@ -65,5 +65,20 @@ describe('oauth-store', () => {
   it('未知の state は null', async () => {
     const { kv } = mockKv();
     expect(await takePendingAuth(kv, 'nope')).toBeNull();
+  });
+});
+
+describe('readServerRepo: 読みの repo (pdsUrl/did) は KV を毎回読まない (D-MOVE-PERF-001)', () => {
+  it('2 回目は KV を読まずに同じ repo を返す。トークンが無ければ null', async () => {
+    resetServerRepoCache();
+    const { kv } = mockKv();
+    expect(await readServerRepo(kv)).toBeNull();
+    await writeServerTokens(kv, tokens());
+    let gets = 0;
+    const counted = { ...kv, get: async (k: string) => { gets++; return (kv as unknown as { get: (k: string) => Promise<string | null> }).get(k); } } as unknown as KVNamespace;
+    resetServerRepoCache();
+    expect(await readServerRepo(counted)).toEqual({ pdsUrl: 'https://pds.example', did: 'did:plc:server' });
+    expect(await readServerRepo(counted)).toEqual({ pdsUrl: 'https://pds.example', did: 'did:plc:server' });
+    expect(gets).toBe(1);
   });
 });

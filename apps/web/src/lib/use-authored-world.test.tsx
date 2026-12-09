@@ -28,7 +28,7 @@ describe('useAuthoredWorld', () => {
     const agent = {} as Agent;
     const { result } = renderHook(() => useAuthoredWorld(agent, reset));
     expect(result.current).toBe(false);
-    expect(load).toHaveBeenCalledWith(agent);
+    expect(load).toHaveBeenCalledWith();
     expect(reset).not.toHaveBeenCalled();
 
     await act(async () => { resolve(); });
@@ -36,7 +36,7 @@ describe('useAuthoredWorld', () => {
     expect(result.current).toBe(true);
   });
 
-  it('読み込みに失敗しても reset を呼んで true (loadAuthoredWorld は失敗を握り潰す前提)', async () => {
+  it('読み込みに失敗しても reset を呼んで true (失敗は loadAuthoredWorld が console.error 済み)', async () => {
     let reject: (e: unknown) => void = () => {};
     load.mockImplementation(() => new Promise<void>((_, rj) => { reject = rj; }));
     const reset = vi.fn();
@@ -56,7 +56,7 @@ describe('useAuthoredWorld', () => {
 
     rerender({ agent: a2 });
     expect(result.current).toBe(false);
-    expect(load).toHaveBeenLastCalledWith(a2);
+    expect(load).toHaveBeenCalledTimes(2);
     await act(async () => { resolve(); });
     expect(reset).toHaveBeenCalledTimes(2);
     expect(result.current).toBe(true);

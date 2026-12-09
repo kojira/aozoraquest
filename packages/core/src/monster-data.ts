@@ -23,11 +23,12 @@ import {
 
 import { characterTokenIssue } from './character-data.js';
 import { STATUS_REGISTRY } from './statuses.js';
+import { ELEMENT_LABELS } from './elements.js';
 
 export class MonsterDataError extends Error {}
 
 /** ability として受け付ける id (#537 論点 1: 列挙にとどめる。実装は core に残す)。 */
-const ABILITIES = ['charger', 'healer', 'fleer', 'caster', 'debuffer'] as const;
+const ABILITIES = ['charger', 'healer', 'fleer', 'caster', 'debuffer', 'selfDestruct', 'canceller'] as const;
 /** debuffs の数の上限 (D-PARTY-002 §12a: 弱体 1 つと自分への強化 1 つまで)。 */
 const MAX_DEBUFFS = 2;
 const MOVE_TARGETS = ['one', 'all'];
@@ -54,6 +55,40 @@ function replaceMonsters(next: readonly MonsterDef[]): void {
   recomputeMaxPopulatedTier();
 }
 
+import type { PatternStep } from './battle-boss-pattern.js';
+const PATTERN_MOVES = ['attack', 'cast', 'debuff', 'heal', 'strike', 'smash', 'drain', 'cancel'];
+/** ボスの型 (D-ENDGAME-001)。大技 (smash・drain) には前ぶれが要り、前ぶれは手ごとにちがう文。
+ *  戦いのはじめの手には前ぶれを出せないので、はじめの段の列の 1 手めは前ぶれの要らない手 (tell なし) にする。 */
+function validatePatternSets(m: MonsterDef, where: string): void {
+  const sets = m.patternSets!;
+  if (!Array.isArray(sets) || sets.length === 0) throw new MonsterDataError(`${where}: patternSets が空`);
+  const tellOf = new Map<string, string>();
+  let below = 1;
+  sets.forEach((ps, k) => {
+    if (k > 0 && !(typeof ps.below === 'number' && ps.below > 0 && ps.below < below)) throw new MonsterDataError(`${where}: patternSets[${k}].below は前の段より小さい 0〜1`);
+    if (k > 0) below = ps.below!;
+    if (!Array.isArray(ps.patterns) || ps.patterns.length === 0 || ps.patterns.length > 3) throw new MonsterDataError(`${where}: patternSets[${k}].patterns は 1〜3 通り`);
+    for (const p of ps.patterns) {
+      if (!(typeof p.weight === 'number' && p.weight > 0)) throw new MonsterDataError(`${where}: pattern の weight は正の数`);
+      if (!Array.isArray(p.steps) || p.steps.length < 2) throw new MonsterDataError(`${where}: pattern の steps は 2 手以上`);
+      (p.steps as readonly PatternStep[]).forEach((st, i) => {
+        if (!PATTERN_MOVES.includes(st.move)) throw new MonsterDataError(`${where}: pattern の move が不正 (${st.move})`);
+        if (st.move === 'debuff' && !m.debuffs?.[st.index ?? 0]) throw new MonsterDataError(`${where}: pattern の debuff の index が無い`);
+        if (st.move === 'cancel' && !m.cancels?.[st.index ?? 0]) throw new MonsterDataError(`${where}: pattern の cancel の index が無い`);
+        if (st.move === 'cast' && !m.spell) throw new MonsterDataError(`${where}: pattern の cast には spell が要る`);
+        if (st.target !== undefined && !['one', 'all', 'mate'].includes(st.target)) throw new MonsterDataError(`${where}: pattern の target が不正 (${st.target})`);
+        const big = st.move === 'strike' || st.move === 'smash' || st.move === 'drain';
+        if (big && !st.tell) throw new MonsterDataError(`${where}: 大技 (${st.name ?? st.move}) には tell (前ぶれ) が要る`);
+        if (st.broken !== undefined && (typeof st.broken !== 'string' || st.broken.trim() === '' || !st.tell)) throw new MonsterDataError(`${where}: broken (止めたときの 1 行) は前ぶれ (tell) のある手だけ`);
+        if (st.tell && k === 0 && i === 0) throw new MonsterDataError(`${where}: はじめの段の 1 手めは前ぶれの要らない手にする (戦いの頭には前ぶれが出せない)`);
+        if (st.tell) { const key = `${st.move}:${st.name ?? ''}`; const seen = tellOf.get(st.tell); if (seen && seen !== key) throw new MonsterDataError(`${where}: ちがう手に同じ前ぶれ (${st.tell})`); tellOf.set(st.tell, key); }
+        for (const t of [st.name ?? '', st.tell ?? '', st.broken ?? '']) { const issue = characterTokenIssue(t); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
+      });
+    }
+    if (ps.say) { const issue = characterTokenIssue(ps.say); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
+  });
+}
+
 function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
   if (defs.length === 0) throw new MonsterDataError('モンスターが 0 体');
   const ids = new Set<string>();
@@ -76,6 +111,13 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
     for (const d of m.drops) {
       if (!d || typeof d.item !== 'string' || typeof d.chance !== 'number' || d.chance < 0 || d.chance > 1) {
         throw new MonsterDataError(`${where}: drop が不正`);
+      }
+    }
+    if (m.gearDrop !== undefined) {
+      const g = m.gearDrop;
+      // 品の実在と「貴重な装備か」は保存の検査 (preciousIssue)。モンスターは どうぐ より先に読むので、ここでは形だけ。
+      if (!g || typeof g.equipment !== 'string' || g.equipment.trim() === '' || !Number.isInteger(g.permille) || g.permille < 1 || g.permille > 1000) {
+        throw new MonsterDataError(`${where}: gearDrop は {equipment, permille 1〜1000 の整数}`);
       }
     }
     if (m.ability !== undefined && !(ABILITIES as readonly string[]).includes(m.ability)) {
@@ -104,9 +146,31 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
         if (!(typeof d.chance === 'number' && d.chance >= 0 && d.chance <= 1)) throw new MonsterDataError(`${where}: debuffs の chance は 0〜1`);
         if (!(Number.isInteger(d.turns) && d.turns >= 1 && d.turns <= 5)) throw new MonsterDataError(`${where}: debuffs の turns は 1〜5`);
         if (d.magnitude !== undefined && !(typeof d.magnitude === 'number' && Number.isFinite(d.magnitude))) throw new MonsterDataError(`${where}: debuffs の magnitude が数値でない`);
-        if (d.target !== undefined && ![...MOVE_TARGETS, 'self'].includes(d.target)) throw new MonsterDataError(`${where}: debuffs の target が不正 (${d.target})`);
+        if (d.target !== undefined && ![...MOVE_TARGETS, 'self', 'allies'].includes(d.target)) throw new MonsterDataError(`${where}: debuffs の target が不正 (${d.target})`);
       }
     }
+    const hasCanceller = m.ability === 'canceller' || (m.abilities ?? []).includes('canceller');
+    if (hasCanceller && !m.cancels?.length) throw new MonsterDataError(`${where}: canceller には cancels が要る`);
+    if (m.cancels !== undefined) {
+      if (!Array.isArray(m.cancels) || m.cancels.length === 0 || m.cancels.length > 2) throw new MonsterDataError(`${where}: cancels は 1〜2 個`);
+      for (const c of m.cancels) {
+        if (!c || typeof c.name !== 'string' || c.name.trim() === '') throw new MonsterDataError(`${where}: cancels の name が空`);
+        if (c.kind !== 'buffs' && c.kind !== 'ailments') throw new MonsterDataError(`${where}: cancels の kind は buffs か ailments`);
+      }
+    }
+    const hasSelfDestruct = m.ability === 'selfDestruct' || (m.abilities ?? []).includes('selfDestruct');
+    if (hasSelfDestruct && !m.selfDestruct) throw new MonsterDataError(`${where}: selfDestruct の能力には selfDestruct (name・tell) が要る`);
+    if (m.selfDestruct !== undefined) {
+      const sd = m.selfDestruct;
+      if (!sd || typeof sd.name !== 'string' || sd.name.trim() === '' || typeof sd.tell !== 'string' || sd.tell.trim() === '') throw new MonsterDataError(`${where}: selfDestruct の name・tell が空`);
+      if (sd.below !== undefined && !(typeof sd.below === 'number' && sd.below > 0 && sd.below < 1)) throw new MonsterDataError(`${where}: selfDestruct の below は 0〜1`);
+      if (sd.power !== undefined && !(typeof sd.power === 'number' && sd.power > 0 && sd.power <= 5)) throw new MonsterDataError(`${where}: selfDestruct の power は 0〜5`);
+    }
+    if (m.immune !== undefined) {
+      if (!Array.isArray(m.immune) || m.immune.length === 0 || m.immune.some((e) => !(e in ELEMENT_LABELS))) throw new MonsterDataError(`${where}: immune に不正な属性`);
+      if (new Set(m.immune).size !== m.immune.length) throw new MonsterDataError(`${where}: immune が重複している`);
+    }
+    if (m.patternSets !== undefined) validatePatternSets(m, where);
     if (m.chargedTarget !== undefined && !MOVE_TARGETS.includes(m.chargedTarget)) throw new MonsterDataError(`${where}: chargedTarget が不正 (${m.chargedTarget})`);
     if (m.healRatio !== undefined && !(m.healRatio > 0 && m.healRatio <= 1)) {
       throw new MonsterDataError(`${where}: healRatio は 0〜1 (${m.healRatio})`);
@@ -126,6 +190,11 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
       if (new Set(m.statusResist).size !== m.statusResist.length) throw new MonsterDataError(`${where}: statusResist が重複している`);
     }
     if (m.storyOnly !== undefined && typeof m.storyOnly !== 'boolean') throw new MonsterDataError(`${where}: storyOnly が真偽値でない`);
+    if (m.bands !== undefined) {
+      if (m.tier !== 1) throw new MonsterDataError(`${where}: bands は tier1 の敵だけ`);
+      if (!Array.isArray(m.bands) || m.bands.length === 0 || m.bands.some((b) => !EARLY_BANDS.includes(b))) throw new MonsterDataError(`${where}: bands は ${EARLY_BANDS.join('・')} の中から 1 つ以上`);
+      if (new Set(m.bands).size !== m.bands.length) throw new MonsterDataError(`${where}: bands が重複している`);
+    }
     if (m.spell) {
       const sp = m.spell as { name?: unknown; min?: unknown; max?: unknown; target?: unknown };
       if (typeof sp.name !== 'string' || typeof sp.min !== 'number' || typeof sp.max !== 'number' || (sp.min as number) > (sp.max as number)) {
@@ -139,8 +208,16 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
   // ストーリー専用の敵はランダム遭遇に出ないので数えない (D-STORY-009)。
   const tier1 = defs.filter((m) => m.tier === 1 && !m.storyOnly).length;
   if (tier1 < 3) throw new MonsterDataError(`tier1 が ${tier1} 体 (3 体未満は遭遇が壊れる)`);
+  // tier1 の早い帯 (D-BALANCE-003) もそれぞれ 3 体以上 (ふつうの重みの敵で)。足りない帯は顔ぶれが単調になる。
+  for (const b of EARLY_BANDS) {
+    const n = defs.filter((m) => m.tier === 1 && !m.storyOnly && (m.spawnWeight ?? 1) >= 1 && (!m.bands || m.bands.includes(b))).length;
+    if (n < 3) throw new MonsterDataError(`tier1 の帯 ${b} に出るふつうの敵が ${n} 体 (3 体以上にする)`);
+  }
   return defs;
 }
+
+/** tier1 の早い帯の番号 (world.ts の bandForRegion が返す値)。 */
+export const EARLY_BANDS: readonly number[] = [1, 2, 3];
 
 /** エディタが一覧を読むため (常に現在有効な敵。読み込み前は 0 体)。 */
 export function activeMonsters(): readonly MonsterDef[] {
