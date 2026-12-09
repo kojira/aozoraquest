@@ -119,7 +119,11 @@ export async function callEdge<T>(agent: Agent, lxm: string, path: string, body:
 // ── DTO (edge の返り値。seed は含まれない = 先読み不可) ──
 export interface ServerMonster { name: string; maxHp: number; hp: number; maxMp: number; mp: number; [k: string]: unknown }
 export interface ServerBattleState { player: ServerMonster; monster: ServerMonster; monsterId: string; outcome: string; turn: number; lastEvents: { actor: string; text: string }[]; [k: string]: unknown }
-export interface ServerEncounter { battleId: string; monsterId: string; state: ServerBattleState; rewarded: boolean }
+export interface ServerEncounter {
+  battleId: string; monsterId: string; state: ServerBattleState; rewarded: boolean;
+  /** 遭遇の時点の権威のパワーと主人公の職の XP (D-EARLY-003)。古い edge は返さない。HUD はこれで合わせる。 */
+  power?: number; jobXp?: number;
+}
 export interface ServerMoveResult {
   /** 移動後のマップ (#424)。省略 = フィールド。 */
   mapId?: string; x: number; y: number; terrain: string; healed?: boolean; token: string; encounter?: ServerEncounter;

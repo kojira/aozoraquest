@@ -22,7 +22,7 @@ describe('冒頭', () => {
     expect(lines[0]).toEqual({ text: '……ここは、どこ？', effects: [{ kind: 'fade', to: 'black' }, { kind: 'silhouette', show: true }] });
     expect(lines[1]).toEqual({ speaker: '？？？', text: 'やっと届いた。きみの言葉が。' });
     expect(texts(lines.slice(9, 11))).toEqual(['……聞こえる？　大丈夫？', 'けがしてる……。待って、やくそうがあるから。']);
-    expect(texts(lines.slice(-3))).toEqual(['村のギルドで少し休んでいかない？　井戸の北東の建物だよ。ゆっくりおいで。', ...texts([...OPENING_GUIDE_LINES])]);
+    expect(texts(lines.slice(-(1 + OPENING_GUIDE_LINES.length)))).toEqual(['村のギルドで少し休んでいかない？　井戸の北東の建物だよ。ゆっくりおいで。', ...texts([...OPENING_GUIDE_LINES])]);
   });
 
   it('救護の心配顔は [sad] の表情画像、笑顔は通常の絵、地の文は絵なし (同梱の画像は使わない。J3)', () => {

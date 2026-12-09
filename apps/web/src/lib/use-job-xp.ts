@@ -77,6 +77,13 @@ export function bumpJobXp(did: string, archetype: string, delta: number): void {
   notify();
 }
 
+/** 権威の値で その職の XP を置きかえる (遭遇の応答。D-EARLY-003 I-12)。値が同じなら知らせない。 */
+export function setJobXpFromServer(did: string, archetype: string, xp: number): void {
+  if (!cached || cached.did !== did || !cached.jobXp || !archetype || !Number.isFinite(xp) || cached.jobXp[archetype] === xp) return;
+  cached = { did, jobXp: { ...cached.jobXp, [archetype]: xp } };
+  notify();
+}
+
 /** テスト用: キャッシュ初期化 */
 export function clearJobXpCache(): void {
   cached = null;

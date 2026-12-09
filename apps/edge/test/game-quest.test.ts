@@ -152,7 +152,7 @@ describe('handleQuestComplete (defeat)', () => {
 
   it('討伐数が足りないと not_ready (サーバーが進行を検証)', async () => {
     globalThis.fetch = statefulPds(stateAt({ activeQuests: [{ id: 'q-defeat', progress: 1 }] })).fn;
-    await expect(handleQuestComplete(await makeEnv(), DID, 'q-defeat', NOW)).rejects.toMatchObject({ code: 'not_ready', message: 'まだ1/2たい' });
+    await expect(handleQuestComplete(await makeEnv(), DID, 'q-defeat', NOW)).rejects.toMatchObject({ code: 'not_ready', message: 'まだ 1/2 体' });
   });
 
   it('足りたら報酬パワーが入り、done に積まれ、quest が消える', async () => {
@@ -194,7 +194,7 @@ describe('handleQuestComplete (collect)', () => {
 
   it('素材が足りないと not_ready (権威在庫で検証)', async () => {
     globalThis.fetch = statefulPds(stateAt({ materials: { herb: 2 }, activeQuests: [{ id: 'q-collect', progress: 0 }] })).fn;
-    await expect(handleQuestComplete(await makeEnv(), DID, 'q-collect', NOW)).rejects.toMatchObject({ code: 'not_ready', message: 'まだ2/3こ' });
+    await expect(handleQuestComplete(await makeEnv(), DID, 'q-collect', NOW)).rejects.toMatchObject({ code: 'not_ready', message: 'まだ 2/3 こ' });
   });
 
   it('達成で素材を引き取り、報酬 (パワー + アイテム) を付与する', async () => {

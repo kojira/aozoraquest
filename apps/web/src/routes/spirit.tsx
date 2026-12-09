@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { DiagnosisResult } from '@aozoraquest/core';
+import { heroDisplayName, type DiagnosisResult } from '@aozoraquest/core';
 import {
   GREETING_HOUR_BOUNDARIES,
   jobDisplayName,
@@ -75,7 +75,7 @@ export function Spirit() {
 
   const agent = session.agent ?? null;
   const did = session.did ?? null;
-  const userName = session.handle?.split('.')[0] ?? 'あなた';
+  const userName = session.handle ? heroDisplayName(session.handle) : 'あなた';
 
   // 召喚の儀式の口上生成 (LLM。失敗時は ritual 側の手書き fallback)。
   // 性格・口調は admin の prompts/spiritChat の領分のまま。
