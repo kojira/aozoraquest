@@ -8,7 +8,7 @@ import {
   wrap, regionOf, regionFavorAffinity, questEncounterFocus, tierForRegion, bandForRegion, worldOverlay, BATTLE_TUNING, type Tier,
   type BattleState,
   WORLD_MAP_ID, WORLD_SIZE,
-  interiorById,
+  interiorById, heroDisplayName,
   type StoryBattleDef,
 } from '@aozoraquest/core';
 import { guardTurnSeed, newSeedNonce } from './battle-guard-seed';
@@ -74,6 +74,10 @@ export interface EncounterInfo {
   /** seed を除いた戦闘 state (HP/MP・monster・events 等)。 */
   state: Omit<BattleState, 'seed'>;
   rewarded: boolean;
+  /** 遭遇の時点の権威のパワーと主人公の職の XP (D-EARLY-003 I-05・I-12)。web の HUD はこれで合わせる
+   *  (別の経路でパワーや XP が変わっても、戦闘中の HUD が古い値のままにならないように)。 */
+  power: number;
+  jobXp: number;
 }
 
 /** 遭遇を成立させ snapshot を封印してガードを作る。位置は**権威** (move が渡す) = tier を選べない。
@@ -90,7 +94,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   // Lv は権威 state 由来 (#534)。戦闘で使うレベルと、報酬を積む先が同じレコードになる。
   const jobLevel = jobLevelFromXp(jobXpOf(state, archetype), archetype);
   const playerLevel = playerLevelFromXp(playerXp);
-  // 戦闘ログの表示名は handle (DID ではなく)。startBattle の player 識別子に渡す。
+  // 戦闘ログの表示名は ハンドルの最初の部分 (DID ではなく。全体は 390px で折り返す。D-EARLY-003)。
   // 在庫は materials マップに一本化 (client と同じモデル)。やくそう=herb / そらのしずく=sky-dew。
   // ふたばの近辺だけ初回依頼の敵に揃える。通常移動の遭遇のみで、確率/内部/ボスは変えない。
   const spawn = worldOverlay().spawn;
@@ -99,7 +103,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   // 戦闘に出る仲間は先に決める。群れの数 (D-PARTY-005) はこの人数で引き、同じ仲間を allies に並べる。
   // 戦闘に出るのは冒険者ランクで連れていける人数まで (入れている順。D-RANK-001)。
   const members = partyMembers(partyDefsOf(state.party, recruitById, jobLevel).slice(0, partyCapacity(state) - 1), jobLevel, partyCarryOf(state.party));
-  const battle = startBattle(archetype, jobLevel, playerLevel, handle, tier, monsterSeed, state.materials['herb'] ?? 0, { hp: state.carryHp, mp: state.carryMp }, {
+  const battle = startBattle(archetype, jobLevel, playerLevel, heroDisplayName(handle), tier, monsterSeed, state.materials['herb'] ?? 0, { hp: state.carryHp, mp: state.carryMp }, {
     baseStats, gear: state.gearSel, tonics: state.materials['sky-dew'] ?? 0, battleItems: battleItemsFrom(state.materials), vitalsVariance: BATTLE_TUNING.monsterVitalsVariance,
     // 地域の相性 (docs/19)。フィールドだけ (内部マップは region が常に 0)。画面の「よく出る敵」と同じ値 (#1022)。町の地方はテーマの属性の敵 (D-MATERIAL-001)。
     // 受注中の討伐依頼の敵は、依頼主の街のリージョンで出やすい (D-EARLY-001)。相性と同じくフィールドだけ。
@@ -130,7 +134,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   };
   // 既存の (孤立) ガードの読みと CAS の書き込みは encounter-guard-write が、応答の後に行う。
   await writeEncounterGuard(env, now, guard);
-  return { battleId, monsterId: battle.monsterId, state: stripState(battle), rewarded };
+  return { battleId, monsterId: battle.monsterId, state: stripState(battle), rewarded, power: state.power, jobXp: jobXpOf(state, archetype) };
 }
 
 /** 仲間を allies に並べる。members は partyMembers (倒れた仲間・定義の消えた仲間は出ない。仲間は自分の Lv で戦う。D-PARTY-002 §11)。

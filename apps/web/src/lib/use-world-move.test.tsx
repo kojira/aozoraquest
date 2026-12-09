@@ -19,7 +19,7 @@ import { useWorldMove } from './use-world-move';
 import { WorldServerError } from './world-server';
 
 const START = { x: 100, y: 100 };
-const ENCOUNTER = { battleId: 'b1', monsterId: 'm', rewarded: true, state: { player: { name: 'p', hp: 1, maxHp: 1, mp: 0, maxMp: 0 }, monster: { name: 'm', hp: 1, maxHp: 1, mp: 0, maxMp: 0 }, monsterId: 'm', outcome: 'ongoing', turn: 0, lastEvents: [] } };
+const ENCOUNTER = { battleId: 'b1', monsterId: 'm', rewarded: true, power: 19, jobXp: 2241, state: { player: { name: 'p', hp: 1, maxHp: 1, mp: 0, maxMp: 0 }, monster: { name: 'm', hp: 1, maxHp: 1, mp: 0, maxMp: 0 }, monsterId: 'm', outcome: 'ongoing', turn: 0, lastEvents: [] } };
 
 /** 返事に latencyMs かかるサーバー。サーバーの位置はトークンが運ぶ (本物と同じく、届いた順に 1 マスずつ進む)。 */
 function fakeServer(latencyMs: number, opts: { encounterOnStep?: number; failOnStep?: number } = {}) {
@@ -43,6 +43,7 @@ function setup() {
   const notices: Array<string | null> = [];
   const moveBusyRef = { current: false };
   const walkingRef = { current: false };
+  const synced: unknown[] = [];
   const { result } = renderHook(() => useWorldMove({
     agent: {} as Agent, did: 'did:test', wsRef: ws, setWs: () => {}, setScrollStep: () => {},
     // world.tsx の moveBlocked と同じ: 戦闘中と、歩き以外のサーバー操作の最中は動かない。
@@ -52,6 +53,7 @@ function setup() {
     battleRef: battleRef as never, setBattle: (b) => { battleRef.current = typeof b === 'function' ? null : b; }, setWipe, setDoorFade: () => {},
     setNotice: (n) => { notices.push(typeof n === 'function' ? null : n); }, setMapAcquisition: () => {}, setNpcTalk: () => {},
     openDirectNpc: () => {}, openInn: () => {}, openShrine: () => {}, openCasino: () => {}, resetShopView: () => {}, setShopOpen: () => {}, scheduleSave: () => {},
+    onEncounterSync: (e) => { synced.push(e); },
   }));
   /** 右を押したまま ms 歩く。画面の x が変わった時刻を返す。 */
   const holdRight = async (ms: number) => {
@@ -66,7 +68,7 @@ function setup() {
     pacer.stop();
     return moves;
   };
-  return { ws, battleRef, setWipe, notices, moveBusyRef, holdRight };
+  return { ws, battleRef, setWipe, notices, moveBusyRef, holdRight, synced };
 }
 
 beforeEach(() => {
@@ -94,13 +96,15 @@ describe('useWorldMove: 返事を待たずに歩く (D-MOVE-PERF-001)', () => {
 
   it('列の途中の 3 歩目で遭遇が返ったら、3 歩目のマスで止まり、後ろの歩きは送らずに戦闘を始める', async () => {
     const server = fakeServer(400, { encounterOnStep: 3 });
-    const { holdRight, ws, setWipe, battleRef } = setup();
+    const { holdRight, ws, setWipe, battleRef, synced } = setup();
     await holdRight(1500);
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(ws.current!.x).toBe(START.x + 3);
     expect(server.served()).toBe(3);
     expect(battleRef.current).toMatchObject({ battleId: 'b1' });
     expect(setWipe).toHaveBeenCalledWith('cover');
+    // 遭遇の応答の権威のパワーと XP を HUD へ渡す (D-EARLY-003 I-05・I-12)。
+    expect(synced).toEqual([expect.objectContaining({ power: 19, jobXp: 2241 })]);
   });
 
   it('2 歩目の送信が失敗したら、最後にサーバーが認めた 1 歩目の位置へ戻す', async () => {

@@ -49,6 +49,9 @@ export interface ShopOverride {
   favoredMonsterId?: string;
   /** 魔石の交換 (その町の魔石だけで買える品。パワーはいらない)。 */
   exchange?: ShopExchangeEntry[];
+  /** 壁の手前の店 (D-EARLY-003): 買う人の職の、この店の tier より 1 つ上の段の 1 式 (jobGradeSet) を足す。
+   *  2 段目の装備が tier2 の壁の向こうの店でしか買えず、1 段目のまま壁を越えることになっていたため。 */
+  jobSet?: boolean;
   /** 店主 (#385)。 */
   keeper?: ShopKeeper;
 }
@@ -136,6 +139,7 @@ export function setShopOverrides(list: readonly ShopOverride[] | null): void {
     if (s.favoredMonsterId !== undefined && !MONSTERS_BY_ID[s.favoredMonsterId]) {
       throw new ShopDataError(`${where}: よく出る敵の id が存在しない (${s.favoredMonsterId})`);
     }
+    if (s.jobSet !== undefined && typeof s.jobSet !== 'boolean') throw new ShopDataError(`${where}: jobSet は true か false`);
     const exchangeIssue = exchangeIssueOf(s.exchange);
     if (exchangeIssue) throw new ShopDataError(`${where}: 魔石の交換の${exchangeIssue}`);
     if (s.keeper) {

@@ -27,7 +27,7 @@ import {
   NOVICE_NAME,
 } from '@aozoraquest/core';
 import { useSession } from '@/lib/session';
-import { useJobXp, xpOfJob } from '@/lib/use-job-xp';
+import { setJobXpFromServer, useJobXp, xpOfJob } from '@/lib/use-job-xp';
 import { saveWorldState } from '@/lib/world-state';
 import { serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter, type ServerOwnedPiece } from '@/lib/world-server';
 import { ShopModal } from '@/components/shop-modal';
@@ -303,7 +303,12 @@ function WorldScreen() {
   });
   // めいれい の入力の順番 (D-PARTY-004)。主人公 → めいれい の仲間 → 送信。
   const orders = useAllyOrders(battle?.state ?? null, battle ? `${battle.battleId}:${battle.state.turn}:${battle.phase}` : '', (h, allies) => onBattleCommand(h.command, h.skillIndex, h.itemId, h.targetIndex, allies));
-  startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe, setNotice);
+  // 遭遇の応答の権威のパワーと XP で HUD を合わせる (D-EARLY-003 I-05・I-12: 戦闘中の HUD が古い値のままだった)。
+  const onEncounterSync = useCallback((e: ServerEncounter) => {
+    if (typeof e.power === 'number') setServerPower(e.power);
+    if (typeof e.jobXp === 'number' && did && archetypeRef.current) setJobXpFromServer(did, archetypeRef.current, e.jobXp);
+  }, [did]);
+  startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe, setNotice, onEncounterSync);
   // message の最後の行に着いたターン (`battleId:turn`)。それまで上枠 HP/MP は前ターンの値 (#757)。
   const [revealedBattleTurn, setRevealedBattleTurn] = useState<string | null>(null);
   const hudBattleState = battle && battle.phase === 'message' && battle.prevState && revealedBattleTurn !== `${battle.battleId}:${battle.state.turn}`
@@ -356,7 +361,7 @@ function WorldScreen() {
     agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
     setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
-    heroClassRef: archetypeRef, setParty: talk.setParty,
+    heroClassRef: archetypeRef, setParty: talk.setParty, onEncounterSync, powerRef: serverPowerRef,
   });
   const { onCoverDone, onRevealDone, onHoldTimeout, useHerbOnField, useTonicOnField, useFeatherOnField, flyToTown, searchHere } = useWorldFieldItems({
     agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower,
@@ -523,7 +528,8 @@ function WorldScreen() {
               maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
               mp={hudBattleState ? hudBattleState.player.mp : curMp}
               power={serverPower}
-              rankLabel={hudRankLabel(rankProgress(quest))}
+              // 戦闘中はランクの行を出さない (390px で戦闘の味方の段の 1 行目に重なった。D-EARLY-003 I-03)。
+              rankLabel={battle ? undefined : hudRankLabel(rankProgress(quest))}
               // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。戦闘中は 戦闘の味方の段が出すので出さない。
               allies={battle ? undefined : members.slice(1)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}

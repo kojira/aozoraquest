@@ -28,12 +28,14 @@ export function noticeEncounterFailed(reason: string, detail: unknown, setNotice
 /** サーバーが封印した遭遇を始める (移動・会話の後・受注の後で共通)。ワイプで覆ってからバトルへ。
  *  **始められない遭遇を無言で捨てない** — 戦闘の形が壊れていると画面は止まったように見えるだけで
  *  「敵が出ない」の原因が追えない。console.error と画面の一言を出し、戦闘もワイプも始めない (歩き続けられる)。 */
-export function beginEncounter(encounter: ServerEncounter, battleRef: MutableRefObject<WorldBattle | null>, setBattle: Dispatch<SetStateAction<WorldBattle | null>>, setWipe: Dispatch<SetStateAction<WipePhase | null>>, setNotice: Dispatch<SetStateAction<string | null>>): void {
+/** onEncounterSync: 遭遇の応答の権威のパワーと XP を HUD に写す (D-EARLY-003)。 */
+export function beginEncounter(encounter: ServerEncounter, battleRef: MutableRefObject<WorldBattle | null>, setBattle: Dispatch<SetStateAction<WorldBattle | null>>, setWipe: Dispatch<SetStateAction<WipePhase | null>>, setNotice: Dispatch<SetStateAction<string | null>>, onEncounterSync?: (e: ServerEncounter) => void): void {
   const s = encounter?.state;
   if (!encounter?.battleId || !s || !s.player || !s.monster || typeof s.turn !== 'number') {
     noticeEncounterFailed('遭遇の戦闘 state が壊れている', encounter, setNotice);
     return;
   }
+  onEncounterSync?.(encounter);
   const pending = { state: asBattleState(encounter.state), busy: false, phase: 'message' as BattlePhase, battleId: encounter.battleId };
   battleRef.current = pending;
   setBattle(pending);
@@ -78,7 +80,14 @@ export interface WorldMoveDeps {
   heroClassRef?: MutableRefObject<string | null>;
   /** 街で休んだら 仲間も休ませる (HUD の仲間の数字。D-HUD-PARTY-001)。 */
   setParty?: Dispatch<SetStateAction<ServerParty>>;
+  /** 遭遇の応答の権威のパワーと XP を HUD に写す (D-EARLY-003)。 */
+  onEncounterSync?: (e: ServerEncounter) => void;
+  /** 権威のパワー残高 (町を出るときの 0 の知らせ。D-EARLY-003)。 */
+  powerRef?: MutableRefObject<number | null>;
 }
+
+/** パワー 0 で町を出たときの ひとこと (ヒント。戦闘は今までどおり起きる)。 */
+export const ZERO_POWER_LEAVE_NOTICE = 'あおぞらパワーが 0 だ。いまは戦っても けいけんちや 素材は もらえない。投稿すると たまるよ。';
 
 /** 進めないときの一文。カジノの台・カウンターなら、前に立てばよいと伝える (I-06)。 */
 export function blockedNotice(mapId: string | undefined, x: number, y: number): string {
@@ -89,7 +98,7 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 // 位置トークンを送るだけで、位置も遭遇も tier も報酬もサーバーが決める = 改造してもチートできない。
 // 体感を軽くするため**楽観描画** (応答を待たず即座に1マス進め、サーバー応答で照合)。
 export function useWorldMove(d: WorldMoveDeps) {
-  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty } = d;
+  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty, onEncounterSync, powerRef } = d;
   const queueRef = useRef(new WalkQueue());
   return useCallback(
     (dir: Dir) => {
@@ -231,18 +240,20 @@ export function useWorldMove(d: WorldMoveDeps) {
             // 離散イベント (かけら/初訪問) はデバウンスを待たず即時にも保存する
             if ((gained || newlyVisited) && agent) void saveWorldState(agent, next);
           } else {
-            setNotice(null);
+            // 町を出て フィールドに出たとき パワーが 0 なら ひとこと (D-EARLY-003。0 だと勝っても何も得られない。きまりは変えない)。
+            const leftTown = !!cur.mapId && !res.mapId && (powerRef?.current ?? 1) < 1;
+            setNotice(leftTown ? ZERO_POWER_LEAVE_NOTICE : null);
             wsRef.current = next;
             setWs(next);
             scheduleSave();
           }
           // 遭遇: サーバーが封印済み (guard 作成・seed 非公開)。ワイプで覆ってからバトルへ。
-          if (res.encounter) beginEncounter(res.encounter, battleRef, setBattle, setWipe, setNotice);
+          if (res.encounter) beginEncounter(res.encounter, battleRef, setBattle, setWipe, setNotice, onEncounterSync);
           // サーバーが遭遇を封印できなかった (戦いの記録の書き込みに失敗など)。移動は通っている (#998)。
           else if (res.encounterFailed) noticeEncounterFailed('サーバーが遭遇を封印できなかった', res, setNotice);
         },
       });
     },
-    [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef, setParty],
+    [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef, setParty, onEncounterSync, powerRef],
   );
 }

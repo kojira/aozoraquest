@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { townAt, type DiagnosisResult } from '@aozoraquest/core';
+import { heroDisplayName, townAt, type DiagnosisResult } from '@aozoraquest/core';
 import { getRecord } from '@/lib/atproto';
 import { COL } from '@/lib/collections';
 import { loadWorldState, saveWorldState } from '@/lib/world-state';
@@ -171,7 +171,7 @@ export function useWorldLoad(d: WorldLoadDeps) {
       ]);
       if (cancelled) return;
       setAvatarUrl(profile?.data.avatar ?? null);
-      setPlayerName(profile?.data.displayName || profile?.data.handle || '');
+      setPlayerName(profile ? heroDisplayName(profile.data.handle, profile.data.displayName) : '');
       setDiag(d);
       // 在庫はサーバー gameState を正とする (#372)。やくそう=herb / しずく=sky-dew / はね=sky-feather。
       // サーバー取得失敗時のみ従来のクライアント集計 (stats+craft) にフォールバック。
