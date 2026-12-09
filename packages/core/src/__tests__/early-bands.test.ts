@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BATTLE_TUNING, EARLY_REGION_BANDS, MonsterDataError, bandForRegion, favoredMonsterFor, monsterCombatant, playerCombatant, randomPool,
+  BATTLE_TUNING, REGION_BANDS, MonsterDataError, bandForRegion, favoredMonsterFor, monsterCombatant, playerCombatant, randomPool,
   setMonsterOverrides, summonMonster, tierForRegion, type MonsterDef,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
@@ -23,7 +23,7 @@ const BANDED = [
 describe('tier1 の早い帯', () => {
   afterEach(() => setMonsterOverrides(TEST_MONSTERS));
 
-  it('本編の道の地方: ふたば 1・ほむら 2・こだまとその先の村 3。tier2 以上は 0', () => {
+  it('本編の道の地方: ふたば 1・ほむら 2・こだまとその先の村 3。tier2 以上は表にある入口だけ (D-T2ENTRY-001)、ほかは 0', () => {
     expect(bandForRegion(17)).toBe(1); // ふたば
     expect(bandForRegion(25)).toBe(1); // とんぼの原
     expect(bandForRegion(26)).toBe(2); // ほむら
@@ -31,9 +31,9 @@ describe('tier1 の早い帯', () => {
     for (let r = 0; r < 64; r++) {
       const b = bandForRegion(r);
       if (tierForRegion(r) === 1) expect([1, 2, 3]).toContain(b);
-      else expect(b, `r${r}`).toBe(0);
+      else expect(b, `r${r}`).toBe(REGION_BANDS[r] ?? 0);
     }
-    for (const r of Object.keys(EARLY_REGION_BANDS).map(Number)) expect(tierForRegion(r)).toBe(1);
+    for (const r of Object.keys(REGION_BANDS).map(Number)) if (tierForRegion(r) !== 1) expect([50, 42]).toContain(r);
   });
 
   it('帯のプールはその帯に出る敵だけ (bands なしはどの帯にも)。帯 0 は tier の全員', () => {
@@ -47,9 +47,10 @@ describe('tier1 の早い帯', () => {
     expect(ids(2)).toContain(favoredMonsterFor(1, 7, 2)!.id);
   });
 
-  it('帯に出るふつうの敵が 3 体未満のデータは読み込めない。bands は tier1 だけ・1〜3', () => {
+  it('帯に出るふつうの敵が 3 体未満のデータは読み込めない。bands は 1〜3 (tier2 の敵も持てる。D-T2ENTRY-001)', () => {
     expect(() => setMonsterOverrides([mon('a', { bands: [1] }), mon('b', { bands: [1] }), mon('c', { bands: [1] }), mon('d', { bands: [2] })])).toThrow(MonsterDataError);
-    expect(() => setMonsterOverrides([...BANDED, mon('x', { tier: 2, bands: [1] })])).toThrow(/bands は tier1/);
+    expect(() => setMonsterOverrides([...BANDED, mon('x', { tier: 2, bands: [1] })])).not.toThrow(); // tier2 の帯なし 3 体 + 帯 1 の x: どの帯も 3 体以上
+    expect(() => setMonsterOverrides([...BANDED.filter((m) => m.id !== 't2-c'), mon('x', { tier: 2, bands: [1] })])).toThrow(/tier2 の帯 2/);
     expect(() => setMonsterOverrides([...BANDED, mon('x', { bands: [4] })])).toThrow(/bands は/);
     expect(() => setMonsterOverrides([...BANDED, mon('x', { bands: [2, 2] })])).toThrow(/重複/);
   });

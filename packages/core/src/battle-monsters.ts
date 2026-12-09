@@ -197,8 +197,8 @@ export interface MonsterDef {
   /** **会心のパッシブ** (D-EARLY-004)。ふつうの攻撃がこの確率 (0〜1) で会心になる。敵は持っていなければ会心を出さない
    *  (会心の式 critBase + うん はプレイヤーと仲間だけ)。強い敵・めずらしい敵・一部のボスに 1/32〜1/16 くらい。 */
   critChance?: number;
-  /** **tier1 の中の早い帯** (D-BALANCE-003。1 = ふたばのまわり、2 = ほむら、3 = こだま。`bandForRegion`)。
-   *  ここに書いた帯の地方にだけ出る。省略はどの帯にも出る。tier1 の敵だけが持てる。 */
+  /** **地方の帯** (D-BALANCE-003・D-T2ENTRY-001。`bandForRegion`)。tier1 は 1 = ふたばのまわり、2 = ほむら、3 = こだま。
+   *  tier2 は 1 = 入口 (50・42)。ここに書いた帯の地方にだけ出る (帯なし = 0 の地方には帯にかかわらず出る)。省略はどの帯にも出る。 */
   bands?: readonly number[];
 }
 
@@ -433,7 +433,7 @@ function withFocus(pool: readonly MonsterDef[], weights: number[], focus: readon
   return weights.map((w, i) => (hit[i] ? Math.max(w, target) : w));
 }
 
-/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。band (tier1 の早い帯。`bandForRegion`) を渡すと、その帯に出る敵だけ。
+/** ランダム遭遇の候補 (ストーリー専用の敵は除く)。band (地方の帯。`bandForRegion`) を渡すと、その帯に出る敵だけ。
  *  0 は帯なし。帯に 1 体もいなければ tier 全体 (データの検証で各帯 3 体以上にしてある)。 */
 export function randomPool(tier: Tier, band = 0): MonsterDef[] {
   const all = MONSTERS.filter((m) => m.tier === tier && !m.storyOnly);
@@ -468,7 +468,7 @@ export function summonMonster(
   only?: (def: MonsterDef) => boolean,
   /** 受注中の討伐依頼の敵 id (questEncounterFocus)。プールにいる敵だけ出やすくなる (D-EARLY-001)。 */
   focus?: readonly string[],
-  /** tier1 の早い帯 (bandForRegion。0 = 帯なし)。 */
+  /** 地方の帯 (bandForRegion。0 = 帯なし)。 */
   band = 0,
 ): { def: MonsterDef; combatant: Combatant } {
   let pool = randomPool(tier, band);

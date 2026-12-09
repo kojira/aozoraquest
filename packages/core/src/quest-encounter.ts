@@ -10,7 +10,7 @@
 import { gameQuestById } from './quest-data.js';
 import { allNpcs, type NpcDef } from './npc-data.js';
 import { interiorById } from './interior.js';
-import { regionOf, tierForRegion } from './world.js';
+import { bandForRegion, regionOf, tierForRegion } from './world.js';
 import { WORLD_MAP_ID } from './map-id.js';
 
 /**
@@ -29,6 +29,12 @@ export function npcFieldPosition(npc: Pick<NpcDef, 'mapId' | 'x' | 'y'>): { x: n
 export function npcTownTier(npc: Pick<NpcDef, 'mapId' | 'x' | 'y'>): number {
   const at = npcFieldPosition(npc);
   return at ? tierForRegion(regionOf(at.x, at.y)) : 1;
+}
+
+/** NPC のいる街の地方の帯 (bandForRegion。ギルドの候補の Lv)。街が分からなければ 0。 */
+export function npcTownBand(npc: Pick<NpcDef, 'mapId' | 'x' | 'y'>): number {
+  const at = npcFieldPosition(npc);
+  return at ? bandForRegion(regionOf(at.x, at.y)) : 0;
 }
 
 /** このリージョンで出やすくする敵 id。受注中で、まだ数がそろっていない討伐依頼のうち、依頼主の街がこのリージョンにあるもの。 */

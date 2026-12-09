@@ -623,19 +623,24 @@ export function tierForRegion(region: number): Tier {
   return tierForDanger(regionDanger(region));
 }
 
-/** **tier1 の早い帯** (D-BALANCE-003)。tier1 の地方を 3 つの段に分ける: 1 = ふたばのまわり、2 = ほむらのまわり、
- *  3 = こだまのまわりとその先。敵は `MonsterDef.bands` で出る帯を決め、帯ごとに強さが一段ずつ上がる (固定。動的に変えない)。
- *  本編の道のリージョンは表で決め、表に無い tier1 の地方は危険度 (0〜1 → 1、2 → 2、3 以上 → 3)。tier2 以上は 0 (帯なし)。 */
-export const EARLY_REGION_BANDS: Readonly<Record<number, number>> = {
+/** **地方の帯** (D-BALANCE-003・D-T2ENTRY-001)。同じ tier の中を段に分け、敵は `MonsterDef.bands` で出る帯を決める (固定。動的に変えない)。
+ *  - tier1: 1 = ふたばのまわり、2 = ほむらのまわり、3 = こだまのまわりとその先。帯ごとに強さが一段ずつ上がる。
+ *    本編の道のリージョンは表で決め、表に無い tier1 の地方は危険度 (0〜1 → 1、2 → 2、3 以上 → 3)。
+ *  - tier2: 1 = 入口 (あぜみち → どんぐり の道の 50・42)。強い敵 (逃げ封じ・全体呪文・はめつのうた・会心) はデータで入口に出さない。
+ *    表に無い tier2 以上の地方は 0 (帯なし = その tier の全員)。 */
+export const REGION_BANDS: Readonly<Record<number, number>> = {
   17: 1, 25: 1, // ふたば・とんぼの原
   26: 2, // ほむら
   34: 3, 33: 3, 41: 3, 49: 3, // こだま・ななくさ・あぜみち・むぎばたけ (こだま→どんぐりの道)
+  50: 1, 42: 1, // tier2 の入口: きつつき・どんぐり (D-T2ENTRY-001)
 };
 
-/** リージョンの早い帯 (1〜3。tier1 でなければ 0)。遭遇・「よく出る敵」・群れの数が見る。 */
+/** リージョンの帯 (tier1 は 1〜3、tier2 以上は表にあればその帯・無ければ 0)。遭遇・「よく出る敵」・群れの数・ギルドの仲間の Lv が見る。 */
 export function bandForRegion(region: number): number {
+  const band = REGION_BANDS[region];
+  if (band !== undefined) return band;
   if (tierForRegion(region) !== 1) return 0;
-  return EARLY_REGION_BANDS[region] ?? Math.max(1, Math.min(3, regionDanger(region)));
+  return Math.max(1, Math.min(3, regionDanger(region)));
 }
 
 /** 地域の「相性」= その地域で出やすくなるモンスターを **その tier のプール内 index** で

@@ -162,7 +162,7 @@ export function startBattle(
     affinity?: number;
     /** 受注中の討伐依頼の敵 id (questEncounterFocus)。主敵と群れの追加の敵の抽選で出やすくなる (D-EARLY-001)。 */
     focus?: readonly string[];
-    /** tier1 の早い帯 (bandForRegion。D-BALANCE-003)。敵の顔ぶれと群れの数がこの帯のものになる。省略・0 は帯なし。 */
+    /** 地方の帯 (bandForRegion。D-BALANCE-003・D-T2ENTRY-001)。敵の顔ぶれがこの帯のものになる (群れの数の段は tier1 だけ)。省略・0 は帯なし。 */
     band?: number;
     /** 敵 HP/MP の分散 (±割合)。world 遭遇のみ指定、trial は未指定 = 0 (固定)。 */
     vitalsVariance?: number;

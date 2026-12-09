@@ -20,7 +20,7 @@
  *   - 今のデータに無い id は state からも送られた ids からも落とす (確かめる前・数える前)
  */
 import {
-  allNpcs, dailyRecruits, isGeneratedRecruitId, jobLevelFromXp, npcTownTier, partyCapacity, partyRecruitOf, rankForPartySize, recruitById,
+  allNpcs, dailyRecruits, isGeneratedRecruitId, jobLevelFromXp, npcTownBand, npcTownTier, partyCapacity, partyRecruitOf, rankForPartySize, recruitById,
   overLevelPower, recruitsAt, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA,
   type HeroClass, type NpcDef, type RecruitCandidate,
 } from '@aozoraquest/core';
@@ -66,7 +66,9 @@ export function guildCandidates(env: ResolverEnv, did: string, cur: GameState, g
     return named.filter((r) => !parted.includes(r.id)).map((r) => ({ id: r.id, name: r.name, archetype: r.archetype, star: 2, level: jobLevel, minLevel: r.minLevel ?? 1, line: r.line, named: true }));
   }
   const roll = rollsToday(cur.party, day)[guild] ?? 0;
-  return dailyRecruits({ seed: recruitSeed(env, did, guild, day, roll), day, guild, roll, tier, named, skip: [...parted, ...(cur.party?.ids ?? [])] });
+  // 帯 (tier1 の こだま・あぜみち は 3) で候補の Lv が変わる (recruitTierLevel。D-T2ENTRY-001)。受付が見つからなければ帯 1。
+  const npc = allNpcs().find((n) => n.id === guild);
+  return dailyRecruits({ seed: recruitSeed(env, did, guild, day, roll), day, guild, roll, tier, band: npc ? npcTownBand(npc) : 0, named, skip: [...parted, ...(cur.party?.ids ?? [])] });
 }
 
 /** 新しい ids を検証して state に当てる (純関数。CAS のリトライで何度呼ばれても同じ)。offered は今日の候補。
