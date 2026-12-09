@@ -16,7 +16,8 @@
     "sim:gear-matrix": "tsx ../../scripts/sim-gear-matrix.mts",
     "sim:party": "tsx ../../scripts/sim-party.mts",
     "sim:party-boss": "tsx ../../scripts/sim-party-boss.mts",
-    "sim:group-size": "tsx ../../scripts/sim-group-size.mts"
+    "sim:group-size": "tsx ../../scripts/sim-group-size.mts",
+    "sim:early-journey": "tsx ../../scripts/sim-early-journey.mts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

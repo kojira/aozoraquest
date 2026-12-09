@@ -56,14 +56,14 @@ describe('encounterGroupSize', () => {
     expect([2, 3, 4, 5, 6, 8].map((t) => groupStepKey(t as Tier))).toEqual(['t2', 't3', 't4', 't5', 't5', 't5']);
   });
 
-  it('人数が多いほど群れが大きい: 2 人はよく 2 体、3〜4 人は 2〜4 体。最大 5 体', () => {
+  it('人数が多いほど群れが大きい: 2 人はよく 2 体 (早い帯は少なめ。D-EARLY-003)、3〜4 人は 2〜4 体。最大 5 体', () => {
     setMonsterOverrides(MONS);
     const mean = (n: number[]) => n.reduce((a, x, i) => a + x * i, 0);
     for (const tier of [1, 2, 3, 4, 5, 6] as const) {
       const main = tier === 1 ? 'a' : 'f';
       const by = [1, 2, 3, 4].map((p) => count(tier, true, main, p, tier === 1 ? 3 : 0));
       for (let p = 1; p < 4; p++) expect(mean(by[p]!)).toBeGreaterThan(mean(by[p - 1]!));
-      expect(by[1]![2]).toBeGreaterThan(0.15);
+      expect(by[1]![2]).toBeGreaterThan(tier === 1 ? 0.1 : 0.15);
       expect(by[1]![4]! + by[1]![5]!).toBe(0);
       expect(by[3]![2]! + by[3]![3]! + by[3]![4]!).toBeGreaterThan(0.35);
       for (const n of by) expect(n.reduce((a, x) => a + x, 0)).toBeCloseTo(1);

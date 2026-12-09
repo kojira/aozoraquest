@@ -24,6 +24,7 @@ import { armorElementMultiplier } from './gear-element.js';
 import { elementImmunityMultiplier, elementImmunityText } from './battle-element-immunity.js';
 import { type Combatant } from './battle-combatant.js';
 import { type TurnEvent } from './battle-state.js';
+import { MONSTERS_BY_ID } from './battle-monsters.js';
 
 export interface AttackOptions {
   /** 攻撃力の基準値を上書き (特技を支配ステータス基準にする: gamble=luk, flurry=agi)。
@@ -135,7 +136,7 @@ export function doAttack(
   // 最低 1 を保証していたため、atk 1 の魔法使いでも殴り続ければメタルを削り切れてしまっていた。
   //
   // ただし **0 が許されるのは ironDef (メタル系) だけ**。床は上の減算の段階で入れてある。
-  const final = Math.max(0, Math.round(dmg));
+  const final = crit && actor === 'monster' ? Math.min(Math.max(0, Math.round(dmg)), monsterCritCap(attacker, defender)) : Math.max(0, Math.round(dmg));
   // 物理致死の直前に onLethal フック (覇王/不動) を確認。survive なら HP1 で耐える (反射等は
   // ハンドラ内で処理済み)。魔法致死は doMagic を通るためここには来ず、耐えられず死ぬ (§12)。
   if (defender.hp - final <= 0 && applyOnLethal(defender, attacker, final, defCtx)) {
@@ -180,6 +181,12 @@ export function doAttack(
     doAttack(defender, attacker, rng, events, counterActor, { power: 0.75, atkOverride: defender.def, label: 'はんげき' });
   }
   return result;
+}
+
+/** 敵の会心の上限 (BATTLE_TUNING.monsterCritCapRatio。その敵の tier に表が無ければ上限なし。D-EARLY-003)。 */
+export function monsterCritCap(attacker: Combatant, defender: Combatant): number {
+  const ratio = BATTLE_TUNING.monsterCritCapRatio[MONSTERS_BY_ID[attacker.monsterId ?? '']?.tier ?? 0];
+  return ratio === undefined ? Infinity : Math.max(1, Math.ceil(defender.maxHp * ratio));
 }
 
 /**
