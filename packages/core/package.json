@@ -17,7 +17,8 @@
     "sim:party": "tsx ../../scripts/sim-party.mts",
     "sim:party-boss": "tsx ../../scripts/sim-party-boss.mts",
     "sim:group-size": "tsx ../../scripts/sim-group-size.mts",
-    "sim:early-journey": "tsx ../../scripts/sim-early-journey.mts"
+    "sim:early-journey": "tsx ../../scripts/sim-early-journey.mts",
+    "sim:t2-road": "tsx ../../scripts/sim-t2-road.mts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

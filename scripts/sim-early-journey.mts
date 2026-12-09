@@ -122,7 +122,7 @@ function journey(job: string, trial: number) {
   const newDay = () => { st.day++; st.streak++; st.power += POSTS; if (POSTXP && POSTS > 0) st.xp += POSTS * core.XP_REWARDS.postMatch + core.XP_REWARDS.dailyBonus + Math.min(core.XP_REWARDS.streakBonusCap, st.streak * core.XP_REWARDS.streakBonusPerDay); };
   /** all = 負けて戻ったとき (倒れた仲間も起きる)。ふだんは倒れた仲間は倒れたまま (宿・街では起きない)。 */
   const heal = (all = false) => { st.hp = undefined; st.mp = undefined; st.mmp = {}; st.mhp = all ? {} : Object.fromEntries(Object.entries(st.mhp).filter(([, v]: any) => v <= 0)); };
-  const seg: Record<string, any> = {}; let segKey = ''; let tier = 1;
+  const seg: Record<string, any> = {}; let segKey = ''; let tier = 1, band = 1;
   const S1 = (k: string) => (seg[k] ??= { f: 0, loss: 0, critLoss: 0, rest: 0, lvIn: lv(), cap: Math.min(4, st.rank) });
   const mateDefs = (): Mate[] => st.mates.slice(0, Math.min(4, st.rank) - 1).map((m: any) => ({ id: m.id, archetype: m.archetype, level: core.jobLevelFromXp(m.xp, m.archetype), gear: m.gear }));
   const stoneTotal = () => Object.values(st.stones).reduce((a: number, b: any) => a + b, 0) as number;
@@ -169,7 +169,7 @@ function journey(job: string, trial: number) {
   const hire = () => {
     while (st.mates.length < Math.min(4, st.rank) - 1) {
       // その日のギルドの 3 人から、主人公の Lv で ただで入れられる人 (Lv ≤ 主人公) をえらぶ。職は くじ。
-      const base = core.recruitTierLevel(tier); let level = 0;
+      const base = core.recruitTierLevel(tier, band); let level = 0; // 街の帯で変わる (D-T2ENTRY-001)
       for (let c = 0; c < 3; c++) { const l = base + Math.floor(r() * 3); if (l <= lv()) level = Math.max(level, l); }
       if (!level) level = Math.min(base, lv());
       const a = core.ARCHETYPES[Math.floor(r() * core.ARCHETYPES.length)];
@@ -181,7 +181,7 @@ function journey(job: string, trial: number) {
     let rank = 1; for (const d of core.ADVENTURER_RANKS) if (st.gq >= d.guildQuests && st.wins >= d.battleWins) rank = d.rank;
     if (rank > st.rank) { st.rank = rank; hire(); }
   };
-  const enterTown = (name: string, back = false) => { tier = core.tierForRegion(townOf(name).region); heal(back); if (!back) newDay(); shopPass(name); };
+  const enterTown = (name: string, back = false) => { tier = core.tierForRegion(townOf(name).region); band = core.bandForRegion(townOf(name).region); heal(back); if (!back) newDay(); shopPass(name); };
   const arrive: Record<string, any> = {};
   enterTown('ふたば');
   for (let i = 0; i < ORDER.length; i++) {

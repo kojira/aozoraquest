@@ -42,9 +42,26 @@ export function overLevelPower(minLevel: number, jobLevel: number): number {
   return Math.max(0, minLevel - jobLevel) * RECRUIT_GACHA.overLevelPowerPerLv;
 }
 
-/** tier ごとの街の適正 Lv。t1=2、t2=5、t3=8、そこから 1 tier ごとに +3。 */
-export function recruitTierLevel(tier: number): number {
-  return 2 + 3 * (Math.max(1, Math.floor(tier)) - 1);
+/** tier1 の帯 (bandForRegion の 1〜3) ごとのギルドの Lv。帯 3 (こだま・あぜみち) は tier2 の入口を越える仲間 (D-T2ENTRY-001)。 */
+const TIER1_BAND_RECRUIT_LEVEL: readonly number[] = [2, 2, 4, 10];
+
+/** tier3 から先のギルドの Lv (前のまま。下の recruitTierLevel の説明)。 */
+const LATER_TIER_RECRUIT_LEVEL: Readonly<Record<number, number>> = { 3: 8, 4: 11, 5: 14, 6: 17 };
+
+/**
+ * **ギルドの仲間の Lv (候補の Lv の土台)。街の tier と帯から** (D-T2ENTRY-001)。候補は これ + 0〜2 + ★の上乗せ。
+ * 主人公の Lv が minLevel 以上なら ただで入れられる (着いたときの主人公: あぜみち 14・どんぐり 14)。
+ * - tier1 は帯で 2・4・10 (ふたば・ほむら・こだまとその先)、tier2 は 11。前は tier1 が 2・tier2 が 5 で、tier2 の入口の手前
+ *   (あぜみち) で雇う仲間が Lv2〜4・HP18 と、tier2 の 1 撃で倒れ、起こせないまま道で削られていた。
+ * - **tier3 から先は前のまま 8・11・14・17 (tier2 の 11 より下がる所がある)**。11・14・17・20・23 と上げると、着いた街で雇った
+ *   仲間が強すぎて 1 つ前の段の装備でも勝ててしまう (sim: tier3 の 1 つ前の装備で 70% → 84%、tier4〜6 も 83〜89%)。
+ *   後の地方の仲間の Lv と装備の壁の兼ね合いは別に決める。
+ */
+export function recruitTierLevel(tier: number, band = 0): number {
+  const t = Math.max(1, Math.floor(tier));
+  if (t === 1) return TIER1_BAND_RECRUIT_LEVEL[Math.max(1, Math.min(3, Math.floor(band) || 1))]!;
+  if (t === 2) return 11;
+  return LATER_TIER_RECRUIT_LEVEL[t] ?? LATER_TIER_RECRUIT_LEVEL[6]! + 3 * (t - 6);
 }
 
 type RecruitRole = 'front' | 'caster' | 'healer';
@@ -89,6 +106,8 @@ export interface DailyRecruitsInput {
   /** その日・そのギルドで引き直した回数 (0 から)。 */
   roll: number;
   tier: number;
+  /** ギルドの街の地方の帯 (bandForRegion。tier1 で Lv が変わる)。省略は帯 1。 */
+  band?: number;
   /** このギルドで、いま紹介できるなじみ (recruitsAt: フラグがそろった人)。 */
   named: readonly RecruitDef[];
   /** なじみとして出さない id (はずした parted・いまパーティにいる人)。引いたなじみがここにいれば、
@@ -129,7 +148,7 @@ const clampLevel = (n: number) => Math.max(1, Math.min(MAX_RECRUIT_LEVEL, n));
 /** そのギルドのその日の候補 3 人 (seed から決定的)。 */
 export function dailyRecruits(input: DailyRecruitsInput): RecruitCandidate[] {
   const rng = createRng(input.seed);
-  const base = recruitTierLevel(input.tier);
+  const base = recruitTierLevel(input.tier, input.band);
   const drawn = rng() < RECRUIT_GACHA.namedChance && input.named.length ? pickOne(input.named, rng) : undefined;
   const named = drawn && !input.skip.includes(drawn.id) ? drawn : undefined;
   // 職: かぶらず、役割が 2 種類以上。決まるまで引く (16 職なので数回で終わる)。
