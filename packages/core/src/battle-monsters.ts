@@ -390,6 +390,8 @@ function roadScale(def: MonsterDef): { stat: number; hp: number } {
  *  絶対 HP にしていたので tier2 (22〜28) → tier3 (24〜30) とほぼ伸びず、上位ほど瞬殺される
  *  = レベルを上げる意味が薄い状態だった。 */
 function monsterMaxHp(def: MonsterDef): number {
+  // メタル (flatDef) の HP はデータの値そのまま (D-METAL-001)。会心か確定ダメージの武器で削る数なので、tier の倍率もレベルの式も通さない。
+  if (def.flatDef !== undefined) return Math.max(1, def.hp ?? 1);
   const t = BATTLE_TUNING;
   const g = t.statBase + t.statGrow * (monsterLevelOf(def) - 1);
   // hp 省略時に stats[1] (まもり **比率**) を「たいりょく生値」として流用すると、メタル系の

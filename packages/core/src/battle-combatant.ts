@@ -6,7 +6,7 @@
 import { type Archetype, type StatArray } from './types.js';
 import { JOBS_BY_ID } from './jobs.js';
 import { gearBonus, gearBonusFromGear, type GearBonus, type GearSelection } from './equipment.js';
-import { armorDye, weaponElement } from './gear-element.js';
+import { armorDye, weaponElement, weaponFixedDamage } from './gear-element.js';
 import { gearEffects } from './gear-passives.js';
 import { type Element } from './elements.js';
 import { type StatusId, type StatusInstance } from './statuses.js';
@@ -65,6 +65,8 @@ export interface Combatant {
   resistAllMagic?: boolean;
   /** 武器の属性 (D-ELEM-001)。通常攻撃だけに使う。 */
   weaponElement?: Element;
+  /** 武器の確定ダメージ (EquipmentDef.fixedDamage。D-METAL-001)。ふつうの攻撃は かならずこの値。 */
+  weaponFixedDamage?: number;
   /** 防具の染まり (D-ELEM-001 §13a。属性 → 0〜1、合計 1 まで)。属性の攻撃の被ダメに掛かる。 */
   armorDye?: Partial<Record<Element, number>>;
   /** 効かない属性 (MonsterDef.immune から。battle-element-immunity.ts)。 */
@@ -240,6 +242,8 @@ export function playerCombatant(
   if (gear && Object.keys(gear).length > 0) {
     const wEl = weaponElement(gear);
     if (wEl) c.weaponElement = wEl;
+    const fixed = weaponFixedDamage(gear);
+    if (fixed) c.weaponFixedDamage = fixed;
     const dye = armorDye(gear);
     if (Object.keys(dye).length > 0) c.armorDye = dye;
     const fx = gearEffects(archetype, gear); // 貴重な装備のパッシブ・効かない状態 (D-RARE-GEAR-001)

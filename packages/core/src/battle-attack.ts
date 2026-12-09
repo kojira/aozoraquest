@@ -138,7 +138,8 @@ export function doAttack(
   // 最低 1 を保証していたため、atk 1 の魔法使いでも殴り続ければメタルを削り切れてしまっていた。
   //
   // ただし **0 が許されるのは ironDef (メタル系) だけ**。床は上の減算の段階で入れてある。
-  const final = Math.max(0, Math.round(dmg));
+  // 確定ダメージの武器 (D-METAL-001): ふつうの攻撃 (技の名前のない攻撃) は、会心でも 何に当てても かならずその値。
+  const final = (!opts.label && attacker.weaponFixedDamage) || Math.max(0, Math.round(dmg));
   // 物理致死の直前に onLethal フック (覇王/不動) を確認。survive なら HP1 で耐える (反射等は
   // ハンドラ内で処理済み)。魔法致死は doMagic を通るためここには来ず、耐えられず死ぬ (§12)。
   if (defender.hp - final <= 0 && applyOnLethal(defender, attacker, final, defCtx)) {

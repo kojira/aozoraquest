@@ -127,6 +127,8 @@ export interface EquipmentDef {
   statusResist?: StatusId[];
   /** 着ている間のパッシブ (GEAR_PASSIVES の id。gear-passives.ts)。 */
   passive?: string;
+  /** **確定ダメージ** (武器だけ。D-METAL-001)。この武器の ふつうの攻撃は、会心でも 何に当てても かならずこの値 (メタルを削る はりのつるぎ)。 */
+  fixedDamage?: number;
 }
 
 /** 装備適性マトリクス。common/cloth/charm は暗黙 ○。 */

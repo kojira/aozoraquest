@@ -75,6 +75,13 @@ export function weaponElement(gear: GearSelection | undefined): Element | undefi
   return def && def.slot === 'weapon' ? def.element : undefined;
 }
 
+/** 武器の確定ダメージ (D-METAL-001。ふつうの攻撃だけ)。 */
+export function weaponFixedDamage(gear: GearSelection | undefined): number | undefined {
+  const p = pieceOf(gear?.weapon);
+  const def = p && EQUIPMENT_BY_ID[p.id];
+  return def && def.slot === 'weapon' ? def.fixedDamage : undefined;
+}
+
 /** 隣り合う属性の防具が一緒に入っていたら、その 2 部位 (先に入っている部位, 後の部位) を返す。無ければ undefined。 */
 export function adjacentArmorConflict(gear: GearSelection | undefined): [EquipSlot, EquipSlot] | undefined {
   const seen: Array<[EquipSlot, Element]> = [];
