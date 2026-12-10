@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fixtureCacheDir, fixturePort, warmFixturePage } from './fixture-vite';
@@ -19,6 +19,13 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => { await vite?.close(); });
 const shots = process.env.CHOICE_SHOTS;
+
+/** Web フォント (Noto Sans JP) は文字の範囲ごとに後から届き、届くたびに選択肢の段の高さが変わる。
+ *  高さが決まる前にスクロールすると、そのあと伸びた分だけ本当に下が残り ▼ が出る (D-E2E-FLAKY-003)。測る前に読み終えておく。 */
+async function fontsSettled(page: Page) {
+  // 先にレイアウトさせて、いま要る文字のフォントの読み込みを始めさせてから待つ。
+  await page.evaluate(async () => { void document.body.offsetHeight; await document.fonts.ready; });
+}
 
 test('依頼の一覧の選択肢がすべて窓の中に見える (390px)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -42,6 +49,7 @@ test('依頼の一覧の選択肢がすべて窓の中に見える (390px)', asy
     await expect(page.locator('[data-choice-more]')).toHaveCount(0);
   };
   await expect(page.getByRole('button', { name: '戻る', exact: true })).toBeAttached();
+  await fontsSettled(page);
   await expectAllInside();
   await expect(pane).toContainText('どの依頼のこと？（1/2）');
   await expect(page.getByRole('button', { name: 'かれ井戸の ぬし（井戸番と話す）' })).toBeVisible();
@@ -61,6 +69,7 @@ test('320px で収まらない依頼は ▼ で知らせ、戻る は窓の下�
   const pane = page.locator('.aq-dialogue-pane').last();
   const back = page.getByRole('button', { name: '戻る', exact: true });
   await expect(back).toBeAttached();
+  await fontsSettled(page);
   const frame = (await pane.boundingBox())!;
   const backAtBottom = async () => {
     const b = (await back.boundingBox())!;
