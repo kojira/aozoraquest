@@ -3,8 +3,9 @@
  * - 主人公の /api/world/gear と同じ sanitizeGear を通し (持っている個体だけ・両手武器と盾)、職 (canEquip / jobOnly)・
  *   隣り合う属性 (D-ELEM-001 の adjacentArmorConflict)・人数 (core の overWorn) を見る。どこでも着がえられる (主人公と同じ)
  * - 着ている人数を数えるのは core の equippedCounts 1 か所。着る (主人公・仲間)・すてる・きたえる が wearersOf を使う
+ * - ギルドの貸し出し (party.issued。D-T2HUB-001) は もちものに無いので数えない。自分の品を着た部位の貸し出しは返す (消える)
  */
-import { adjacentArmorConflict, canEquip, EQUIPMENT_BY_ID, equippedCounts, GEAR_SLOTS, ownedCounts, partyDefsOf, recruitById, type GearSelection, type GearWearers } from '@aozoraquest/core';
+import { adjacentArmorConflict, canEquip, EQUIPMENT_BY_ID, equippedCounts, GEAR_SLOTS, issuedAfterEquip, ownedCounts, partyDefsOf, recruitById, type GearSelection, type GearWearers } from '@aozoraquest/core';
 import { readModifyWrite, sanitizeGear, type GameState, type OwnedPiece, type PartyState } from './game-state';
 import { ResolverError, migrateInitState, type ResolverEnv } from './battle-resolver';
 
@@ -43,8 +44,11 @@ export async function handlePartyGear(env: ResolverEnv, did: string, id: unknown
     }
     const nextGear = { ...party.gear };
     if (Object.keys(sel).length) nextGear[id] = sel; else delete nextGear[id];
-    const { gear: _g, ...rest } = party;
-    const next: GameState = { ...cur, party: { ...rest, ...(Object.keys(nextGear).length ? { gear: nextGear } : {}) } };
+    const nextIssued = { ...party.issued };
+    const left = issuedAfterEquip(party.issued?.[id], sel);
+    if (left) nextIssued[id] = left; else delete nextIssued[id];
+    const { gear: _g, issued: _i, ...rest } = party;
+    const next: GameState = { ...cur, party: { ...rest, ...(Object.keys(nextGear).length ? { gear: nextGear } : {}), ...(Object.keys(nextIssued).length ? { issued: nextIssued } : {}) } };
     assertNotOverWorn(cur, next, pieces);
     return next;
   }, { now, init: (d, iso) => migrateInitState(d, iso, ns) });

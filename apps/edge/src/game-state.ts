@@ -113,6 +113,9 @@ export interface PartyState {
   gear?: Record<string, GearSelection>;
   /** なまえのふだ で付けた名前 (D-CASINO-001)。ids にいる人だけ。 */
   names?: Record<string, string>;
+  /** ギルドの貸し出し (D-T2HUB-001。core の guild-issued-gear.ts)。ids にいる人だけ。もちもの (pieces) に無い品で、うれない。
+   *  自分の品を着た部位の貸し出しは返す (party-gear.ts)。はずすと消える (party-route の keep)。 */
+  issued?: Record<string, GearSelection>;
 }
 
 /** 全快にした party (hp/mp を消す。ほかはそのまま)。party が無ければ undefined のまま。 */

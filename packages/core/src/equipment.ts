@@ -275,6 +275,11 @@ export function canEquip(archetype: HeroClass, def: EquipmentDef): boolean {
   return (isNovice(archetype) ? NOVICE_EQUIP_KINDS : JOB_EQUIP_KINDS[archetype]).includes(def.kind);
 }
 
+/** その品を装備できる職 (画面の「要: 守護者・戦士…」。D-T2HUB-001: 仲間の装備画面で、作る前に だれが着られるかを見せる)。 */
+export function equipJobsOf(def: EquipmentDef, archetypes: readonly Archetype[]): Archetype[] {
+  return archetypes.filter((a) => canEquip(a, def));
+}
+
 export interface GearBonus {
   atk: number;
   def: number;

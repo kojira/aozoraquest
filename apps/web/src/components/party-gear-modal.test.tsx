@@ -62,4 +62,20 @@ describe('そうびの「だれの？」(D-PARTY-004)', () => {
     const deltas = screen.getAllByTestId('gear-delta').map((d) => d.textContent);
     expect(deltas).toEqual(['まもり +10']); // 主人公が着ている 1 着には出ず、空いている 1 着だけ
   });
+
+  // D-T2HUB-001: ギルドの貸し出し と、装備できない品の「要: 〜」(I-29)
+  it('ミオの ギルドの貸し出しは、自分の品が無い部位に「(ギルドの貸し出し)」と出る。そうびの効果にも入る', () => {
+    open({ pieces: [], party: { ids: [MIO.id], members: [MIO], issued: { [MIO.id]: { weapon: { id: SWORD, level: 0 } } } } });
+    fireEvent.click(screen.getByRole('radio', { name: 'ミオ' }));
+    expect(screen.getByTestId('gear-issued').textContent).toBe('(ギルドの貸し出し)');
+    expect(screen.getByTestId('gear-issued').parentElement!.textContent).toContain('たびのつるぎ');
+    expect(screen.getByText(/そうびの効果: こうげき \+7/)).toBeTruthy();
+  });
+
+  it('ミオが着られない品は、着られる職を「要: 〜」と出す (専用品は その職)', () => {
+    open({ pieces: [piece('p1', 'wp-bard-mid'), piece('p2', 'wp-novice-staff')], party: { ids: [MIO.id], members: [MIO] } });
+    fireEvent.click(screen.getByRole('radio', { name: 'ミオ' }));
+    expect(rowOf('竪琴').textContent).toContain('要: 吟遊詩人');
+    expect(rowOf('見習いの杖').textContent).toMatch(/要: .*賢者/);
+  });
 });

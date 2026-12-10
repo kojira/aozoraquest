@@ -136,7 +136,7 @@ export interface ServerMoveResult {
 export interface ServerOwnedPiece { rkey: string; itemId: string; level: number }
 /** パーティ (D-PARTY-001)。ids は入れている順 (主人公は含めない)。hp/mp に値の無い仲間は全快。
  *  members は生成の仲間の定義と経験値、xp はなじみの経験値 (D-PARTY-002)。 */
-export interface ServerParty { ids: string[]; hp?: Record<string, number>; mp?: Record<string, number>; members?: PartyRecruit[]; xp?: Record<string, number>; bond?: Record<string, number>; mode?: Record<string, AllyMode>; gear?: Record<string, GearSelection>; names?: Record<string, string> }
+export interface ServerParty { ids: string[]; hp?: Record<string, number>; mp?: Record<string, number>; members?: PartyRecruit[]; xp?: Record<string, number>; bond?: Record<string, number>; mode?: Record<string, AllyMode>; gear?: Record<string, GearSelection>; issued?: Record<string, GearSelection>; names?: Record<string, string> }
 /** きずなの ♥ が増えた仲間 (増えたあとの ♥ の数。D-PARTY-004)。 */
 export interface ServerBondUp { id: string; name: string; hearts: number }
 /** ギルドの今日の候補 (D-PARTY-002)。入れた人は含まない。 */

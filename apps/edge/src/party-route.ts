@@ -16,11 +16,12 @@
  *     払うと言わずに入れようとすると 400 recruit_level、パワーが足りなければ 400 not_enough_power (もう入れている人は外さない)
  *   - 名前・職・★・ひとことは edge が作りなおした候補のものを保存する (client の送ったものは使わない)
  *   - 入れた仲間は候補の Lv から始まる (その Lv になったばかりの経験値。§11)
- *   - はずした仲間の経験値・HP/MP・きずな・さくせん・装備・なまえのふだの名前 は消える (品は pieces に残る)。なじみは parted に残る
+ *   - はずした仲間の経験値・HP/MP・きずな・さくせん・装備・なまえのふだの名前・ギルドの貸し出し は消える (品は pieces に残る。貸し出しは残らない)。なじみは parted に残る
+ *   - 帯 3 の tier1 と tier2 のギルドで入れた人は、ギルドの段の 武器と胴 を借りて来る (party.issued。guild-issued-gear.ts。D-T2HUB-001)
  *   - 今のデータに無い id は state からも送られた ids からも落とす (確かめる前・数える前)
  */
 import {
-  allNpcs, dailyRecruits, isGeneratedRecruitId, jobLevelFromXp, npcTownBand, npcTownTier, partyCapacity, partyRecruitOf, rankForPartySize, recruitById,
+  allNpcs, dailyRecruits, guildIssueGrade, guildIssuedGear, isGeneratedRecruitId, jobLevelFromXp, npcFieldPosition, npcTownBand, npcTownTier, partyCapacity, partyRecruitOf, rankForPartySize, recruitById,
   overLevelPower, recruitsAt, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA,
   type HeroClass, type NpcDef, type RecruitCandidate,
 } from '@aozoraquest/core';
@@ -73,7 +74,7 @@ export function guildCandidates(env: ResolverEnv, did: string, cur: GameState, g
 
 /** 新しい ids を検証して state に当てる (純関数。CAS のリトライで何度呼ばれても同じ)。offered は今日の候補。
  *  pay があれば、Lv の足りない人のパワーを引いて pay.op を shopOps に残す。 */
-export function partyWith(cur: GameState, submitted: readonly string[], archetype: HeroClass, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment): GameState {
+export function partyWith(cur: GameState, submitted: readonly string[], archetype: HeroClass, offered: readonly RecruitCandidate[], day: string, pay?: OverLevelPayment, issueGrade = 0): GameState {
   const prev = cur.party;
   const known = (id: string) => !!recruitById(id) || !!prev?.members?.some((m) => m.id === id) || offered.some((c) => c.id === id);
   // 今のデータに無い id (admin で消した・名前を変えた冒険者、日付の過ぎた候補) は、数える前に落とす。
@@ -106,6 +107,9 @@ export function partyWith(cur: GameState, submitted: readonly string[], archetyp
     return Object.keys(out).length ? out : undefined;
   };
   const hp = keep(prev?.hp), mp = keep(prev?.mp), bond = keep(prev?.bond), bondHeal = keep(prev?.bondHeal), mode = keep(prev?.mode), gear = keep(prev?.gear), names = keep(prev?.names);
+  // 新しく入れた人に ギルドの貸し出し (段 0 のギルドは貸さない)。はずした人の貸し出しは keep で消える。
+  const lent = added.map((c) => [c.id, guildIssuedGear(c.archetype, issueGrade)] as const).filter(([, g]) => Object.keys(g).length);
+  const issued = keep({ ...prev?.issued, ...Object.fromEntries(lent) });
   const members = [
     ...(prev?.members ?? []).filter((m) => ids.includes(m.id)),
     ...added.filter((c) => !c.named).map(partyRecruitOf),
@@ -118,7 +122,7 @@ export function partyWith(cur: GameState, submitted: readonly string[], archetyp
   const party: PartyState = {
     ids: [...ids],
     ...(hp ? { hp } : {}), ...(mp ? { mp } : {}),
-    ...(bond ? { bond } : {}), ...(bondHeal ? { bondHeal } : {}), ...(mode ? { mode } : {}), ...(gear ? { gear } : {}), ...(names ? { names } : {}),
+    ...(bond ? { bond } : {}), ...(bondHeal ? { bondHeal } : {}), ...(mode ? { mode } : {}), ...(gear ? { gear } : {}), ...(issued ? { issued } : {}), ...(names ? { names } : {}),
     ...(members.length ? { members } : {}), ...(xp ? { xp } : {}),
     ...(nextMet.length ? { met: { day, ids: nextMet } } : {}),
     ...(nextParted.length ? { parted: nextParted } : {}),
@@ -127,13 +131,13 @@ export function partyWith(cur: GameState, submitted: readonly string[], archetyp
   return { ...cur, ...paid, party };
 }
 
-/** 受付のそばか確かめ、state・ジョブ Lv・ギルドの tier を返す。 */
+/** 受付のそばか確かめ、state・ジョブ Lv・ギルドの tier・貸し出しの段 を返す。 */
 async function atGuild(env: ResolverEnv, did: string, guild: string, token: string | undefined, now: number, ns: string) {
   const npc = guildNpc(guild);
   const { pos, state } = await positionAndState(env, did, token, now, ns);
   if (!besideNpc(npc, pos)) throw new ResolverError('ギルドの 受付の そばに いない', 403, 'not_at_guild');
   const { archetype } = await readDiagnosis(did, ns);
-  return { state, archetype, tier: guildTier(npc) };
+  return { state, archetype, tier: guildTier(npc), issueGrade: guildIssueGrade(npcFieldPosition(npc)) };
 }
 
 const candidatesResult = (env: ResolverEnv, did: string, st: GameState, guild: string, tier: number, day: string, archetype: HeroClass): PartyCandidatesResult => {
@@ -168,13 +172,13 @@ export async function handlePartyReroll(env: ResolverEnv, did: string, guild: st
 export async function handlePartySet(env: ResolverEnv, did: string, guild: string, ids: unknown, token: string | undefined, now: number, ns: string = DEFAULT_NS, payOverLevel?: unknown, rkey?: unknown): Promise<PartySetResult> {
   if (!Array.isArray(ids) || !ids.every((v) => typeof v === 'string')) throw new ResolverError('ids が不正', 400, 'bad_request');
   if (payOverLevel === true && (typeof rkey !== 'string' || !rkey || rkey.length > 128)) throw new ResolverError('rkey が不正', 400, 'bad_request');
-  const { archetype, tier } = await atGuild(env, did, guild, token, now, ns);
+  const { archetype, tier, issueGrade } = await atGuild(env, did, guild, token, now, ns);
   const day = dayKey(now);
   const pay = payOverLevel === true ? { op: `recruit:${rkey as string}` } : undefined;
   const after = await readModifyWrite(env, did, (cur) => {
     if (pay && (cur.shopOps ?? []).includes(pay.op)) return cur;
     const jobLevel = jobLevelFromXp(jobXpOf(cur, archetype), archetype);
-    return partyWith(cur, ids, archetype, guildCandidates(env, did, cur, guild, tier, day, jobLevel), day, pay);
+    return partyWith(cur, ids, archetype, guildCandidates(env, did, cur, guild, tier, day, jobLevel), day, pay, issueGrade);
   }, { now, init: (d, iso) => migrateInitState(d, iso, ns) });
   return { party: after.party ?? { ids: [] }, power: after.power };
 }

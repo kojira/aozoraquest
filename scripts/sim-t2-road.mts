@@ -13,14 +13,23 @@
  *   回復役の MP が 3 割を切ったら そらのしずく。
  * - 全滅: 出た街へ戻る (全員 全快・倒れた仲間も起きる)。やくそう・しずくを買いなおして はじめから (MAXTRY 回まで)。
  *   ROADREST: 道の前半で やくそうが尽き HP 半分を切ったら引きかえす。CAREFUL=1: 道の前半で仲間が倒れたら引きかえす。
- *   引きかえしても 倒れた仲間は ほこら (SHRINES=あぜみちの里,…) の街でしか起きない (うしろの ほこらへ戻って 8P)。
- * - パワー: 1 戦 1P (勝っても負けても)・にげきれば 0・やくそう 2P・しずく 3P・ひだまりのしずく 9P・ほこら 8P。
+ *   引きかえしても 倒れた仲間は ほこら (SHRINES=あぜみちの里,…) の街でしか起きない (うしろの ほこらへ戻る。先の ほこらの街に着いたら そこで起こす)。
+ * - パワー: 1 戦 1P (勝っても負けても)・にげきれば 0・やくそう 2P・しずく 3P・ひだまりのしずく 9P・ほこら (shrinePriceAt)。
  *
  * パーティ (CFG):
  *   nat  = ふつうに着く 3 人 (主人公 Lv HERO、仲間は あぜみちのギルドの候補の Lv = recruitTierLevel(tier, 帯) + 0〜2 + ★、前衛と回復役をえらぶ)。
  *          装備は あぜみちの店の 2 段目 (主人公の職の 1 式と、店の品から仲間が着られる物)。
  *   t1   = 同じ 3 人で 1 段目の装備 (壁の手前で 2 段目を買わない)。
  *   play = 通しプレイ (D-DEVPLAY-001) の後半: 戦士 Lv20・守護者 Lv9・魔法使い Lv4、2 段目 4 部位。sim の検算用。
+ *   real = nat と同じ 3 人で、装備は **手持ちの魔石で買えるものだけ** (D-T2HUB-001)。雇った仲間は はだか (+ ぬののふく)。
+ *          主人公も 1 段目から。あぜみちを出るときの魔石は STONES0 (既定は sim-early-journey の中央値)。街ごとに その店の値札
+ *          (町のテーマの魔石) で 部位ごとに 主人公 → 仲間 の順に買う。勝つと 敵の落とす魔石 (rollDrops) と XP (Lv が上がる)、全滅で魔石を落とす (rollDefeatLoss)。
+ *          雇った仲間は ギルドの貸し出し (guildIssuedGear) を着る。HIREGEAR=0 で貸し出しの前 (はだか) を測る。
+ * 4 章 (ROUTE=kasumi・HUB=1): どんぐり → かすみ まで歩き、かすみのまわり (地方 43) で 4 章の依頼 (見張りガラス 4・きりミミズク 3・風の魔石 3・
+ *   地の魔石 2・井戸の こけスライム) をこなす (仲間が倒れたら街へ戻り ほこら 12P)。そのあと 中ボス きんのとうろう の 1 回目
+ *   (力押し = どうぐなし / 弱点 = よわりぐさ 2・みずでっぽう 3、前ぶれで 水を当てるか ぼうぎょ)。BOSS_ONLY=1 は 中ボスだけ (BOSS_ID・BOSS_LV・WEAKITEMS)。FLEE=big は 3 体以上の群れからだけ にげる。FLEE=smart は それに加えて
+ *   2 体でも 主人公の HP が 6 割を切っているか 仲間が倒れていれば にげる。FLEE=normal (ふつうに戦う人) は 3 体以上・回復役か はめつのうた の
+ *   入った 2 体・弱っているときの 2 体から にげる (1 体と ふつうの 2 体とは たたかう)。
  * 使い方:
  *   WORLD_DIR=/tmp/w CFG=nat,t1,play TRIALS=80 ROUTE=towns CAREFUL=1 SHRINES=あぜみちの里,きつつきの杜 pnpm --filter @aozoraquest/core sim:t2-road
  *   HERO=14・MATES=8,5 (仲間の Lv を固定)・HIRE=10 (ギルドの土台を上書き)・HERBS=40・TONICS=6・REGION_ONLY=50 (入口の 1 戦を測る地方)
@@ -44,10 +53,14 @@ const rec = (n: string) => { try { const j = JSON.parse(readFileSync(`${dir}/${n
   return v; } catch { return null; } };
 await core.loadAdminWorld(async (n: string) => rec(n), (n: string, e: unknown) => console.error('ERR', n, String(e).slice(0, 160)));
 
+/** BANDPATCH='{"43":1}' で地方の帯を sim の中だけ書きかえる (REGION_BANDS)。 */
+for (const [k, v] of Object.entries(JSON.parse(process.env.BANDPATCH ?? '{}'))) (core.REGION_BANDS as any)[k] = v;
+/** GROUPPATCH='{"t2":{"3":[0.15,0.02,0,0]}}' で群れの表 (BATTLE_TUNING.groupChance) を sim の中だけ書きかえる。 */
+for (const [k, v] of Object.entries(JSON.parse(process.env.GROUPPATCH ?? '{}'))) Object.assign((core.BATTLE_TUNING.groupChance as any)[k], v);
 /** T2SCALE='{"stat":0.8,"hp":3}' で tier2 の道の敵の倍率を sim の中だけ書きかえる。 */
 if (process.env.T2SCALE) (core.BATTLE_TUNING.monsterTierScale as any)[2] = JSON.parse(process.env.T2SCALE);
 const { startBattle, resolveTurnMulti, autoBattleAction, skillMpCostOf, partyMembers, SKILLS, BATTLE_TUNING } = core;
-const TRIALS = Number(process.env.TRIALS ?? 200), HERBS = Number(process.env.HERBS ?? 40), TONICS = Number(process.env.TONICS ?? 6), FLEE = process.env.FLEE !== '0';
+const TRIALS = Number(process.env.TRIALS ?? 200), HERBS = Number(process.env.HERBS ?? 40), TONICS = Number(process.env.TONICS ?? 6), FLEE = process.env.FLEE !== '0', FLEE_BIG = process.env.FLEE === 'big' || process.env.FLEE === 'smart', FLEE_SMART = process.env.FLEE === 'smart', FLEE_NORMAL = process.env.FLEE === 'normal';
 const HEALTO = Number(process.env.HEALTO ?? 0.8), SHRINES = new Set((process.env.SHRINES ?? '').split(',').filter(Boolean)), ROADREST = process.env.ROADREST !== '0', MAXTRY = Number(process.env.MAXTRY ?? 20);
 const CFGS = (process.env.CFG ?? 'nat,t1').split(',');
 const HERO = Number(process.env.HERO ?? 14);
@@ -56,7 +69,7 @@ const MATES = (process.env.MATES ?? '0,0').split(',').map(Number);
 // ─── 道 ───
 const S = core.WORLD_SIZE as number, overlay = core.worldOverlay();
 const townBy = (name: string) => overlay.towns.find((t: any) => t.name === name);
-const FROM = townBy('あぜみちの里'), TO = townBy('どんぐりの杜');
+const FROM = townBy('あぜみちの里');
 function legOf(a: any, b: any) {
   const prev = new Int32Array(S * S).fill(-2); const q = new Int32Array(S * S); let h = 0, t = 0;
   prev[a.y * S + a.x] = -1; q[t++] = a.y * S + a.x;
@@ -69,16 +82,18 @@ function legOf(a: any, b: any) {
   return { steps: path.length - 1, segs };
 }
 /** ROUTE=towns: むぎばたけ・きつつき を通る (街のマスで全快し、負けたら最後に入った街へ戻る = edge の lastTown)。既定は まっすぐ。 */
-const ROUTE = (process.env.ROUTE === 'towns' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜'] : ['あぜみちの里', 'どんぐりの杜']).map(townBy);
+const ROUTE = (process.env.ROUTE === 'kasumi' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'towns' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜'] : ['あぜみちの里', 'どんぐりの杜']).map(townBy);
 const LEGS = ROUTE.slice(0, -1).map((t, i) => legOf(t, ROUTE[i + 1]));
 const LEG = { steps: LEGS.reduce((a, l) => a + l.steps, 0), segs: LEGS.flatMap((l) => l.segs) };
 
 // ─── パーティ ───
-interface Party { label: string; job: string; lv: number; gear: any; mates: Array<{ id: string; archetype: string; level: number; gear: any }>; flee: boolean }
+/** 手持ち (real だけ): 魔石・XP (主人公と仲間)。 */
+interface Bag { stones: Record<string, number>; xp: number; mateXp: Record<string, number>; bought?: Record<string, number>; arrive?: Record<string, number> }
+interface Party { label: string; job: string; lv: number; gear: any; mates: Array<{ id: string; archetype: string; level: number; gear: any }>; flee: boolean; bag?: Bag }
 const eq = (id: string) => core.EQUIPMENT.find((e: any) => e.id === id);
 const score = (e: any) => (e.bonus.def ?? 0) * 3 + (e.bonus.maxHp ?? 0) + (e.bonus.atk ?? 0) * 2 + (e.bonus.int ?? 0) * 2 + (e.bonus.agi ?? 0) * 0.5;
 function gearFrom(job: string, ids: readonly string[]): any {
-  const ok = ids.map(eq).filter((e: any) => e && !e.casinoOnly && (e.hands ?? 1) === 1 && core.canEquip(job, e));
+  const ok = ids.map(eq).filter((e: any) => e && !e.casinoOnly && !e.fixedDamage && (e.hands ?? 1) === 1 && core.canEquip(job, e));
   const out: any = {};
   for (const slot of ['weapon', 'shield', 'head', 'armor', 'feet', 'charm']) { const e = ok.filter((x: any) => x.slot === slot).sort((a: any, b: any) => score(b) - score(a))[0]; if (e) out[slot] = { id: e.id, level: 0 }; }
   return out;
@@ -87,6 +102,13 @@ function gearFrom(job: string, ids: readonly string[]): any {
 const G1 = core.EQUIPMENT.filter((e: any) => e.grade === 1 && e.price?.power > 0 && !e.element && !e.jobOnly).map((e: any) => e.id);
 function partyOf(cfg: string, r: () => number): Party {
   const pick = () => core.ARCHETYPES[Math.floor(r() * core.ARCHETYPES.length)] as string;
+  if (cfg === 'play3') {
+    // 通しプレイ part3 (D-DEVPLAY-001、D-T2HUB-001 の検算): 戦士 Lv21・守護者 Lv10・詩人 Lv12。装備は issues.md I-28 のとおり。
+    const g = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 3 }, shield: { id: 'wp-iron-shield', level: 3 }, charm: { id: 'ch-def-g2', level: 4 } };
+    return { label: cfg, job: 'warrior', lv: 21, gear: g, flee: FLEE, mates: [
+      { id: 'm0', archetype: 'guardian', level: 10, gear: { weapon: { id: 'wp-sword-g2', level: 3 }, armor: { id: 'ar-iron', level: 3 }, shield: { id: 'sh-wood', level: 5 }, head: { id: 'hd-leather-hat', level: 1 }, feet: { id: 'ft-cloth-shoes', level: 2 } } },
+      { id: 'm1', archetype: 'poet', level: 12, gear: { weapon: { id: 'wp-knife', level: 3 }, armor: { id: 'ar-scholar', level: 2 }, charm: { id: 'ch-traveler', level: 3 } } }] };
+  }
   if (cfg === 'play') {
     const g = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 3 }, shield: { id: 'wp-iron-shield', level: 3 }, charm: { id: 'ch-def-g2', level: 4 } };
     return { label: cfg, job: 'warrior', lv: 20, gear: g, flee: true, mates: [
@@ -96,39 +118,93 @@ function partyOf(cfg: string, r: () => number): Party {
   const job = pick();
   const stock = core.townShopStock(FROM, overlay.towns.indexOf(FROM), job).equipment as string[];
   const ids = cfg === 't1' ? G1 : [...G1, ...stock];
+  // ギルドの貸し出し (D-T2HUB-001): あぜみちのギルドで雇った人は その段の 武器と胴 を借りて来る (core の guildIssuedGear)。HIREGEAR=0 で前のまま (はだか)。
+  const hireGear = (a: string) => (process.env.HIREGEAR === '0' ? {} : core.guildIssuedGear(a, core.guildIssueGrade(FROM)));
   // 仲間の Lv は あぜみちのギルドの候補と同じ引き方 (recruitTierLevel(tier, 帯) + 0〜2 + ★の上乗せ)。MATES=8,5 なら その Lv に固定。HIRE=n で土台だけ上書き。
   const base = process.env.HIRE ? Number(process.env.HIRE) : core.recruitTierLevel(core.tierForRegion(FROM.region), core.bandForRegion(FROM.region));
   const hire = () => base + Math.floor(r() * 3) + (() => { const x = r(); return x < 0.7 ? 0 : x < 0.95 ? 1 : 2; })();
   // 用意した人は ギルドの 3 人から役割で選ぶ (1 人目は前衛、2 人目は回復役。いなければ 1 人目の候補)。PICK=0 は くじ のまま。
   const role = core.RECRUIT_ROLE as Record<string, string>;
   const choose = (want: string) => { const three = [pick(), pick(), pick()]; return process.env.PICK === '0' ? three[0]! : three.find((a) => role[a] === want) ?? three[0]!; };
-  const mates = MATES.map((lv, i) => { const level = process.env.MATES ? lv : hire(); const a = choose(i === 0 ? 'front' : 'healer'); return { id: `m${i}`, archetype: a, level, gear: gearFrom(a, ids) }; });
-  return { label: cfg, job, lv: HERO, gear: gearFrom(job, ids), mates, flee: FLEE };
+  const mates = MATES.map((lv, i) => { const level = process.env.MATES ? lv : hire(); const a = choose(i === 0 ? 'front' : 'healer');
+    // real・t1 は 雇ったままの仲間 (ギルドの貸し出しだけ)。t1 (壁の手前の人) も同じ仲間を雇う。
+    return { id: `m${i}`, archetype: a, level, gear: cfg === 'real' || cfg === 't1' ? hireGear(a) : gearFrom(a, ids) }; });
+  if (cfg !== 'real') return { label: cfg, job, lv: HERO, gear: gearFrom(job, ids), mates, flee: FLEE };
+  // real: 主人公も 1 段目の 1 式から。主人公 → 仲間 の順に、街ごとに買えるだけ買う (shopReal)。
+  const bag: Bag = { stones: { ...STONES0 }, xp: core.xpForAllyLevel(job, HERO), mateXp: Object.fromEntries(mates.map((m) => [m.id, core.xpForAllyLevel(m.archetype, m.level)])) };
+  const p: Party = { label: cfg, job, lv: HERO, gear: gearFrom(job, G1), mates, flee: FLEE, bag };
+  shopReal(p, FROM);
+  return p;
+}
+
+/** あぜみちを出るときの魔石 (sim-early-journey MODE=prep PREPALLY=1 の中央値。値札の魔石で払うように直したあと)。 */
+const STONES0: Record<string, number> = JSON.parse(process.env.STONES0 ?? '{"stone-water":20,"stone-earth":17,"stone-fire":7,"stone-wind":4,"stone-void":6}');
+const gain = (e: any, cur: any) => score(e) - (cur ? score(eq(cur.id)) : 0);
+/** real: その街の店で、部位ごとに 主人公 → 仲間 の順に、払える品のうち いちばん良くなるものを買う。値札は町のテーマの魔石 (shopPriceStones)。 */
+function shopReal(p: Party, town: any) {
+  const bag = p.bag!; const stock = core.townShopStock(town, overlay.towns.indexOf(town), p.job);
+  const who = [{ a: p.job, g: p.gear }, ...p.mates.map((m) => ({ a: m.archetype, g: m.gear }))];
+  // 部位ごとに 1 人 1 品ずつ順に (1 人が魔石を使いきらない)。確定ダメージの武器 (はりのつるぎ) は メタル用なので買わない。
+  for (const slot of ['armor', 'weapon', 'shield', 'head', 'feet', 'charm']) for (const w of who) {
+    const c = (stock.equipment as string[]).map(eq).filter((e: any) => e && e.slot === slot && !e.fixedDamage && (e.hands ?? 1) === 1 && e.price?.power > 0 && core.canEquip(w.a, e) && gain(e, w.g[e.slot]) > 0)
+      .filter((e: any) => core.canPayStones(bag.stones, core.shopPriceStones(stock, e.price, e.element))).sort((a: any, b: any) => gain(b, w.g[b.slot]) - gain(a, w.g[a.slot]))[0];
+    if (!c) continue;
+    bag.stones = core.payStones(bag.stones, core.shopPriceStones(stock, c.price, c.element)); w.g[c.slot] = { id: c.id, level: 0 };
+    (bag.bought ??= {})[town.name] = (bag.bought[town.name] ?? 0) + 1;
+  }
+}
+/** real: 勝ったら 魔石と XP (仲間の Lv も上がる)。 */
+function afterWin(p: Party, killed: string[], r: () => number) {
+  const bag = p.bag; if (!bag) return;
+  for (const id of killed) for (const d of core.rollDrops(id, 10, (r() * 2 ** 32) >>> 0)) if (core.isStoneId(d)) bag.stones[d] = (bag.stones[d] ?? 0) + 1;
+  const xp = core.splitBattleXp(killed.reduce((n: number, id: string) => n + core.battleXpFor(id), 0), 1 + p.mates.length);
+  bag.xp += xp; p.lv = core.jobLevelFromXp(bag.xp, p.job);
+  for (const m of p.mates) { bag.mateXp[m.id] = (bag.mateXp[m.id] ?? 0) + xp; m.level = core.jobLevelFromXp(bag.mateXp[m.id]!, m.archetype); }
+}
+function afterWipe(p: Party, r: () => number) {
+  const bag = p.bag; if (!bag) return;
+  for (const id of core.rollDefeatLoss(bag.stones, 10, (r() * 2 ** 32) >>> 0)) bag.stones[id] = Math.max(0, (bag.stones[id] ?? 0) - 1);
 }
 
 // ─── 1 戦 ───
+const SKILLS_ITEM = (id: string, kind: string) => !!core.ITEMS[id]?.battle?.effects.some((e: any) => e.kind === kind);
 const isAoe = (k: string) => !!SKILLS[k]?.effects.some((e: any) => e.target === 'allEnemies' && (e.kind === 'damage' || e.kind === 'fixedDamage'));
 const abilitiesOf = (id: string) => { const d = core.MONSTERS_BY_ID[id]; return d?.abilities ?? (d?.ability ? [d.ability] : []); };
 /** にげたい戦い: 群れ、回復役、または 主人公より速い敵 (逃げにくい = 長引く前に)。 */
 /** にげたい戦い: 群れ、または はめつのうた の敵。回復役 (1 体でも) からも にげる。FLEEHEAL=0 なら回復役とは たたかう。 */
-const wantsFlee = (s: any) => { const es = (s.enemies ?? [s.monster]).filter((e: any) => e.hp > 0); return es.length >= 2 || es.some((e: any) => (process.env.FLEEHEAL !== '0' && abilitiesOf(e.monsterId ?? s.monsterId).includes('healer')) || (core.MONSTERS_BY_ID[e.monsterId]?.debuffs ?? []).some((d: any) => d.status === 'doomMark')); };
+const wantsFlee = (s: any) => { const es = (s.enemies ?? [s.monster]).filter((e: any) => e.hp > 0); return es.length >= (FLEE_BIG || FLEE_NORMAL ? 3 : 2) || !FLEE_BIG && (!FLEE_NORMAL || es.length >= 2) && es.some((e: any) => (process.env.FLEEHEAL !== '0' && abilitiesOf(e.monsterId ?? s.monsterId).includes('healer')) || (core.MONSTERS_BY_ID[e.monsterId]?.debuffs ?? []).some((d: any) => d.status === 'doomMark')); };
 interface Carry { hp?: number; mp?: number; mates: Record<string, number>; matesMp: Record<string, number> }
-function fight(p: Party, region: number, seed: number, carry: Carry, herbs: number, items: Record<string, number>, flee: boolean, tonics = 0) {
+/** o.focus = 受注中の討伐の敵 (questEncounterFocus と同じ)。o.boss = ストーリー戦 (にげられない・1 体)。 */
+function fight(p: Party, region: number, seed: number, carry: Carry, herbs: number, items: Record<string, number>, flee: boolean, tonics = 0, o: { focus?: string[]; boss?: string; weak?: boolean } = {}) {
   const tier = core.tierForRegion(region);
   const members = partyMembers(p.mates.map((m) => ({ id: m.id, name: m.id, archetype: m.archetype, level: m.level, gear: m.gear })), p.lv, { hp: carry.mates, mp: carry.matesMp });
   let s: any = startBattle(p.job, p.lv, 1, 'hero', tier, seed >>> 0, herbs, carry.hp !== undefined ? { hp: carry.hp, mp: carry.mp } : undefined, {
     tonics, vitalsVariance: BATTLE_TUNING.monsterVitalsVariance, gear: p.gear, battleItems: { ...items },
-    affinity: core.regionFavorAffinity(tier, region), focus: [], band: core.bandForRegion(region), group: { partySize: 1 + members.length },
+    ...(o.boss ? { monsterId: o.boss, extraEnemies: 0, story: { canFlee: false } } : { affinity: core.regionFavorAffinity(tier, region), focus: o.focus ?? [], band: core.bandForRegion(region), group: { partySize: 1 + members.length } }),
   });
   s = { ...s, allies: [s.player, ...members.map((m: any) => m.combatant)], enemies: s.enemies ?? [s.monster] };
   const first = (s.enemies as any[]).map((e) => e.monsterId ?? s.monsterId).sort().join('+');
-  const tryFlee = flee && wantsFlee(s);
+  // FLEE=smart: 3 体以上に加えて、2 体でも 主人公の HP が 6 割を切っているか 仲間が倒れていれば にげる (ふつうに戦う人の手)。
+  const hurt = (FLEE_SMART || FLEE_NORMAL) && (s.enemies as any[]).length >= 2 && (s.player.hp < s.player.maxHp * 0.6 || s.allies.slice(1).some((a: any) => a.hp <= 0));
+  const tryFlee = flee && (wantsFlee(s) || hurt);
   let fleeFails = 0, turns = 0;
   for (let i = 0; i < 80 && s.outcome === 'ongoing'; i++) {
     turns++;
     const living = s.enemies.filter((e: any) => e.hp > 0); const hero = s.player;
     if (tryFlee && hero.hp > 0) { const before = s; s = resolveTurnMulti(s, 'flee', undefined, 0, 0); if (s.outcome === 'ongoing' || s.outcome === 'lose') fleeFails++; void before; continue; }
     const its = Object.entries(s.battleItems ?? {}).filter(([, n]: any) => n > 0).map(([id]) => id);
+    // 中ボスの弱点 (o.weak): 前ぶれが出たら ぼうぎょ、よわりぐさ (攻撃↓) が切れていれば かがせる、あとは 水の どうぐ (D-MIDBOSS-001 の攻め方)。
+    if (o.weak && hero.hp > 0) {
+      const boss = living[0]; const step = boss && core.upcomingStep(core.MONSTERS_BY_ID[boss.monsterId], boss);
+      // 止められる大技 (broken) の前ぶれなら 水を当てて止める。止められない大技なら ぼうぎょ (WEAKGUARD=0 で しない)。
+      const water = its.find((id) => SKILLS_ITEM(id, 'fixedDamage'));
+      if (step?.tell && boss.pattern?.told && step.broken && water) { s = resolveTurnMulti(s, 'item', undefined, 0, 0, water); continue; }
+      if (process.env.WEAKGUARD !== '0' && step?.tell && boss.pattern?.told && step.target === 'all') { s = resolveTurnMulti(s, 'guard', undefined, 0, 0); continue; }
+      const down = its.find((id) => SKILLS_ITEM(id, 'status') && !(boss?.statuses ?? []).some((x: any) => x.id === 'atkDown'));
+      const hit = its.find((id) => SKILLS_ITEM(id, 'fixedDamage'));
+      if (down && hero.hp >= hero.maxHp * 0.45) { s = resolveTurnMulti(s, 'item', undefined, 0, 0, down); continue; }
+      if (hit && hero.hp >= hero.maxHp * 0.45) { s = resolveTurnMulti(s, 'item', undefined, 0, 0, hit); continue; }
+    }
     const rev = its.find((id) => core.itemTargetsDownAlly(id));
     if (rev && s.allies.some((a: any) => a.hp <= 0)) { s = resolveTurnMulti(s, 'item', undefined, 0, 0, rev); continue; }
     const pot = its.filter((id) => core.itemHealAmount(id) > 0 && !core.itemTargetsDownAlly(id)).sort((a, b) => core.itemHealAmount(b) - core.itemHealAmount(a))[0];
@@ -147,7 +223,8 @@ function fight(p: Party, region: number, seed: number, carry: Carry, herbs: numb
   const mates: Record<string, number> = { ...carry.mates }, matesMp: Record<string, number> = { ...carry.matesMp }, matesMax: Record<string, number> = {};
   members.forEach((m: any, i: number) => { mates[m.id] = s.allies[i + 1].hp; matesMp[m.id] = s.allies[i + 1].mp; matesMax[m.id] = m.combatant.maxHp; });
   for (const m of p.mates) if (!(m.id in mates)) mates[m.id] = 0;
-  return { outcome: s.outcome as string, group: first, fleeFails, turns, herbsLeft: s.herbs, tonicsLeft: s.tonics, itemsLeft: { ...(s.battleItems ?? {}) }, maxHp: s.player.maxHp, matesMax,
+  const killed = s.outcome === 'win' ? (s.enemies as any[]).map((e) => e.monsterId ?? s.monsterId) : [];
+  return { outcome: s.outcome as string, group: first, killed, fleeFails, turns, herbsLeft: s.herbs, tonicsLeft: s.tonics, itemsLeft: { ...(s.battleItems ?? {}) }, maxHp: s.player.maxHp, matesMax,
     carry: { hp: s.player.hp, mp: s.player.mp, mates, matesMp } as Carry };
 }
 
@@ -185,14 +262,14 @@ function fieldTonic(p: Party, c: Carry, tonics: number): number {
   }
   return tonics;
 }
-interface Crossing { wipes: number; returns: number; power: number; fights: number; fled: number; crossed: boolean; groups: Record<string, [number, number, number, number]> }
+interface Crossing { wipes: number; returns: number; power: number; fights: number; fled: number; crossed: boolean; groups: Record<string, [number, number, number, number]>; legs: Record<number, [number, number]> }
 function cross(p: Party, r: () => number): Crossing {
-  const out: Crossing = { wipes: 0, returns: 0, power: 0, fights: 0, fled: 0, crossed: false, groups: {} };
+  const out: Crossing = { wipes: 0, returns: 0, power: 0, fights: 0, fled: 0, crossed: false, groups: {}, legs: {} };
   let leg = 0; // いまいる街 = LEGS[leg] の出発点 (負けたらここへ戻る)
   let down: string[] = []; // 街へ引きかえしたとき倒れたままの仲間 (全滅なら全員起きる。ほこらの街なら起こす)
   for (let attempt = 0; attempt < MAXTRY && !out.crossed; attempt++) {
     // 倒れた仲間がいれば、いちばん近い うしろの ほこら の街まで戻って起こす (戻り道は tier1 か、いま来た道。戦いは数えない)。
-    if (down.length) { for (let j = leg; j >= 0; j--) if (SHRINES.has(ROUTE[j].name)) { leg = j; down = []; out.power += 8; break; } }
+    if (down.length) { for (let j = leg; j >= 0; j--) if (SHRINES.has(ROUTE[j].name)) { leg = j; down = []; out.power += core.shrinePriceAt(ROUTE[j].x, ROUTE[j].y); break; } }
     let c: Carry = { mates: Object.fromEntries(down.map((id) => [id, 0])), matesMp: {} }; down = []; let herbs = HERBS, tonics = TONICS; out.power += 2 * HERBS + 3 * TONICS; // 街を出るたびに やくそう・しずくを買いなおす
     let items: Record<string, number> = { 'hidamari-shizuku': 2 }; out.power += 18;
     let end: 'ok' | 'wipe' | 'back' = 'ok';
@@ -204,10 +281,11 @@ function cross(p: Party, r: () => number): Crossing {
           const f = fight(p, g.region, (r() * 2 ** 32) >>> 0, c, herbs, items, p.flee, tonics); tonics = f.tonicsLeft;
           if (process.env.TRACE && attempt === 0) console.log(`   r${g.region} ${f.group} ${f.outcome} 回り込まれ ${f.fleeFails} ${f.turns}t HP ${f.carry.hp}/${f.maxHp} 仲間 ${p.mates.map((m) => `${f.carry.mates[m.id]}/${f.matesMax[m.id] ?? '-'}`).join(' ')} やくそう ${f.herbsLeft}`);
           const st = (out.groups[g.tier >= 2 ? f.group : 't1'] ??= [0, 0, 0, 0]); st[0]++;
+          const lg = (out.legs[leg] ??= [0, 0]); lg[0]++; if (f.outcome === 'lose') lg[1]++;
           if (f.outcome === 'fled') { out.fled++; st[2]++; c = f.carry; items = f.itemsLeft; herbs = fieldHeal(p, c, f.maxHp, f.herbsLeft); tonics = fieldTonic(p, c, tonics); continue; }
           out.fights++; out.power += 1; herbs = f.herbsLeft; items = f.itemsLeft;
-          if (f.outcome === 'lose') { out.wipes++; st[3]++; end = 'wipe'; break; }
-          if (f.outcome === 'win') st[1]++;
+          if (f.outcome === 'lose') { out.wipes++; st[3]++; afterWipe(p, r); end = 'wipe'; break; }
+          if (f.outcome === 'win') { st[1]++; afterWin(p, f.killed, r); }
           c = f.carry; if (process.env.DIAG_REVIVE) for (const m of p.mates) if (!(c.mates[m.id]! > 0)) delete c.mates[m.id]; // 診断用: 倒れた仲間を毎戦 起こす
           herbs = fieldHeal(p, c, f.maxHp, herbs); tonics = fieldTonic(p, c, tonics);
           // 道の半分より前で やくそうが尽き HP が 半分を切ったら引きかえす (後半なら先の街のほうが近い)。
@@ -218,13 +296,62 @@ function cross(p: Party, r: () => number): Crossing {
         done += g.enc;
         if (end !== 'ok') break;
       }
-      if (end === 'ok') { leg++; c = { mates: Object.fromEntries(Object.entries(c.mates).filter(([, v]) => v <= 0)), matesMp: {} }; } // 街のマス: 生きている人は全快、倒れた仲間は倒れたまま
+      if (end === 'ok' && p.bag) shopReal(p, ROUTE[leg + 1]);
+      if (end === 'ok') { leg++; c = { mates: Object.fromEntries(Object.entries(c.mates).filter(([, v]) => v <= 0)), matesMp: {} }; // 街のマス: 生きている人は全快、倒れた仲間は倒れたまま
+        out.power += 2 * (HERBS - herbs) + 3 * (TONICS - tonics); herbs = HERBS; tonics = TONICS; // 着いた街で やくそう・しずくを買いたす
+        // 着いた街に ほこら があれば 倒れた仲間を起こす (通しプレイの きつつき と同じ)。
+        const t = ROUTE[leg]; if (SHRINES.has(t.name) && Object.keys(c.mates).length) { out.power += core.shrinePriceAt(t.x, t.y); c = { mates: {}, matesMp: {} }; } }
     }
     if (end === 'back') { out.returns++; down = p.mates.filter((m) => !(c.mates[m.id]! > 0)).map((m) => m.id); }
     if (end === 'ok') out.crossed = true;
   }
   return out;
 }
+// ─── 4 章 (かすみのまわり) ───
+/** 4 章の依頼 (dev のデータ): 討伐は focus で出やすい (questEncounterFocus と同じ)、魔石は落ちたものを数える。井戸の こけスライムは ストーリー戦 1 体。 */
+const HUB_KILLS: Record<string, number> = { 'gale-raven': 4, 'kiri-mimizuku': 3 };
+const HUB_STONES: Record<string, number> = { 'stone-wind': 3, 'stone-earth': 2 };
+interface Hub { arrive: Record<string, number>; bought: number; wipes: number; fights: number; fled: number; trips: number; shrineP: number; done: boolean; downs: number; boss: Record<string, number>; lv: number; mateLv: number[]; stones: Record<string, number> }
+function hub(p: Party, r: () => number): Hub {
+  const town = ROUTE[ROUTE.length - 1]; const region = town.region;
+  // nat・t1 も 4 章では魔石と XP を数える (買い物はしない = 装備はそのまま)。
+  p.bag ??= { stones: {}, xp: core.xpForAllyLevel(p.job, p.lv), mateXp: Object.fromEntries(p.mates.map((m) => [m.id, core.xpForAllyLevel(m.archetype, m.level)])) };
+  p.bag.arrive = { ...p.bag.stones };
+  const out: Hub = { arrive: {}, bought: 0, wipes: 0, fights: 0, fled: 0, trips: 0, shrineP: 0, done: false, downs: 0, boss: {}, lv: 0, mateLv: [], stones: {} };
+  const kills: Record<string, number> = {}; const need = () => Object.entries(HUB_KILLS).filter(([id, n]) => (kills[id] ?? 0) < n).map(([id]) => id);
+  const stonesOk = () => Object.entries(HUB_STONES).every(([id, n]) => (p.bag?.stones[id] ?? 0) >= n);
+  // 井戸の こけスライム (ストーリー戦、全快から)
+  { const f = fight(p, region, (r() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, HERBS, {}, false, 0, { boss: 'moss-slime' }); out.fights++; if (f.outcome === 'lose') { out.wipes++; afterWipe(p, r); } else afterWin(p, f.killed, r); }
+  for (let trip = 0; trip < 40 && (need().length || !stonesOk()); trip++) {
+    out.trips++;
+    let c: Carry = { mates: {}, matesMp: {} }; let herbs = HERBS, tonics = TONICS; let items: Record<string, number> = { 'hidamari-shizuku': 2 };
+    for (let k = 0; k < 30 && (need().length || !stonesOk()); k++) {
+      const f = fight(p, region, (r() * 2 ** 32) >>> 0, c, herbs, items, p.flee, tonics, { focus: need() }); tonics = f.tonicsLeft; items = f.itemsLeft;
+      if (f.outcome === 'fled') { out.fled++; c = f.carry; herbs = fieldHeal(p, c, f.maxHp, f.herbsLeft); tonics = fieldTonic(p, c, tonics); continue; }
+      out.fights++; herbs = f.herbsLeft;
+      if (f.outcome === 'lose') { out.wipes++; afterWipe(p, r); break; } // 街へ戻る (全員 全快・倒れた仲間も起きる)
+      if (f.outcome === 'win') { afterWin(p, f.killed, r); for (const id of f.killed) kills[id] = (kills[id] ?? 0) + 1; }
+      c = f.carry; herbs = fieldHeal(p, c, f.maxHp, herbs); tonics = fieldTonic(p, c, tonics);
+      // 仲間が倒れたら 街へ戻って ほこら (12P)。やくそうが尽きて HP が半分を切っても戻る。
+      // HUBBACK=all: 仲間が みんな倒れるまで つづける (通しプレイの人の手。ほこらは高いので)。
+      if (process.env.HUBBACK === 'all' ? p.mates.every((m) => !(c.mates[m.id]! > 0)) : p.mates.some((m) => !(c.mates[m.id]! > 0))) { out.downs++; out.shrineP += core.shrinePriceAt(town.x, town.y); break; }
+      if (herbs === 0 && c.hp! < f.maxHp * 0.5) break;
+    }
+    if (p.label === 'real') shopReal(p, town);
+  }
+  out.done = !need().length && stonesOk();
+  out.arrive = p.bag.arrive ?? {}; out.bought = p.bag.bought?.[town.name] ?? 0;
+  out.lv = p.lv; out.mateLv = p.mates.map((m) => m.level); out.stones = { ...(p.bag?.stones ?? {}) };
+  // 中ボス きんのとうろう の 1 回目 (全快から・やくそう 5・そらのしずく 1)。力押しは どうぐなし・前ぶれを読まない。
+  // 弱点は 町の店で買える よわりぐさ 2・みずでっぽう 3 と、前ぶれで ぼうぎょ。BOSS_N 回ずつ (別の乱数) 試して勝った割合。
+  const n = Number(process.env.BOSS_N ?? 1);
+  for (const [k, items] of [['brute', {}], ['weak', { 'yowari-gusa': 2, 'mizu-deppou': 3 }]] as const) {
+    let w = 0; for (let i = 0; i < n; i++) if (fight(p, region, (r() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, 5, { ...items }, false, 1, { boss: 'golden-lantern', weak: k === 'weak' }).outcome === 'win') w++;
+    out.boss[k] = w / n;
+  }
+  return out;
+}
+
 /** 入口 (REGION_ONLY) の 1 戦の勝率。全快から・やくそう 5・ひだまりのしずく 2、にげない。 */
 function entryWin(p: Party, r: () => number, region: number, n: number) {
   let w = 0, k = 0; for (let i = 0; i < n; i++) { const f = fight(p, region, (r() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, 5, { 'hidamari-shizuku': 2 }, false); if (f.outcome === 'win') w++; if (f.outcome === 'win' || f.outcome === 'lose') k++; }
@@ -249,6 +376,17 @@ console.log(`よく出る敵 r50 ${core.regionFavoredMonster(2, 50)?.id} r42 ${c
 console.log(`HERO=${HERO} 仲間=${process.env.MATES ? MATES.join('/') : `ギルド (Lv${core.recruitTierLevel(core.tierForRegion(FROM.region), core.bandForRegion(FROM.region))}〜)`} HERBS=${HERBS} TONICS=${TONICS} FLEE=${FLEE} ROUTE=${ROUTE.map((t: any) => t.name).join('→')} ほこら=${[...SHRINES].join(',') || 'なし'} CAREFUL=${!!process.env.CAREFUL} TRIALS=${TRIALS}`);
 const REG = Number(process.env.REGION_ONLY ?? 50);
 for (const cfg of CFGS) {
+  if (process.env.BOSS_ONLY) {
+    // 中ボスだけ: かすみに着いたときの 3 人 (Lv は HERO と ギルドの Lv + 4 章の戦いで上がるぶん BOSS_LV)。装備は 道で買えたもの。
+    const r3 = core.createRng(cfg.length * 131 + 9); const res = { brute: 0, weak: 0 }; let k = 0;
+    for (let t = 0; t < TRIALS; t++) { const p = partyOf(cfg, r3); if (p.bag) for (const town of ROUTE.slice(1)) shopReal(p, town);
+      const up = Number(process.env.BOSS_LV ?? 1); p.lv += up; for (const m of p.mates) m.level += up;
+      for (const [key, items] of [['brute', {}], ['weak', JSON.parse(process.env.WEAKITEMS ?? '{"yowari-gusa":2,"mizu-deppou":3}')]] as const) {
+        if (fight(p, ROUTE[ROUTE.length - 1].region, (r3() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, 5, { ...items }, false, 1, { boss: process.env.BOSS_ID ?? 'golden-lantern', weak: key === 'weak' }).outcome === 'win') res[key]++; }
+      k++; }
+    console.log(`   中ボス (${k} 回, Lv ${HERO}+${process.env.BOSS_LV ?? 1}): 力押し ${(100 * res.brute / k).toFixed(0)}% 弱点 ${(100 * res.weak / k).toFixed(0)}%`);
+    continue;
+  }
   const r = core.createRng(cfg.length * 7919 + 17);
   const runs: Crossing[] = []; let ew = 0, ek = 0; const groups: Record<string, number[]> = {};
   for (let t = 0; t < TRIALS; t++) { const p = partyOf(cfg, r); const x = cross(p, r); runs.push(x); const e = entryWin(p, r, REG, 4); ew += e.w; ek += e.k;
@@ -256,5 +394,17 @@ for (const cfg of CFGS) {
   const avg = (f: (x: Crossing) => number) => runs.reduce((a, x) => a + f(x), 0) / runs.length;
   const pct = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(v.length * q)]!;
   console.log(`${cfg}: 全滅/越え ${avg((x) => x.wipes).toFixed(2)} (中央 ${pct(runs.map((x) => x.wipes), 0.5)}, 9割 ${pct(runs.map((x) => x.wipes), 0.9)}) 戻り ${avg((x) => x.returns).toFixed(2)} | P/越え ${avg((x) => x.power).toFixed(0)} (戦い ${avg((x) => x.fights).toFixed(1)}・にげた ${avg((x) => x.fled).toFixed(1)}) | 越えられない ${(100 * runs.filter((x) => !x.crossed).length / runs.length).toFixed(1)}% | 入口 r${REG} の 1 戦 ${(100 * ew / Math.max(1, ek)).toFixed(1)}% | tier2 の遭遇あたり全滅 ${(100 * Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[3]!, 0) / Math.max(1, Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[0]!, 0))).toFixed(1)}%`);
+  if (process.env.HUB) {
+    const hs: Hub[] = []; const r2 = core.createRng(cfg.length * 31 + 5);
+    for (let t = 0; t < TRIALS; t++) { const p = partyOf(cfg, r2); const x = cross(p, r2); if (x.crossed) hs.push(hub(p, r2)); }
+    const a = (f: (h: Hub) => number) => (hs.reduce((s, h) => s + f(h), 0) / Math.max(1, hs.length));
+    const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1] ?? 0;
+    console.log(`   4 章 かすみ (${hs.length} 回): 全滅 ${a((h) => h.wipes).toFixed(2)} (9割 ${[...hs.map((h) => h.wipes)].sort((x, y) => x - y)[Math.floor(hs.length * 0.9)] ?? 0}) 戦い ${a((h) => h.fights).toFixed(1)} にげた ${a((h) => h.fled).toFixed(1)} 出かけ ${a((h) => h.trips).toFixed(1)} 仲間が倒れて戻る ${a((h) => h.downs).toFixed(1)} (ほこら ${a((h) => h.shrineP).toFixed(0)}P) 終わらない ${(100 * hs.filter((h) => !h.done).length / Math.max(1, hs.length)).toFixed(0)}%`);
+    const st = (k: string) => med(hs.map((h) => h.arrive[k] ?? 0));
+    console.log(`   かすみに着いた魔石 (中央): 地 ${st('stone-earth')} 水 ${st('stone-water')} 火 ${st('stone-fire')} 風 ${st('stone-wind')} 空 ${st('stone-void')} | かすみの店で買えた品 ${a((h) => h.bought).toFixed(1)}`);
+    console.log(`   中ボス 1 回目: 力押し ${(100 * a((h) => h.boss.brute ?? 0)).toFixed(0)}% 弱点 ${(100 * a((h) => h.boss.weak ?? 0)).toFixed(0)}% | 主人公 Lv ${med(hs.map((h) => h.lv))} 仲間 Lv ${med(hs.map((h) => h.mateLv[0] ?? 0))}/${med(hs.map((h) => h.mateLv[1] ?? 0))}`);
+  }
+  // 区間ごとの全滅 (越え 1 回あたり)。
+  console.log(`   区間の全滅/越え: ${LEGS.map((_, i) => `${ROUTE[i].name.slice(0, 3)}→${ROUTE[i + 1].name.slice(0, 3)} ${avg((x) => x.legs[i]?.[1] ?? 0).toFixed(2)}`).join(' / ')}`);
   if (process.env.SHOW_GROUPS) for (const [g, [n, w, f, l]] of Object.entries(groups).sort((a, b) => b[1][0]! - a[1][0]!).slice(0, 16)) console.log(`   ${g}: ${n} 勝 ${w} 逃 ${f} 全滅 ${l} (${(100 * l / n).toFixed(1)}%)`);
 }

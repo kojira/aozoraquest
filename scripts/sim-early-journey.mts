@@ -27,7 +27,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const core = (await import(`${resolve(here, '..')}/packages/core/src/index.js`)) as any;
 const dir = process.env.WORLD_DIR;
 if (!dir) throw new Error('WORLD_DIR (admin-data get の出力を置いたディレクトリ) が要る');
-const rec = (n: string) => { try { const j = JSON.parse(readFileSync(`${dir}/${n}.json`, 'utf8')); return j.value ?? j.records?.[0]?.value ?? null; } catch { return null; } };
+/** SHOPPATCH='{"197,699":{"theme":"water"}}' で店のデータを sim の中だけ書きかえる (sim-t2-road と同じ)。 */
+const SHOPPATCH: Record<string, any> = JSON.parse(process.env.SHOPPATCH ?? '{}');
+const rec = (n: string) => { try { const j = JSON.parse(readFileSync(`${dir}/${n}.json`, 'utf8')); const v = j.value ?? j.records?.[0]?.value ?? null;
+  if (n === 'shops' && v) for (const sh of v.shops) if (SHOPPATCH[`${sh.x},${sh.y}`]) Object.assign(sh, SHOPPATCH[`${sh.x},${sh.y}`]);
+  return v; } catch { return null; } };
 await core.loadAdminWorld(async (n: string) => rec(n), (n: string, e: unknown) => console.error('ERR', n, String(e).slice(0, 160)));
 
 const POSTS = Number(process.env.POSTS ?? 15), POSTXP = process.env.POSTXP !== '0', TRIALS = Number(process.env.TRIALS ?? 3), MODE = process.env.MODE ?? 'prep';
@@ -125,8 +129,9 @@ function journey(job: string, trial: number) {
   const seg: Record<string, any> = {}; let segKey = ''; let tier = 1, band = 1;
   const S1 = (k: string) => (seg[k] ??= { f: 0, loss: 0, critLoss: 0, rest: 0, lvIn: lv(), cap: Math.min(4, st.rank) });
   const mateDefs = (): Mate[] => st.mates.slice(0, Math.min(4, st.rank) - 1).map((m: any) => ({ id: m.id, archetype: m.archetype, level: core.jobLevelFromXp(m.xp, m.archetype), gear: m.gear }));
-  const stoneTotal = () => Object.values(st.stones).reduce((a: number, b: any) => a + b, 0) as number;
-  const payStones = (n: number) => { let left = n; for (const k of Object.keys(st.stones).sort((a, b) => st.stones[b] - st.stones[a])) { const t = Math.min(left, st.stones[k]); st.stones[k] -= t; left -= t; } };
+  // 値札は町のテーマの魔石 (属性の品は 3 分の 1 をその属性。shopPriceStones)。どの魔石でも払えるわけではない (D-T2HUB-001)。
+  const canPay = (stock: any, e: { price: { materials: number }; element?: string }) => core.canPayStones(st.stones, core.shopPriceStones(stock, e.price, e.element));
+  const pay = (stock: any, e: { price: { materials: number }; element?: string }) => { st.stones = core.payStones(st.stones, core.shopPriceStones(stock, e.price, e.element)); };
   const doFight = (t: number, region: number | undefined, o: { monsterId?: string; story?: boolean; focus?: string[]; near?: boolean; nearTown?: boolean; items?: Record<string, number> } = {}) => {
     while (st.power < 1) newDay();
     st.power -= 1; const sg = S1(segKey); sg.f++;
@@ -155,10 +160,10 @@ function journey(job: string, trial: number) {
       for (let pass = 0; pass < 6; pass++) {
         const cand = (stock.equipment as string[]).map(eqOf).filter((e: any) => e && slots.includes(e.slot) && (e.hands ?? 1) === 1 && core.canEquip(archetype, e) && e.price.power > 0)
           .filter((e: any) => { const c = who.gear[e.slot] && eqOf(who.gear[e.slot].id); return score(e) > (c ? score(c) : 0); })
-          .filter((e: any) => st.power - e.price.power >= 6 && stoneTotal() >= (e.price.materials ?? 0))
+          .filter((e: any) => st.power - e.price.power >= 6 && canPay(stock, e))
           .sort((a: any, b: any) => (score(b) - (who.gear[b.slot] ? score(eqOf(who.gear[b.slot].id)) : 0)) - (score(a) - (who.gear[a.slot] ? score(eqOf(who.gear[a.slot].id)) : 0)));
         const e = cand[0]; if (!e) break;
-        st.power -= e.price.power; payStones(e.price.materials ?? 0); who.gear[e.slot] = { id: e.id, level: 0 };
+        st.power -= e.price.power; pay(stock, e); who.gear[e.slot] = { id: e.id, level: 0 };
       }
     };
     while (st.herbs < 4 && st.power >= 8) { st.herbs++; st.power -= 2; }
@@ -173,7 +178,9 @@ function journey(job: string, trial: number) {
       for (let c = 0; c < 3; c++) { const l = base + Math.floor(r() * 3); if (l <= lv()) level = Math.max(level, l); }
       if (!level) level = Math.min(base, lv());
       const a = core.ARCHETYPES[Math.floor(r() * core.ARCHETYPES.length)];
-      st.mates.push({ id: `m${st.mates.length}`, archetype: a, xp: core.xpForAllyLevel(a, Math.max(1, level)), gear: undefined });
+      // ギルドの貸し出し (D-T2HUB-001): 帯 3 の tier1 と tier2 のギルドは ギルドの段の 武器と胴 を貸す。HIREGEAR=0 で前のまま。
+      const lent = process.env.HIREGEAR === '0' ? {} : core.guildIssuedGear(a, core.guildIssueGrade(curTown));
+      st.mates.push({ id: `m${st.mates.length}`, archetype: a, xp: core.xpForAllyLevel(a, Math.max(1, level)), gear: Object.keys(lent).length ? lent : undefined });
     }
   };
   const report = (g?: 1) => {
@@ -181,7 +188,8 @@ function journey(job: string, trial: number) {
     let rank = 1; for (const d of core.ADVENTURER_RANKS) if (st.gq >= d.guildQuests && st.wins >= d.battleWins) rank = d.rank;
     if (rank > st.rank) { st.rank = rank; hire(); }
   };
-  const enterTown = (name: string, back = false) => { tier = core.tierForRegion(townOf(name).region); band = core.bandForRegion(townOf(name).region); heal(back); if (!back) newDay(); shopPass(name); };
+  let curTown: any = undefined;
+  const enterTown = (name: string, back = false) => { curTown = townOf(name); tier = core.tierForRegion(townOf(name).region); band = core.bandForRegion(townOf(name).region); heal(back); if (!back) newDay(); shopPass(name); };
   const arrive: Record<string, any> = {};
   enterTown('ふたば');
   for (let i = 0; i < ORDER.length; i++) {
@@ -198,7 +206,8 @@ function journey(job: string, trial: number) {
         const key = segKey; segKey = `boss ${s.id}`; S1(segKey);
         for (let tries = 0; tries < 8; tries++) {
           heal(); const items: Record<string, number> = {}; const weak = WEAK_ITEM[s.id];
-          if (MODE === 'prep' && weak) for (let b = 0; b < 3 && st.power >= 5 && stoneTotal() >= 2; b++) { st.power -= 3; payStones(2); items[weak] = (items[weak] ?? 0) + 1; }
+          const t = townOf(name); const stock = core.townShopStock(t, overlay.towns.indexOf(t), job); const w = weak && { price: core.ITEMS[weak]!.price! };
+          if (MODE === 'prep' && w) for (let b = 0; b < 3 && st.power >= 5 && canPay(stock, w); b++) { st.power -= w.price.power; pay(stock, w); items[weak] = (items[weak] ?? 0) + 1; }
           if (doFight(1, undefined, { monsterId: s.id, story: true, items }).outcome === 'win') break; enterTown(name, true);
         }
         segKey = key;

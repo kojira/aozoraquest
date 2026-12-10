@@ -14,6 +14,7 @@ import { jobLevelFromXp, jobXpCurveFor } from './quest.js';
 import { MAX_RECRUIT_LEVEL, MAX_RECRUIT_LINE, MAX_RECRUIT_NAME, type RecruitDef } from './recruits.js';
 import { RECRUIT_LINES, RECRUIT_NAMES } from './recruit-pools.js';
 import type { GearSelection } from './equipment.js';
+import { withIssuedGear } from './guild-issued-gear.js';
 
 export type RecruitStar = 1 | 2 | 3;
 
@@ -212,6 +213,8 @@ export interface PartyRoster {
   xp?: Readonly<Record<string, number>>;
   /** 仲間の装備 (D-PARTY-004)。 */
   gear?: Readonly<Record<string, GearSelection>>;
+  /** ギルドの貸し出し (D-T2HUB-001。guild-issued-gear.ts)。もちものに無い品。自分の品の空いた部位に着る。 */
+  issued?: Readonly<Record<string, GearSelection>>;
   /** なまえのふだ で付けた名前 (D-CASINO-001)。無ければ元の名前。 */
   names?: Readonly<Record<string, string>>;
 }
@@ -224,7 +227,7 @@ export interface PartyAlly {
   level: number;
   xp: number;
   star?: RecruitStar;
-  /** 着ている装備 (D-PARTY-004)。戦闘とフィールドの組み立て (partyMemberCombatant) がそのまま使う。 */
+  /** 着ている装備 (D-PARTY-004)。ギルドの貸し出しも入る。戦闘とフィールドの組み立て (partyMemberCombatant) がそのまま使う。 */
   gear?: GearSelection;
 }
 
@@ -237,7 +240,7 @@ export function partyDefsOf(party: PartyRoster | undefined, recruitById: (id: st
   const out: PartyAlly[] = [];
   for (const id of party?.ids ?? []) {
     const m = party?.members?.find((x) => x.id === id);
-    const gear = party?.gear?.[id];
+    const gear = withIssuedGear(party?.gear?.[id], party?.issued?.[id]);
     const renamed = party?.names?.[id];
     if (m) { out.push({ id, name: renamed ?? m.name, archetype: m.archetype, xp: m.xp, level: allyLevel(m.archetype, m.xp), star: m.star, ...(gear ? { gear } : {}) }); continue; }
     const r = recruitById(id);
