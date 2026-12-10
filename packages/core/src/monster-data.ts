@@ -224,7 +224,7 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
   return defs;
 }
 
-/** 敵の帯の番号 (world.ts の bandForRegion が返す値。tier1 は 1〜3、tier2 の入口は 1)。 */
+/** 敵の帯の番号 (world.ts の bandForRegion が返す値。tier1 は 1〜3、tier2 の入口は 1、かすみ (43) は 2)。 */
 export const MONSTER_BANDS: readonly number[] = [1, 2, 3];
 
 /** エディタが一覧を読むため (常に現在有効な敵。読み込み前は 0 体)。 */

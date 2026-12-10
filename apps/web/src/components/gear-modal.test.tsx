@@ -58,10 +58,10 @@ describe('GearModal の そうびする前の差 (D-GEAR-DIFF-001)', () => {
     expect(screen.getAllByTestId('gear-delta')).toHaveLength(1);
   });
 
-  it('装備できない品は差ではなく理由だけ (魔法使いに戦斧)', () => {
+  it('装備できない品は差ではなく理由だけ (魔法使いに戦斧)。理由は 着られる職 (要: 戦士…。D-T2HUB-001)', () => {
     render(<GearModal archetype="mage" pieces={[p('a', 'wp-axe')]} refs={{}} onEquip={vi.fn()} onUnequip={vi.fn()} onDiscard={vi.fn()} onClose={vi.fn()} />);
     expect(deltaOf('戦斧')).toBeNull();
-    expect(screen.getByText('(装備できない)')).toBeTruthy();
+    expect(screen.getByText(/^\(要: .*戦士.*\)$/)).toBeTruthy();
   });
 
   it('同じ強さなら「かわらない」', () => {

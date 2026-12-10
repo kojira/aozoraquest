@@ -71,6 +71,7 @@ export * from './support-spells.js';
 export * from './heal-roll.js';
 export * from './shrine.js';
 export * from './job-shop-set.js';
+export * from './guild-issued-gear.js';
 export * from './gear-passives.js';
 export * from './gear-drops.js';
 export * from './quest-reward.js';

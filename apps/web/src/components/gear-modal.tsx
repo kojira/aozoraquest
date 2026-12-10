@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EQUIPMENT_BY_ID,
+  ARCHETYPES,
+  ISSUED_GEAR_LABEL,
   canEquip,
+  equipJobsOf,
   GEAR_SLOTS,
   GEAR_SLOT_LABELS,
   bonusText,
@@ -27,6 +30,13 @@ import { WhosePicker, type Whose } from './whose-picker';
 
 const SLOT_LABELS = GEAR_SLOT_LABELS;
 
+/** 装備できない品の注記: 着られる職 (要: 守護者・戦士…)。誰も着られなければ「装備できない」(D-T2HUB-001)。 */
+function wearersText(def: NonNullable<(typeof EQUIPMENT_BY_ID)[string]>): string {
+  const jobs = equipJobsOf(def, ARCHETYPES);
+  if (!jobs.length) return '装備できない';
+  return `要: ${jobs.slice(0, 4).map((j) => jobDisplayName(j, 'default')).join('・')}${jobs.length > 4 ? ' ほか' : ''}`;
+}
+
 export function GearModal({
   archetype,
   pieces,
@@ -40,6 +50,7 @@ export function GearModal({
   whose,
   wornBy,
   battleGear,
+  issued,
 }: {
   archetype: HeroClass | null;
   /** 所持している全個体 */
@@ -61,6 +72,8 @@ export function GearModal({
   wornBy?: ReadonlyMap<string, string> | undefined;
   /** 戦闘で実際に着る形 (仲間はからだが空なら PARTY_ARMOR を着る = partyMemberGear)。差 (D-GEAR-DIFF-001) をこの形で数える。 */
   battleGear?: ((g: GearSelection) => GearSelection) | undefined;
+  /** 仲間の ギルドの貸し出し (D-T2HUB-001)。もちものに無い品。自分の品が無い部位に「ギルドの貸し出し」と出す。 */
+  issued?: GearSelection | undefined;
 }) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   // すてるは取り消せないので 2 段階。強化した品を 1 タップで失わせない。
@@ -78,7 +91,11 @@ export function GearModal({
 
   // 現装備の解決 (lib/gear.ts の resolveGear を再利用 — 失効条件の単一出所)
   const resolved = useMemo(() => resolveGear(refs, pieces, archetype), [refs, pieces, archetype]);
-  const selection: GearSelection = resolved.selection;
+  const selection: GearSelection = useMemo(() => {
+    const out: GearSelection = { ...resolved.selection };
+    for (const slot of GEAR_SLOTS) if (!out[slot] && issued?.[slot]) out[slot] = issued[slot];
+    return out;
+  }, [resolved.selection, issued]);
 
   const total = useMemo(() => (archetype ? gearBonusFromGear(archetype, selection) : null), [archetype, selection]);
   const totalText = total ? bonusText(total) : '';
@@ -130,6 +147,8 @@ export function GearModal({
             const equippedRkey = refs[slot];
             const equipped = equippedRkey ? byRkey.get(equippedRkey) : undefined;
             const equippedDef = equipped ? EQUIPMENT_BY_ID[equipped.itemId] : undefined;
+            const lent = !equipped ? issued?.[slot] : undefined;
+            const lentDef = lent ? EQUIPMENT_BY_ID[typeof lent === 'string' ? lent : lent.id] : undefined;
             const candidates = pieces
               .filter((p) => EQUIPMENT_BY_ID[p.itemId]?.slot === slot)
               .sort((a, b) => b.level - a.level);
@@ -142,7 +161,10 @@ export function GearModal({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <span>
                     <strong>{SLOT_LABELS[slot]}</strong>:{' '}
-                    {equipped && equippedDef ? leveledName(equippedDef, equipped.level) : 'なし'}
+                    {equipped && equippedDef ? leveledName(equippedDef, equipped.level) : lentDef ? leveledName(lentDef, 0) : 'なし'}
+                    {lentDef && (
+                      <span data-testid="gear-issued" style={{ marginLeft: '0.4em', fontSize: '0.85em', color: 'var(--color-muted)' }}>({ISSUED_GEAR_LABEL})</span>
+                    )}
                     {/* 参照は残っているが失効中 (転職などで装備不可) の注記 —
                         「そうび中なのに効果なし」の矛盾を可視化 (レビュー指摘) */}
                     {equipped && !resolved.pieces[slot] && (
@@ -189,7 +211,7 @@ export function GearModal({
                               <span style={{ marginLeft: '0.4em', fontSize: '0.85em', color: 'var(--color-muted)' }}>(となりの属性とは いっしょに着られない)</span>
                             )}
                             {!def.jobOnly && !equipable && !conflict && (
-                              <span style={{ marginLeft: '0.4em', fontSize: '0.85em', color: 'var(--color-muted)' }}>(装備できない)</span>
+                              <span style={{ marginLeft: '0.4em', fontSize: '0.85em', color: 'var(--color-muted)' }}>({wearersText(def)})</span>
                             )}
                             {/* 着ける前の差 (D-GEAR-DIFF-001)。装備できない品・ほかの人が着ている品は理由だけ。 */}
                             {archetype && equipable && !isEquipped && !other && (

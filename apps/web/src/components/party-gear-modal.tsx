@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { partyDefsOf, partyMemberGear, recruitById, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
+import { partyDefsOf, partyMemberGear, recruitById, withIssuedGear, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
 import { GearModal } from './gear-modal';
 import { equipWithHands } from '@/lib/use-world-shop';
 import { refsOfSelection, selectionOfRefs, wornByOthers, type GearWearer } from '@/lib/gear-who';
@@ -70,7 +70,8 @@ export function PartyGearModal({ archetype, heroName, heroAvatarUrl, pieces, ref
       onClose={onClose}
       whose={whose}
       wornBy={wornBy}
-      battleGear={ally ? (g) => partyMemberGear(g, ally.level) : undefined}
+      battleGear={ally ? (g) => partyMemberGear(withIssuedGear(g, party.issued?.[ally.id]), ally.level) : undefined}
+      issued={ally ? party.issued?.[ally.id] : undefined}
     />
   );
 }
