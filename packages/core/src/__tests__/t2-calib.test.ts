@@ -4,7 +4,7 @@
  * 戦闘の式は本物と同じだった (1 撃・回復・ひかりあび が通しプレイの記録と合う)。ずれていたのは sim の前提 (Lv14・やくそう 40・2 段目の仲間)。
  * - 本物の 3 人: 戦士 Lv11 (てつのつるぎ・1 段目の防具)、巫女 Lv9 (自分の 1 段目)、魔法使い Lv10 (ギルドの貸し出し)。やくそう 8。
  * - 敵は dev のデータの値 (帯 1 の 4 体と、かすみ (帯 2) の 2 体)。前の値では 2 体の組に 2〜41% しか勝てなかった。
- * - 下げるのは HP と攻撃の比率だけ (Lv・まもり・すばやさ・回復の量は同じ)。弱い・ふつう・強い の並び (強さの順) は変えない。
+ * - 下げるのは HP・攻撃の比率・からみヅタの回復・きりミミズクの呪文 (Lv・まもり・すばやさは同じ)。弱い・ふつう・強い の並び (強さの順) は変えない。
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -24,21 +24,22 @@ const BEFORE: Mon[] = [
   { id: 'will-o-wisp', level: 14, hp: 23, stats: [53, 124, 35, 45, 12] },
   { id: 'moss-slime', level: 11, hp: 26, stats: [60, 139, 39, 34, 12] },
 ];
-/** この変更の値 (dev のデータに書く)。HP 4〜5 割・攻撃 8 割。 */
+/** この変更の値 (dev のデータに書く)。HP 4〜5 割・攻撃 6 割・ひかりあび 5。本物の通しプレイ (1 戦 1P・やくそう 5〜7) の 1 回目 (攻撃 8 割) でも
+ *  道の削りで 区間ごとに 2〜4 回 全滅したので、2 回目で 攻撃を 6 割に下げた (D-T2CALIB-001)。 */
 const AFTER: Mon[] = [
-  { id: 'karami-zuta', level: 14, hp: 16, stats: [48, 175, 28, 34, 12], ability: 'healer', healAmount: 10, abilityParams: { healChance: 0.6 } },
-  { id: 'glow-shroom', level: 11, hp: 13, stats: [48, 175, 28, 34, 12] },
-  { id: 'will-o-wisp', level: 14, hp: 12, stats: [42, 124, 35, 45, 12] },
-  { id: 'moss-slime', level: 11, hp: 10, stats: [48, 139, 39, 34, 12] },
+  { id: 'karami-zuta', level: 14, hp: 12, stats: [36, 175, 28, 34, 12], ability: 'healer', healAmount: 5, abilityParams: { healChance: 0.6 } },
+  { id: 'glow-shroom', level: 11, hp: 13, stats: [36, 175, 28, 34, 12] },
+  { id: 'will-o-wisp', level: 14, hp: 12, stats: [32, 124, 35, 45, 12] },
+  { id: 'moss-slime', level: 11, hp: 10, stats: [36, 139, 39, 34, 12] },
 ];
-/** かすみ (帯 2) の 4 章の依頼の敵。前 → この変更 (HP 7 割・攻撃 8 割)。 */
+/** かすみ (帯 2) の 4 章の依頼の敵。前 → この変更 (HP 6 割・攻撃 6 割、かぜのうず 8〜12 → 6〜9)。 */
 const HUB_BEFORE: Mon[] = [
   { id: 'kiri-mimizuku', level: 14, hp: 32, stats: [86, 104, 57, 51, 12], ability: 'caster', spell: { max: 12, min: 8, name: 'かぜのうず', target: 'all', element: 'wind' } },
   { id: 'gale-raven', level: 14, hp: 29, stats: [82, 124, 19, 30, 14] },
 ];
 const HUB_AFTER: Mon[] = [
-  { ...HUB_BEFORE[0]!, hp: 22, stats: [69, 104, 57, 51, 12] },
-  { ...HUB_BEFORE[1]!, hp: 20, stats: [66, 124, 19, 30, 14] },
+  { ...HUB_BEFORE[0]!, hp: 20, stats: [52, 104, 57, 51, 12], spell: { max: 9, min: 6, name: 'かぜのうず', target: 'all', element: 'wind' } },
+  { ...HUB_BEFORE[1]!, hp: 18, stats: [50, 124, 19, 30, 14] },
 ];
 
 const load = (band1: Mon[], hub: Mon[]) => setMonsterOverrides([...T1, ...band1.map((m) => mon(m)), ...hub.map((m) => mon(m, [2, 3]))]);

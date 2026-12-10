@@ -37,7 +37,9 @@
  *   ROUTE=mugi (むぎばたけ→きつつき→どんぐり→かすみ)・mk (むぎばたけ→きつつき)・dk (どんぐり→かすみ)。
  *   WINDOW_TRIES=4 = 置かれた敵 (30 分の枠のうちに 4 回 出なおす。勝ったマスは出ない)。HEROAI=plain = いちばん前を たたかう・4 割で やくそう。
  *   HIDAMARI=0 (ひだまりのしずく を持たない)・REST_HERBS (前半で やくそうが この数以下なら引きかえす)。
- *   例: HERO=11 CFG=dp3,dpA ROUTE=mugi FLEE=smart HERBS=12 TONICS=2 HIDAMARI=0 WINDOW_TRIES=4 DROPS=1 DPBAG=1 SHRINES=きつつきの杜,かすみの街
+ *   SORTIE_P (街を出るときのパワー。0P の戦いは落とし物も XP も無い)・RETREAT=0.55 (前半で主人公が 55% を切ったら引きかえす)・FIELDSKILL=0 (道で回復のとくぎを使わない)。
+ *   本物に合わせた例: HERO=11 CFG=dp3 ROUTE=mugi FLEE=smart HERBS=6 SORTIE_P=4 TONICS=0 HIDAMARI=0 WINDOW_TRIES=4 DROPS=1 HEROAI=plain
+ *     RETREAT=0.55 FIELDSKILL=0 DPGEAR='{"armor":"ar-iron"}' SHRINES=きつつきの杜,かすみの街
  * 使い方:
  *   WORLD_DIR=/tmp/w CFG=nat,t1,play TRIALS=80 ROUTE=towns CAREFUL=1 SHRINES=あぜみちの里,きつつきの杜 pnpm --filter @aozoraquest/core sim:t2-road
  *   HERO=14・MATES=8,5 (仲間の Lv を固定)・HIRE=10 (ギルドの土台を上書き)・HERBS=40・TONICS=6・REGION_ONLY=50 (入口の 1 戦を測る地方)
@@ -80,6 +82,8 @@ const WINDOW_TRIES = Number(process.env.WINDOW_TRIES ?? 0);
 const REST_HERBS = Number(process.env.REST_HERBS ?? 0);
 /** DROPS=1: 勝って落ちた やくそう・そらのしずく を道で使う (既定 0 = 前のまま)。 */
 const DROPS = process.env.DROPS === '1';
+/** SORTIE_P: 街を出るときのパワー (やくそうを買ったあと)。1 戦 1P、0P の戦いは 落とし物も XP も無い (edge の rewarded)。未指定は 足りる。 */
+const SORTIE_P = process.env.SORTIE_P === undefined ? Infinity : Number(process.env.SORTIE_P);
 const MATES = (process.env.MATES ?? '0,0').split(',').map(Number);
 
 // ─── 道 ───
@@ -282,7 +286,7 @@ function fieldHeal(p: Party, c: Carry, maxHp: number, herbs: number): number {
   for (const m of p.mates) {
     if (!(c.mates[m.id]! > 0)) continue;
     const cm = core.partyMemberCombatant({ ...m, name: m.id }, p.lv, { hp: c.mates, mp: c.matesMp });
-    const heals = core.skillsForJob(m.archetype, m.level).map((k: any) => k.kind).filter((k: string) => core.isPureHealSkill(k));
+    const heals = process.env.FIELDSKILL === '0' ? [] : core.skillsForJob(m.archetype, m.level).map((k: any) => k.kind).filter((k: string) => core.isPureHealSkill(k));
     for (let rep = 0; rep < 4 && heals.length; rep++) {
       const hurt = [c.hp! / maxHp, ...p.mates.map((x) => (c.mates[x.id]! > 0 ? c.mates[x.id]! / maxOf(x) : 1))];
       if (Math.min(...hurt) >= 0.6) break;
@@ -321,6 +325,7 @@ function cross(p: Party, r: () => number): Crossing {
     if (down.length) { for (let j = leg; j >= 0; j--) if (SHRINES.has(ROUTE[j].name)) { leg = j; down = []; out.power += core.shrinePriceAt(ROUTE[j].x, ROUTE[j].y); break; } }
     let c: Carry = { mates: Object.fromEntries(down.map((id) => [id, 0])), matesMp: {} }; down = []; let herbs = HERBS, tonics = TONICS; out.power += 2 * HERBS + 3 * TONICS; // 街を出るたびに やくそう・しずくを買いなおす
     let items: Record<string, number> = HIDAMARI ? { 'hidamari-shizuku': HIDAMARI } : {}; out.power += 9 * HIDAMARI;
+    let purse = SORTIE_P;
     let end: 'ok' | 'wipe' | 'back' = 'ok';
     for (; leg < LEGS.length && end === 'ok'; ) {
       const L = LEGS[leg]!; const total = L.segs.reduce((a, g) => a + g.enc, 0); let done = 0;
@@ -335,22 +340,24 @@ function cross(p: Party, r: () => number): Crossing {
           const st = (out.groups[g.tier >= 2 ? f.group : 't1'] ??= [0, 0, 0, 0]); st[0]++;
           const lg = (out.legs[leg] ??= [0, 0]); lg[0]++; if (f.outcome === 'lose') lg[1]++;
           if (f.outcome === 'fled') { out.fled++; st[2]++; c = f.carry; items = f.itemsLeft; herbs = fieldHeal(p, c, f.maxHp, f.herbsLeft); tonics = fieldTonic(p, c, tonics); continue; }
-          out.fights++; out.power += 1; herbs = f.herbsLeft; items = f.itemsLeft;
+          out.fights++; out.power += 1; herbs = f.herbsLeft; items = f.itemsLeft; const rewarded = purse >= 1; purse = Math.max(0, purse - 1);
           if (f.outcome === 'lose') { out.wipes++; st[3]++; afterWipe(p, r); end = 'wipe'; break; }
-          if (f.outcome === 'win') { st[1]++; const got = afterWin(p, f.killed, r); herbs += got.herbs; tonics += got.tonics; }
+          if (f.outcome === 'win') { st[1]++; if (rewarded) { const got = afterWin(p, f.killed, r); herbs += got.herbs; tonics += got.tonics; } }
           c = f.carry; if (process.env.DIAG_REVIVE) for (const m of p.mates) if (!(c.mates[m.id]! > 0)) delete c.mates[m.id]; // 診断用: 倒れた仲間を毎戦 起こす
           herbs = fieldHeal(p, c, f.maxHp, herbs); tonics = fieldTonic(p, c, tonics);
           // 道の半分より前で やくそうが尽き HP が 半分を切ったら引きかえす (後半なら先の街のほうが近い)。
           if (ROADREST && herbs <= REST_HERBS && c.hp! < f.maxHp * 0.5 && done < total / 2) end = 'back';
           // CAREFUL=1: 道の前半で 仲間が倒れたら、街へ引きかえす (先へ進むより近い。倒れた仲間は ほこらでしか起きないが、生きている人は全快)。
           if (process.env.CAREFUL && end === 'ok' && p.mates.some((m) => !(c.mates[m.id]! > 0)) && done < total / 2) end = 'back';
+          // RETREAT=0.55: 通しプレイの人の手。道の前半で 主人公が 55% を切ったら引きかえす (やくそうが残っていても)。
+          if (process.env.RETREAT && end === 'ok' && c.hp! < f.maxHp * Number(process.env.RETREAT) && done < total / 2) end = 'back';
         }
         done += g.enc;
         if (end !== 'ok') break;
       }
       if (end === 'ok' && p.bag) shopReal(p, ROUTE[leg + 1]);
       if (end === 'ok') { leg++; c = { mates: Object.fromEntries(Object.entries(c.mates).filter(([, v]) => v <= 0)), matesMp: {} }; // 街のマス: 生きている人は全快、倒れた仲間は倒れたまま
-        out.power += 2 * Math.max(0, HERBS - herbs) + 3 * Math.max(0, TONICS - tonics); herbs = Math.max(herbs, HERBS); tonics = Math.max(tonics, TONICS); // 着いた街で やくそう・しずくを買いたす
+        out.power += 2 * Math.max(0, HERBS - herbs) + 3 * Math.max(0, TONICS - tonics); herbs = Math.max(herbs, HERBS); tonics = Math.max(tonics, TONICS); purse = SORTIE_P; // 着いた街で やくそう・しずくを買いたす (1 日の投稿でパワーが戻る)
         // 着いた街に ほこら があれば 倒れた仲間を起こす (通しプレイの きつつき と同じ)。
         const t = ROUTE[leg]; if (SHRINES.has(t.name) && Object.keys(c.mates).length) { out.power += core.shrinePriceAt(t.x, t.y); c = { mates: {}, matesMp: {} }; } }
     }
