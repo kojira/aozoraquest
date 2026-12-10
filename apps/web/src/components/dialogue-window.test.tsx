@@ -118,6 +118,48 @@ describe('DialogueWindow: 選択肢', () => {
 });
 
 
+/**
+ * **▼ (まだ下に選択肢がある) は、窓の中身の高さが変わったときにも測り直す** (D-E2E-FLAKY-003)。
+ * Web フォントが後から読み込まれると、窓の大きさは同じまま中身 (選択肢の段) の高さだけが変わる。
+ * 窓だけを ResizeObserver で見ていると、いちばん下まで見ているのに ▼ が残っていた。
+ */
+describe('DialogueWindow: 選択肢の ▼', () => {
+  it('窓の大きさが変わらず中身の高さだけ縮んだら ▼ を消す', () => {
+    const observers: { cb: ResizeObserverCallback; targets: Element[] }[] = [];
+    class FakeResizeObserver {
+      private entry: { cb: ResizeObserverCallback; targets: Element[] };
+      constructor(cb: ResizeObserverCallback) { this.entry = { cb, targets: [] }; observers.push(this.entry); }
+      observe(t: Element) { this.entry.targets.push(t); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    try {
+      const choices = ['いち', 'に', 'さん', 'よん'].map((label) => ({ label, onSelect: vi.fn() }));
+      const { container } = render(<DialogueWindow anchor="map" lines={[{ speaker: '井戸番', text: 'どの依頼のこと？' }]} onDone={vi.fn()} choices={[...choices, { label: '戻る', pinned: true, onSelect: vi.fn() }]} />);
+      fireEvent.click(screen.getAllByRole('dialog')[0]!); // 全文 → 選択肢が出る
+      const panes = container.querySelectorAll<HTMLElement>('.aq-dialogue-pane');
+      const body = panes[panes.length - 1]!;
+      let scrollHeight = 143;
+      Object.defineProperty(body, 'clientHeight', { configurable: true, get: () => 101 });
+      Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+      // フォントの読み込み前: 中身が高く、いちばん下 (26) までスクロールしてもまだ下がある。
+      body.scrollTop = 26;
+      fireEvent.scroll(body);
+      expect(container.querySelector('[data-choice-more]')).not.toBeNull();
+      // フォントが入って中身だけが縮み、いまの位置がいちばん下になる。窓 (body) の大きさは変わらない。
+      scrollHeight = 127;
+      const child = body.children[body.children.length - 1]!;
+      const watching = observers.filter((o) => o.targets.includes(child));
+      expect(watching.length).toBeGreaterThan(0);
+      act(() => { for (const o of watching) o.cb([], {} as ResizeObserver); });
+      expect(container.querySelector('[data-choice-more]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('DialogueWindow: 送信中と失敗', () => {
   it('選択の二重送信を防ぎ、失敗時は閉じずに再試行できる', async () => {
     let reject!: (error: Error) => void;

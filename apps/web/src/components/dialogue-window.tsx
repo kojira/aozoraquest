@@ -137,6 +137,8 @@ export function DialogueWindow({
   }, [onMap, st.index, step]);
 
   // 選択肢が窓に収まらず下に隠れているか (ぼかし + ▼ を出す)。スクロール・窓の大きさ・選択肢が変わるたびに測り直す。
+  // 中身の段 (選択肢の並び) の大きさも見る。Web フォントが後から読み込まれると窓の大きさは同じまま中身の高さだけ
+  // 変わり、いちばん下まで見ているのに ▼ が残っていた (D-E2E-FLAKY-003)。
   const [moreBelow, setMoreBelow] = useState(false);
   const choicesAsked = choicesShown(lines, st, choices);
   useEffect(() => {
@@ -147,6 +149,7 @@ export function DialogueWindow({
     body.addEventListener('scroll', measure, { passive: true });
     const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     resize?.observe(body);
+    for (const child of Array.from(body.children)) resize?.observe(child);
     return () => { body.removeEventListener('scroll', measure); resize?.disconnect(); };
   }, [choicesAsked, choices]);
 

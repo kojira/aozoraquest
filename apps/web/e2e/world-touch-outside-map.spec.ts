@@ -28,12 +28,17 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => { await vite?.close(); });
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-async function touch(page: Page, x: number, y: number, dragUp = 0, holdMs = 0) {
+async function touch(page: Page, x: number, y: number) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  for (let dy = 8; dy <= dragUp; dy += 8) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
-  if (holdMs) await page.waitForTimeout(holdMs);
-  return async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); };
+  return {
+    /** 押したまま上へ dragUp px 動かし、holdMs だけ押し続ける。 */
+    dragUp: async (dragUp: number, holdMs: number) => {
+      for (let dy = 8; dy <= dragUp; dy += 8) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+      await page.waitForTimeout(holdMs);
+    },
+    release: async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); },
+  };
 }
 
 test('マップの下の黒い領域: ドラッグで歩き、タップは何もしない、会話送り・footer は従来どおり', async ({ page }) => {
@@ -62,7 +67,7 @@ test('マップの下の黒い領域: ドラッグで歩き、タップは何も
     }
     throw new Error('External request forbidden in touch-outside test');
   }) as typeof fetch;
-  let moves = 0;
+  let moves = 0, movesAnswered = 0;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/*', async (route) => {
@@ -87,6 +92,7 @@ test('マップの下の黒い領域: ドラッグで歩き、タップは何も
       const e = error as Error & { status?: number; code?: string };
       await route.fulfill({ status: e.status ?? 500, json: { error: e.code, message: e.message } });
     }
+    if (url.pathname.endsWith('/move')) movesAnswered++;
   });
   try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -113,27 +119,32 @@ test('マップの下の黒い領域: ドラッグで歩き、タップは何も
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
   expect(foot.y - (m.y + m.height)).toBeGreaterThan(150);
   // 2. 黒い領域のタップではメニューが出ない (歩きもしない)
-  await (await touch(page, black.x, black.y))();
+  await (await touch(page, black.x, black.y)).release();
   await page.waitForTimeout(300);
   await expect(page.getByRole('dialog', { name: 'コマンド' })).toHaveCount(0);
   expect(moves).toBe(0);
   // 1. 黒い領域から上へドラッグで歩き続け、離すと止まる
-  const release = await touch(page, black.x, black.y, 40, 450);
+  // リングの確認と写真は、指を置いてまだ動かす前に済ませる。動かしてからだと写真の間も歩き続け、
+  // CI の遅いときは 8 マス先の街に着いて「ちずのかけら」の会話が地図を覆い、2b のタップが会話送りになっていた (D-E2E-FLAKY-003)。
+  const drag = await touch(page, black.x, black.y);
   // 基準リング (88px の円) が黒い領域の押した位置に出ている
   const ringY = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.world-screen [aria-hidden]')]
     .filter((e) => e.style.width === '88px' && e.style.borderRadius === '50%').map((e) => e.getBoundingClientRect()).map((r) => r.y + r.height / 2));
   expect(ringY).toHaveLength(1);
   expect(ringY[0]!).toBeGreaterThan(m.y + m.height);
   await page.screenshot({ path: 'test-results/touch-outside-map-390.png' });
-  await release();
+  await drag.dragUp(40, 450);
+  await drag.release();
   await expect.poll(worldY).toBeLessThan(start.y - 1);
-  await page.waitForTimeout(250);
+  // 描いた歩きは離した後も列で 1 歩ずつサーバーへ送られる (返事が遅いとまだ届いていない)。
+  // 描いた歩数ぶんの move がすべて返るまで待ってから、止まったことを見る。
+  await expect.poll(async () => { const y = await worldY(); return moves === start.y - y && movesAnswered === moves; }).toBe(true);
   const stopped = await worldY(), stoppedMoves = moves;
   await page.waitForTimeout(500);
   expect(await worldY()).toBe(stopped);
   expect(moves).toBe(stoppedMoves);
   // 2b. 地図中央のタップは従来どおりメニューを開く
-  await (await touch(page, m.x + m.width / 2, m.y + m.height / 2))();
+  await (await touch(page, m.x + m.width / 2, m.y + m.height / 2)).release();
   await expect(page.getByRole('dialog', { name: 'コマンド' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'コマンド' })).toHaveCount(0);
@@ -145,13 +156,13 @@ test('マップの下の黒い領域: ドラッグで歩き、タップは何も
   const pane = page.locator('.aq-dialogue-pane').last();
   const talk = page.getByRole('dialog', { name: 'セリフ', exact: true });
   await expect(async () => { if (await talk.count() === 0) await page.keyboard.press('ArrowLeft'); await expect(pane).toContainText('いちまいめ', { timeout: 1_000 }); }).toPass({ timeout: 10_000 });
-  await (await touch(page, black.x, black.y))();
+  await (await touch(page, black.x, black.y)).release();
   await expect(pane).toContainText('にまいめ');
-  await (await touch(page, black.x, black.y))();
+  await (await touch(page, black.x, black.y)).release();
   await expect(page.getByRole('dialog', { name: 'セリフ', exact: true })).toHaveCount(0);
   // 4. footer のタブは押せる
   const tab = (await page.getByRole('link', { name: 'クエスト', exact: true }).boundingBox())!;
-  await (await touch(page, tab.x + tab.width / 2, tab.y + tab.height / 2))();
+  await (await touch(page, tab.x + tab.width / 2, tab.y + tab.height / 2)).release();
   await expect(page.getByText('クエスト掲示板 (fixture)')).toBeVisible();
   expect(errors).toEqual([]);
   } finally { globalThis.fetch = originalFetch; }
