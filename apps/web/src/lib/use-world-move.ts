@@ -99,8 +99,13 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 export function useWorldMove(d: WorldMoveDeps) {
   const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty, onEncounterSync, powerRef } = d;
   const queueRef = useRef(new WalkQueue());
-  return useCallback(
+  /** 歩きの返事を待っている間に NPC へぶつかった方向。返事でそのマスに着いたら 1 度だけ話しかけ直す (D-E2E-OPENING-001)。 */
+  const pendingNpcBumpRef = useRef<Dir | null>(null);
+  const moveRef = useRef<(dir: Dir) => void>(() => {});
+  const move = useCallback(
     (dir: Dir) => {
+      // 新しい入力が来たら、待っていた NPC への話しかけは捨てる (最後の入力が勝つ)。
+      pendingNpcBumpRef.current = null;
       const s = wsRef.current;
       // 戦闘中・リザルト表示中・地図表示中・ワイプ演出中は移動不可 (全入力経路を一括ガード)。
       if (!s || inputBlocked()) return;
@@ -114,8 +119,9 @@ export function useWorldMove(d: WorldMoveDeps) {
       // 進行中→達成を試みる (条件検証はサーバー)、達成済み→通常セリフ。
       // NPC は今いるマップで引く (#613)。内部マップの NPC はフィールドの同じ座標には居ない。
       const npc = npcAt(cur?.id ?? WORLD_MAP_ID, nx, ny);
-      // 歩きの返事を待っている間は話しかけない (会話の操作が古いトークンを使わないように)。次の歩調でもう一度来る。
-      if (npc && queueRef.current.active) return;
+      // 歩きの返事を待っている間は話しかけない (会話の操作が古いトークンを使わないように)。
+      // 1 回押しただけでも捨てないよう覚えておき、返事で思ったマスに着いたら onSettled が話しかけ直す。
+      if (npc && queueRef.current.active) { pendingNpcBumpRef.current = dir; return; }
       if (npc) {
         if (isFutabaGuild(npc)) {
           // 受付の真下 (扉の前) からだけ入れる。位置は NPC データから決める (Refs #718)。
@@ -169,6 +175,7 @@ export function useWorldMove(d: WorldMoveDeps) {
           if (!guildAbove || !isFutabaGuild(guildAbove)) guildExitBlockedRef.current = false;
         },
         onFailed: (e, confirmed) => {
+          pendingNpcBumpRef.current = null;
           // 失敗: 楽観移動をロールバック (最後にサーバーが認めた位置へ戻す)。トークンは前回成功時のまま = 次歩で再同期される。
           const back: Vitals = { ...(wsRef.current ?? s), x: confirmed.x, y: confirmed.y };
           if (confirmed.mapId) back.mapId = confirmed.mapId; else delete back.mapId;
@@ -189,8 +196,22 @@ export function useWorldMove(d: WorldMoveDeps) {
           const guildAbove = res.mapId ? npcAt(res.mapId, res.x, res.y - 1) : undefined;
           if (!guildAbove || !isFutabaGuild(guildAbove)) guildExitBlockedRef.current = false;
           const cur = wsRef.current ?? optimistic;
+          const landedAsDrawn = res.x === cur.x && res.y === cur.y && (res.mapId ?? undefined) === (cur.mapId ?? undefined);
           // A correction/door/encounter stop is not another walking step. Discard the old map offset.
-          if (res.x !== cur.x || res.y !== cur.y || res.mapId !== cur.mapId) setScrollStep(null);
+          if (!landedAsDrawn) setScrollStep(null);
+          // 返事を待つ間にぶつかった NPC へ話しかけ直すのは、思ったマスに着き、何も起きなかった 1 歩のあとだけ。
+          const npcBump = pendingNpcBumpRef.current;
+          pendingNpcBumpRef.current = null;
+          const replayNpcBump = npcBump !== null && landedAsDrawn && !res.encounter && !res.encounterFailed && !res.townArrival && !res.healed
+            && !(res.mapId && (interiorShopAt(res.mapId, res.x, res.y) || innAt(res.mapId, res.x, res.y) || shrineAt(res.mapId, res.x, res.y) || casinoSpotAt(res.mapId, res.x, res.y)));
+          if (replayNpcBump) {
+            pendingNpcBumpRef.current = npcBump;
+            // 列が busy を下ろしてから (会話の操作は moveBusyRef が立っていると始まらない)。間に新しい入力が来たら捨てる。
+            queueMicrotask(() => {
+              if (pendingNpcBumpRef.current !== npcBump) return;
+              moveRef.current(npcBump);
+            });
+          }
           // マップの切り替え (#424)。ゲートを踏むとサーバーが mapId を返す。
           // 街到着は移動後の地形ではなく、権威側が確定したフィールド座標で扱う。
           const t = res.townArrival ? townAt(res.townArrival.x, res.townArrival.y) : null;
@@ -254,4 +275,6 @@ export function useWorldMove(d: WorldMoveDeps) {
     },
     [queueRef, walkingRef, scheduleSave, agent, did, resetShopView, openDirectNpc, openInn, openShrine, openCasino, inputBlocked, wsRef, setWs, setScrollStep, moveBusyRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, setShopOpen, heroClassRef, setParty, onEncounterSync, powerRef],
   );
+  moveRef.current = move;
+  return move;
 }

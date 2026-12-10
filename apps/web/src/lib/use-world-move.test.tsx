@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { Agent } from '@atproto/api';
-import { WORLD_SIZE, setWorldMap } from '@aozoraquest/core';
+import { WORLD_SIZE, setNpcs, setWorldMap } from '@aozoraquest/core';
 import { createWalkPacer, WALK_STEP_INTERVAL_MS } from './walk-pace';
 import type { ServerMoveResult } from './world-server';
 import type { Vitals } from './world-view';
@@ -44,6 +44,7 @@ function setup() {
   const moveBusyRef = { current: false };
   const walkingRef = { current: false };
   const synced: unknown[] = [];
+  const talkedTo: string[] = [];
   const { result } = renderHook(() => useWorldMove({
     agent: {} as Agent, did: 'did:test', wsRef: ws, setWs: () => {}, setScrollStep: () => {},
     // world.tsx の moveBlocked と同じ: 戦闘中と、歩き以外のサーバー操作の最中は動かない。
@@ -52,7 +53,7 @@ function setup() {
     guildExitBlockedRef: { current: false }, mapAcquisitionRef: { current: false }, waitForFreshDirectionRef: { current: false },
     battleRef: battleRef as never, setBattle: (b) => { battleRef.current = typeof b === 'function' ? null : b; }, setWipe, setDoorFade: () => {},
     setNotice: (n) => { notices.push(typeof n === 'function' ? null : n); }, setMapAcquisition: () => {}, setNpcTalk: () => {},
-    openDirectNpc: () => {}, openInn: () => {}, openShrine: () => {}, openCasino: () => {}, resetShopView: () => {}, setShopOpen: () => {}, scheduleSave: () => {},
+    openDirectNpc: (npc) => { talkedTo.push(npc.id); }, openInn: () => {}, openShrine: () => {}, openCasino: () => {}, resetShopView: () => {}, setShopOpen: () => {}, scheduleSave: () => {},
     onEncounterSync: (e) => { synced.push(e); },
   }));
   /** 右を押したまま ms 歩く。画面の x が変わった時刻を返す。 */
@@ -68,14 +69,16 @@ function setup() {
     pacer.stop();
     return moves;
   };
-  return { ws, battleRef, setWipe, notices, moveBusyRef, holdRight, synced };
+  /** 1 回押して離す (矢印キーのタップ)。 */
+  const tap = (dir: 'left' | 'right') => { act(() => result.current(dir)); };
+  return { ws, battleRef, setWipe, notices, moveBusyRef, holdRight, synced, talkedTo, tap };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   setWorldMap({ tiles: new Uint8Array(WORLD_SIZE * WORLD_SIZE), size: WORLD_SIZE }); // 一面の草原
 });
-afterEach(() => { vi.useRealTimers(); setWorldMap(null); serverMove.mockReset(); });
+afterEach(() => { vi.useRealTimers(); setWorldMap(null); setNpcs(null); serverMove.mockReset(); });
 
 describe('useWorldMove: 返事を待たずに歩く (D-MOVE-PERF-001)', () => {
   it('返事に 400ms かかるサーバーでも、押したままの歩きは歩調どおり 170ms ごとに進む (止まらない)', async () => {
@@ -115,5 +118,53 @@ describe('useWorldMove: 返事を待たずに歩く (D-MOVE-PERF-001)', () => {
     expect(ws.current!.x).toBe(START.x + 1);
     expect(notices).toContain('サーバーが応答しない。少し待ってからもう一度。');
     expect(moveBusyRef.current).toBe(false);
+  });
+});
+
+describe('useWorldMove: 歩きの返事を待つ間に NPC へぶつかった 1 回の押下を捨てない (D-E2E-OPENING-001)', () => {
+  const VILLAGER = { id: 'villager', name: 'むらびと', x: START.x + 2, y: START.y, lines: ['やあ'] };
+  beforeEach(() => { setNpcs([VILLAGER]); });
+
+  it('1 歩進んですぐ NPC の方へ 1 回押すと、返事で思ったマスに着いたあと 1 度だけ話しかける', async () => {
+    fakeServer(400);
+    const { tap, talkedTo, ws } = setup();
+    tap('right');
+    expect(ws.current!.x).toBe(START.x + 1); // 返事を待たずに進む (D-MOVE-PERF-001)
+    tap('right'); // まだ返事が来ていない: ここでは話しかけない
+    expect(talkedTo).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(talkedTo).toEqual(['villager']);
+    expect(ws.current!.x).toBe(START.x + 1);
+    expect(serverMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('返事の前に別の方向を押したら、あとの入力が勝ち、NPC には話しかけない', async () => {
+    fakeServer(400);
+    const { tap, talkedTo } = setup();
+    tap('right');
+    tap('right');
+    tap('left');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(talkedTo).toEqual([]);
+  });
+
+  it('その 1 歩で遭遇したら、NPC には話しかけず戦闘を始める', async () => {
+    fakeServer(400, { encounterOnStep: 1 });
+    const { tap, talkedTo, battleRef } = setup();
+    tap('right');
+    tap('right');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(battleRef.current).toMatchObject({ battleId: 'b1' });
+    expect(talkedTo).toEqual([]);
+  });
+
+  it('その 1 歩が失敗して戻されたら、NPC には話しかけない', async () => {
+    fakeServer(400, { failOnStep: 1 });
+    const { tap, talkedTo, ws } = setup();
+    tap('right');
+    tap('right');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(ws.current!.x).toBe(START.x);
+    expect(talkedTo).toEqual([]);
   });
 });
