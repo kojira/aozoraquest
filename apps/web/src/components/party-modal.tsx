@@ -7,6 +7,7 @@ import { AllyNameButton, partyStatusTarget, StatusModal } from './status-modal';
 import { heartsText } from '@/lib/bond-view';
 import { RenameButton, type PartyRenameProps } from './party-rename';
 import { FaceIcon } from './avatar';
+import { PartyVitalsLine } from './party-vitals';
 
 /** さくせん を変える (サーバーへ送り、world の party を更新する。D-PARTY-004)。 */
 export type PartyModeSave = (id: string, mode: AllyMode | null) => Promise<void>;
@@ -40,7 +41,7 @@ export function PartyMemberList({ party, jobLevel, right, onMode, rename }: { pa
             <FaceIcon archetype={r.archetype} size={28} />
             <span style={{ flex: '1 1 auto', minWidth: 0 }}>
               <AllyNameButton name={v.name} onOpen={() => setViewing(r)} /> <span style={muted}>{v.job} Lv{v.level}</span> <span aria-label={`★${v.star.length}`} style={{ color: '#f5c542' }}>{v.star}</span> <span aria-label={`きずな ♥${bondHearts(party.bond?.[r.id])}`} style={{ color: '#e8667a' }}>{heartsText(party.bond?.[r.id])}</span>
-              <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace', fontSize: '0.9em' }}>HP {v.hp}/{v.maxHp}　MP {v.mp}/{v.maxMp}{v.hp <= 0 && <span data-down style={{ fontFamily: 'inherit', marginLeft: '0.5em' }}>たおれている</span>}</span>
+              <PartyVitalsLine c={v} style={{ display: 'flex', fontSize: '0.9em' }}>{v.hp <= 0 && <span data-down>たおれている</span>}</PartyVitalsLine>
             </span>
             {right?.(r)}
             {rename && <RenameButton ally={r} rename={rename} />}

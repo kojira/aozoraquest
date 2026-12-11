@@ -3,6 +3,7 @@ import { SKILLS, effectTarget, isPureHealSkill, skillMpCostOf, skillTargetsDownA
 import { ModalShell } from './world-item-modals';
 import type { ServerSkillResult } from '@/lib/world-server';
 import { bondUpLines } from '@/lib/bond-view';
+import { PartyVitalsLine } from './party-vitals';
 
 /** フィールドの回復に出てくる 1 人 (主人公は id 'hero')。c は持ちこしの HP/MP つき。 */
 export interface FieldMember { id: string; c: Combatant }
@@ -26,7 +27,7 @@ export function fieldSkillMessage(r: Pick<ServerSkillResult, 'casterName' | 'ski
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5em', padding: '0.4em 0', borderBottom: '1px solid var(--color-border)', fontSize: '0.9em' };
 const btn: React.CSSProperties = { fontSize: '0.82em', padding: '0.4em 1em', touchAction: 'manipulation' };
 const muted = { color: 'var(--color-muted)' };
-const vitals = (c: Combatant) => <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.85em', ...muted }}>HP {c.hp}/{c.maxHp}　MP {c.mp}/{c.maxMp}</span>;
+const vitals = (c: Combatant) => <PartyVitalsLine c={c} style={{ fontSize: '0.85em', ...muted }} />;
 
 /**
  * メニューの「とくぎ」(D-PARTY-003)。唱える人 → とくぎ → 相手 (全体回復は選ばない) → 結果。
