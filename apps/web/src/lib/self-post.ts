@@ -66,8 +66,8 @@ async function readHero(agent: Agent, did: string): Promise<{ hero: HeroClass; a
   }
 }
 
-/** 申告して、職のレベルが上がっていれば演出を出す。 */
-async function claimNow(agent: Agent, did: string, postUri: string | undefined): Promise<XpClaimResult | null> {
+/** 申告して、職のレベルが上がっていれば演出を出す (sendSelfPost が投稿の直後に呼ぶ)。 */
+export async function claimSelfPost(agent: Agent, did: string, postUri: string | undefined): Promise<XpClaimResult | null> {
   const me = postUri ? await readHero(agent, did) : null;
   const r = await claimPostXp((c) => serverClaimXp(agent, c), postUri && me ? { archetype: me.hero, postUri } : null);
   if (!r || !me) return null;
@@ -100,7 +100,7 @@ export async function sendSelfPost(agent: Agent, did: string | null | undefined,
   if (!did) { notifyPosted(); return { uri, claimed: Promise.resolve(null) }; }
   // via=AozoraQuest の投稿の累計 (client の台帳)。失敗しても投稿は成功しているので待たない。
   void bumpPower(agent, did, { viaPosts: 1 });
-  const claimed = claimNow(agent, did, uri).catch((e) => { console.warn('xp claim failed', e); return null; });
+  const claimed = claimSelfPost(agent, did, uri).catch((e) => { console.warn('xp claim failed', e); return null; });
   // 解析は申告の後ろで。推論は重い (モバイルで十数秒) ので待たない。結果は useOnPosted の再取得で画面に出る。
   if (body) {
     const structure = { isReply: !!input.reply, isReplyToSelf: !!input.reply && input.replyAuthor === did, isQuote: false, textLength: body.length };
