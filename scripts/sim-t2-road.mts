@@ -7,6 +7,7 @@
  *   ROUTE=towns なら むぎばたけ・きつつき を通る (街のマスで全快・負けたら最後に入った街へ戻る = edge の lastTown)。
  * - 1 戦: edge の sealEncounter と同じ (地方の相性・帯・群れは戦闘に出る人数で)。主人公は sim-party と同じ手 (全体技 → 弱い敵)、
  *   仲間は core の allyAutoAction。倒れた仲間がいれば 起こすどうぐ、HP の低い人には 回復のどうぐ。
+ * - FLEE=all は 道の敵から いつも にげる (通しプレイの「全部にげる」)。
  * - にげる (FLEE=1): 群れ (2 体以上)・回復役・はめつのうた の敵からは はじめのターンから にげる (本物の式・回り込まれると敵だけ動く)。
  *   逃げきれたら 0P。FLEE=0 は全部たたかう。FLEEHEAL=0 なら 1 体の回復役とは たたかう。
  * - 戦いのあいだ: HP・MP・倒れた仲間は持ちこす。回復役の仲間は とくぎで回復、のこりは やくそう (1 個 10) で HEALTO (既定 8 割) まで。
@@ -40,6 +41,9 @@
  *   SORTIE_P (街を出るときのパワー。0P の戦いは落とし物も XP も無い)・RETREAT=0.55 (前半で主人公が 55% を切ったら引きかえす)・FIELDSKILL=0 (道で回復のとくぎを使わない)。
  *   本物に合わせた例: HERO=11 CFG=dp3 ROUTE=mugi FLEE=smart HERBS=6 SORTIE_P=4 TONICS=0 HIDAMARI=0 WINDOW_TRIES=4 DROPS=1 HEROAI=plain
  *     RETREAT=0.55 FIELDSKILL=0 DPGEAR='{"armor":"ar-iron"}' SHRINES=きつつきの杜,かすみの街
+ * 5〜7 章の道 (D-T2MID-001): CFG=dp4 (通しプレイ 004 の かすみの 3 人)・dp3m (003 の いしだたみの 4 人)。NMATES=3 で 4 人。
+ *   例: CFG=dp4,nat,t1 ROUTE=ishi HERO=13 FLEE=normal HERBS=20 TONICS=2 HIDAMARI=0 RETREAT=0.5 REST_HERBS=3 SHRINES=かすみの街
+ *   (it・tk は NMATES=3、tk は HERO=14)。ENTRY_ONLY=dusk-bat で 全快からその敵 1 体だけの 1 戦。TRACE_GROUP=dusk-bat で その敵の戦いを出す。
  * 使い方:
  *   WORLD_DIR=/tmp/w CFG=nat,t1,play TRIALS=80 ROUTE=towns CAREFUL=1 SHRINES=あぜみちの里,きつつきの杜 pnpm --filter @aozoraquest/core sim:t2-road
  *   HERO=14・MATES=8,5 (仲間の Lv を固定)・HIRE=10 (ギルドの土台を上書き)・HERBS=40・TONICS=6・REGION_ONLY=50 (入口の 1 戦を測る地方)
@@ -84,12 +88,17 @@ const REST_HERBS = Number(process.env.REST_HERBS ?? 0);
 const DROPS = process.env.DROPS === '1';
 /** SORTIE_P: 街を出るときのパワー (やくそうを買ったあと)。1 戦 1P、0P の戦いは 落とし物も XP も無い (edge の rewarded)。未指定は 足りる。 */
 const SORTIE_P = process.env.SORTIE_P === undefined ? Infinity : Number(process.env.SORTIE_P);
-const MATES = (process.env.MATES ?? '0,0').split(',').map(Number);
+/** NMATES=3: 仲間 3 人 (冒険者ランク 4 = いしだたみ の終わりから 4 人で歩く)。 */
+const MATES = (process.env.MATES ?? (process.env.NMATES === '3' ? '0,0,0' : '0,0')).split(',').map(Number);
 
 // ─── 道 ───
 const S = core.WORLD_SIZE as number, overlay = core.worldOverlay();
 const townBy = (name: string) => overlay.towns.find((t: any) => t.name === name);
-const FROM = townBy('あぜみちの里');
+/** 5 章の道 (D-T2MID-001): ROUTE=ishi (かすみ → いしだたみ)・kemono (かすみ → いしだたみ → いただき → けものみち)・ik (いしだたみ → いただき → けものみち)・it (いしだたみ → いただき)・tk (いただき → たかね → けものみち。たかね で休む)。
+ *  この道は 出る街 (かすみ・いしだたみ) で雇い・買う (nat・t1・real の仲間と店)。ほかの道は あぜみち。 */
+const MID_ROUTES: Record<string, string[]> = { ishi: ['かすみの街', 'いしだたみの宿場'], kemono: ['かすみの街', 'いしだたみの宿場', 'いただきの関', 'けものみちの砦'], ik: ['いしだたみの宿場', 'いただきの関', 'けものみちの砦'], it: ['いしだたみの宿場', 'いただきの関'], tk: ['いただきの関', 'たかねの砦', 'けものみちの砦'] };
+const MID_ROUTE = MID_ROUTES[process.env.ROUTE ?? ''];
+const FROM = townBy(MID_ROUTE ? MID_ROUTE[0]! : 'あぜみちの里');
 function legOf(a: any, b: any) {
   const prev = new Int32Array(S * S).fill(-2); const q = new Int32Array(S * S); let h = 0, t = 0;
   prev[a.y * S + a.x] = -1; q[t++] = a.y * S + a.x;
@@ -102,7 +111,7 @@ function legOf(a: any, b: any) {
   return { steps: path.length - 1, segs };
 }
 /** ROUTE=towns: むぎばたけ・きつつき を通る (街のマスで全快し、負けたら最後に入った街へ戻る = edge の lastTown)。既定は まっすぐ。 */
-const ROUTE = (process.env.ROUTE === 'dk' ? ['どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'mk' ? ['むぎばたけの里', 'きつつきの杜'] : process.env.ROUTE === 'mugi' ? ['むぎばたけの里', 'きつつきの杜', 'どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'kasumi' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'towns' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜'] : ['あぜみちの里', 'どんぐりの杜']).map(townBy);
+const ROUTE = (MID_ROUTE ?? (process.env.ROUTE === 'dk' ? ['どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'mk' ? ['むぎばたけの里', 'きつつきの杜'] : process.env.ROUTE === 'mugi' ? ['むぎばたけの里', 'きつつきの杜', 'どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'kasumi' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜', 'かすみの街'] : process.env.ROUTE === 'towns' ? ['あぜみちの里', 'むぎばたけの里', 'きつつきの杜', 'どんぐりの杜'] : ['あぜみちの里', 'どんぐりの杜'])).map(townBy);
 const LEGS = ROUTE.slice(0, -1).map((t, i) => legOf(t, ROUTE[i + 1]));
 const LEG = { steps: LEGS.reduce((a, l) => a + l.steps, 0), segs: LEGS.flatMap((l) => l.segs) };
 
@@ -145,6 +154,27 @@ function partyOf(cfg: string, r: () => number): Party {
     const dp: Party = { label: cfg, job: 'warrior', lv: HERO, gear: g, flee: FLEE, mates, ...(bag ? { bag } : {}) };
     if (bag) shopReal(dp, ROUTE[0]);
     return dp;
+  }
+  if (cfg === 'dp4') {
+    // 通しプレイ D-DEVPLAY-004 の かすみ (4 章の終わり、D-T2MID-001 の検算): 戦士 Lv13 (戦士の剣+4・鉄のよろい・鉄の盾・こがねのブーツ・
+    // 1 段目の かぶと・おまもり = atk +21・def +25)・オボロ 戦士 Lv12 (こだまの貸し出し = 1 段目)・アラタ 賢者 Lv11 (あぜみちの貸し出し = 2 段目)。
+    // DP4ARMOR=1 は オボロに 鉄のよろい (3 回目の全滅のあと かすみで買った)。HERO・MATES で Lv を上書き。
+    const g: any = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 0 }, shield: { id: 'wp-iron-shield', level: 0 }, feet: { id: 'pc-g2-kogane-boots', level: 0 }, head: { id: 'hd-leather-hat', level: 0 }, charm: { id: 'ch-traveler', level: 0 } };
+    const lv = (i: number, d: number) => (process.env.MATES ? MATES[i] ?? d : d);
+    const oboro = core.guildIssuedGear('warrior', 1); if (process.env.DP4ARMOR === '1') oboro.armor = { id: 'ar-iron', level: 0 };
+    return { label: cfg, job: 'warrior', lv: HERO, gear: g, flee: FLEE, mates: [
+      { id: 'm0', archetype: 'warrior', level: lv(0, 12), gear: oboro },
+      { id: 'm1', archetype: 'sage', level: lv(1, 11), gear: core.guildIssuedGear('sage', 2) }] };
+  }
+  if (cfg === 'dp3m') {
+    // 通しプレイ D-DEVPLAY-003 の いしだたみ (5 章の終わり、検算): 戦士 Lv13 (dp4 と同じ 主人公の装備)・ゲンタ 詩人・カナタ 守護者・
+    // ユキノ 賢者 (いしだたみで雇った) の 4 人、仲間は Lv12 で ギルドの貸し出し 2 段目 (カナタは てつのぼう・鉄のよろい)。
+    const g: any = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 0 }, shield: { id: 'wp-iron-shield', level: 0 }, feet: { id: 'pc-g2-kogane-boots', level: 0 }, head: { id: 'hd-leather-hat', level: 0 }, charm: { id: 'ch-traveler', level: 0 } };
+    const lv = (i: number, d: number) => (process.env.MATES ? MATES[i] ?? d : d);
+    return { label: cfg, job: 'warrior', lv: HERO, gear: g, flee: FLEE, mates: [
+      { id: 'm0', archetype: 'poet', level: lv(0, 12), gear: core.guildIssuedGear('poet', 2) },
+      { id: 'm1', archetype: 'guardian', level: lv(1, 12), gear: { weapon: { id: 'wp-club-g2', level: 0 }, armor: { id: 'ar-iron', level: 0 } } },
+      { id: 'm2', archetype: 'sage', level: lv(2, 12), gear: core.guildIssuedGear('sage', 2) }] };
   }
   if (cfg === 'play') {
     const g = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 3 }, shield: { id: 'wp-iron-shield', level: 3 }, charm: { id: 'ch-def-g2', level: 4 } };
@@ -214,7 +244,8 @@ const isAoe = (k: string) => !!SKILLS[k]?.effects.some((e: any) => e.target === 
 const abilitiesOf = (id: string) => { const d = core.MONSTERS_BY_ID[id]; return d?.abilities ?? (d?.ability ? [d.ability] : []); };
 /** にげたい戦い: 群れ、回復役、または 主人公より速い敵 (逃げにくい = 長引く前に)。 */
 /** にげたい戦い: 群れ、または はめつのうた の敵。回復役 (1 体でも) からも にげる。FLEEHEAL=0 なら回復役とは たたかう。 */
-const wantsFlee = (s: any) => { const es = (s.enemies ?? [s.monster]).filter((e: any) => e.hp > 0); return es.length >= (FLEE_BIG || FLEE_NORMAL ? 3 : 2) || !FLEE_BIG && (!FLEE_NORMAL || es.length >= 2) && es.some((e: any) => (process.env.FLEEHEAL !== '0' && abilitiesOf(e.monsterId ?? s.monsterId).includes('healer')) || (core.MONSTERS_BY_ID[e.monsterId]?.debuffs ?? []).some((d: any) => d.status === 'doomMark')); };
+const FLEE_ALL = process.env.FLEE === 'all';
+const wantsFlee = (s: any) => { if (FLEE_ALL) return true; const es = (s.enemies ?? [s.monster]).filter((e: any) => e.hp > 0); return es.length >= (FLEE_BIG || FLEE_NORMAL ? 3 : 2) || !FLEE_BIG && (!FLEE_NORMAL || es.length >= 2) && es.some((e: any) => (process.env.FLEEHEAL !== '0' && abilitiesOf(e.monsterId ?? s.monsterId).includes('healer')) || (core.MONSTERS_BY_ID[e.monsterId]?.debuffs ?? []).some((d: any) => d.status === 'doomMark')); };
 interface Carry { hp?: number; mp?: number; mates: Record<string, number>; matesMp: Record<string, number> }
 let fightNo = 0;
 /** o.focus = 受注中の討伐の敵 (questEncounterFocus と同じ)。o.boss = ストーリー戦 (にげられない・1 体)。 */
@@ -336,7 +367,7 @@ function cross(p: Party, r: () => number): Crossing {
           if (pl.won.has(k)) continue;
           const f = fight(p, g.region, pl.seeds[k]!, c, herbs, items, p.flee, tonics); tonics = f.tonicsLeft;
           if (f.outcome === 'win') pl.won.add(k);
-          if (process.env.TRACE && attempt === 0) console.log(`   r${g.region} ${f.group} ${f.outcome} 回り込まれ ${f.fleeFails} ${f.turns}t HP ${f.carry.hp}/${f.maxHp} 仲間 ${p.mates.map((m) => `${f.carry.mates[m.id]}/${f.matesMax[m.id] ?? '-'}`).join(' ')} やくそう ${f.herbsLeft}`);
+          if ((process.env.TRACE && attempt === 0) || (process.env.TRACE_GROUP && f.group === process.env.TRACE_GROUP)) console.log(`   r${g.region} ${f.group} ${f.outcome} 回り込まれ ${f.fleeFails} ${f.turns}t HP ${f.carry.hp}/${f.maxHp} 仲間 ${p.mates.map((m) => `${f.carry.mates[m.id]}/${f.matesMax[m.id] ?? '-'}`).join(' ')} やくそう ${f.herbsLeft}`);
           const st = (out.groups[g.tier >= 2 ? f.group : 't1'] ??= [0, 0, 0, 0]); st[0]++;
           const lg = (out.legs[leg] ??= [0, 0]); lg[0]++; if (f.outcome === 'lose') lg[1]++;
           if (f.outcome === 'fled') { out.fled++; st[2]++; c = f.carry; items = f.itemsLeft; herbs = fieldHeal(p, c, f.maxHp, f.herbsLeft); tonics = fieldTonic(p, c, tonics); continue; }
@@ -412,8 +443,12 @@ function hub(p: Party, r: () => number): Hub {
 }
 
 /** 入口 (REGION_ONLY) の 1 戦の勝率。全快から・やくそう 5・ひだまりのしずく 2、にげない。 */
+/** ENTRY_FOCUS=dusk-bat なら その敵が出やすい 1 戦 (questEncounterFocus と同じ。全快から 1 体ずつの強さを道の式で見る)。 */
 function entryWin(p: Party, r: () => number, region: number, n: number) {
-  let w = 0, k = 0; for (let i = 0; i < n; i++) { const f = fight(p, region, (r() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, 5, { 'hidamari-shizuku': 2 }, false); if (f.outcome === 'win') w++; if (f.outcome === 'win' || f.outcome === 'lose') k++; }
+  // ENTRY_ONLY=dusk-bat なら その敵 1 体だけ (群れなし・にげない)。全快から 1 体の強さ。
+  const focus = process.env.ENTRY_ONLY ? { boss: process.env.ENTRY_ONLY } : process.env.ENTRY_FOCUS ? { focus: [process.env.ENTRY_FOCUS] } : {};
+  let w = 0, k = 0; for (let i = 0; i < n; i++) { const f = fight(p, region, (r() * 2 ** 32) >>> 0, { mates: {}, matesMp: {} }, Number(process.env.ENTRY_HERBS ?? 5), { 'hidamari-shizuku': Number(process.env.ENTRY_HIDAMARI ?? 2) }, false, 0, focus);
+    if (process.env.TRACE_ENTRY) console.log(`   entry ${f.group} ${f.outcome} ${f.turns}t HP ${f.carry.hp}/${f.maxHp} 仲間 ${p.mates.map((m) => `${f.carry.mates[m.id]}/${f.matesMax[m.id] ?? '-'}`).join(' ')} やくそう ${f.herbsLeft} どうぐ ${JSON.stringify(f.itemsLeft)}`); if (f.outcome === 'win') w++; if (f.outcome === 'win' || f.outcome === 'lose') k++; }
   return { w, k };
 }
 

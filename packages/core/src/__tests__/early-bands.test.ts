@@ -23,7 +23,7 @@ const BANDED = [
 describe('tier1 の早い帯', () => {
   afterEach(() => setMonsterOverrides(TEST_MONSTERS));
 
-  it('本編の道の地方: ふたば 1・ほむら 2・こだまとその先の村 3。tier2 以上は表にある入口とかすみだけ (D-T2ENTRY-001・D-T2HUB-001)、ほかは 0', () => {
+  it('本編の道の地方: ふたば 1・ほむら 2・こだまとその先の村 3。tier2 以上は表にある入口・かすみ・たかねだけ (D-T2ENTRY-001・D-T2HUB-001・D-T2MID-001)、ほかは 0', () => {
     expect(bandForRegion(17)).toBe(1); // ふたば
     expect(bandForRegion(25)).toBe(1); // とんぼの原
     expect(bandForRegion(26)).toBe(2); // ほむら
@@ -33,7 +33,7 @@ describe('tier1 の早い帯', () => {
       if (tierForRegion(r) === 1) expect([1, 2, 3]).toContain(b);
       else expect(b, `r${r}`).toBe(REGION_BANDS[r] ?? 0);
     }
-    for (const r of Object.keys(REGION_BANDS).map(Number)) if (tierForRegion(r) !== 1) expect([50, 42, 43]).toContain(r);
+    for (const r of Object.keys(REGION_BANDS).map(Number)) if (tierForRegion(r) !== 1) expect([50, 42, 43, 37]).toContain(r);
   });
 
   it('帯のプールはその帯に出る敵だけ (bands なしはどの帯にも)。帯 0 は tier の全員', () => {
