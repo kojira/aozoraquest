@@ -50,7 +50,7 @@ describe('申告できなかった投稿の出し直し (#551)', () => {
   it('申告が落ちたら保留に残り、次の申告機会で出し直され、成功で保留から消える (#548)', async () => {
     const sent: string[] = [];
     let online = false;
-    const send = async (c: { postUri: string; archetype: string }) => {
+    const send = async (c: { postUri: string; archetype?: string }) => {
       sent.push(c.postUri);
       if (!online) throw new Error('edge down');
       return { granted: 10, jobXp: 10, duplicate: false, power: 1, streakDays: 1 };

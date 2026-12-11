@@ -52,7 +52,10 @@ function statefulPds() {
 const stored = (store: Map<string, { value: unknown; cid: string }>) => store.get(rkeyForDid(DID))!.value as GameState;
 
 /** 投稿レコードを返す PDS モック (実在検証を通すため)。 */
-function pdsWithPost(store: Map<string, { value: unknown; cid: string }>, opts: { exists?: boolean; createdAt?: string } = {}) {
+const WARRIOR_DIAG = { archetype: 'warrior', rpgStats: { atk: 40, def: 15, agi: 15, int: 15, luk: 15 } };
+/** analysis: 本人の PDS の診断 (サーバーが積む職を決める)。既定は戦士。null = 診断なし (見習い)。'fail' = 読めない。 */
+function pdsWithPost(store: Map<string, { value: unknown; cid: string }>, opts: { exists?: boolean; createdAt?: string; analysis?: unknown } = {}) {
+  const analysis = 'analysis' in opts ? opts.analysis : WARRIOR_DIAG;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   let counter = 0;
   return (async (url: string, init: RequestInit = {}) => {
@@ -65,6 +68,10 @@ function pdsWithPost(store: Map<string, { value: unknown; cid: string }>, opts: 
       if (col === 'app.bsky.feed.post') {
         if (opts.exists === false) return json(400, { error: 'RecordNotFound' });
         return json(200, { uri: 'x', cid: 'p', value: { text: 'hi', createdAt: opts.createdAt ?? new Date(NOW * 1000).toISOString() } });
+      }
+      if (col.endsWith('.analysis')) {
+        if (analysis === 'fail') return json(502, { error: 'UpstreamFailure' });
+        return analysis ? json(200, { uri: 'a', cid: 'a', value: analysis }) : json(400, { error: 'RecordNotFound' });
       }
       const rkey = u.searchParams.get('rkey')!;
       const rec = store.get(rkey);
@@ -192,21 +199,43 @@ describe('claimXp (投稿の申告)', () => {
   it('見習い (診断なし) の投稿も申告でき、パワーが +1 され novice に積まれる (D-WORLD-POST-001)', async () => {
     const env = await makeEnv();
     const store = new Map<string, { value: unknown; cid: string }>();
-    globalThis.fetch = pdsWithPost(store);
-    const r = await claimXp(env, DID, { archetype: 'novice', postUri: postUri('n1') }, NOW, async (did, nowIso) => ({ ...normalizeState({ did, activeQuests: [], power: 3, playerXp: 0, jobXp: {}, materials: {}, gear: [], x: 0, y: 0, xpEpoch: XP_EPOCH, version: 1, updatedAt: nowIso }) }));
+    globalThis.fetch = pdsWithPost(store, { analysis: null });
+    const r = await claimXp(env, DID, { postUri: postUri('n1') }, NOW, async (did, nowIso) => ({ ...normalizeState({ did, activeQuests: [], power: 3, playerXp: 0, jobXp: {}, materials: {}, gear: [], x: 0, y: 0, xpEpoch: XP_EPOCH, version: 1, updatedAt: nowIso }) }));
+    expect(r.archetype).toBe('novice');
     expect(r.granted).toBeGreaterThan(0);
     expect(r.power).toBe(3 + POWER_PER_POST);
     expect(stored(store).jobXp).toEqual({ novice: r.granted });
     // 診断した最初の職は見習いの XP を引き継いでから積む (heroJobXpOf)
     globalThis.fetch = pdsWithPost(store, { createdAt: new Date((NOW + 1) * 1000).toISOString() });
-    const w = await claimXp(env, DID, { archetype: 'warrior', postUri: postUri('n2') }, NOW + 1);
+    const w = await claimXp(env, DID, { postUri: postUri('n2') }, NOW + 1);
+    expect(w.archetype).toBe('warrior');
     expect(w.jobXp).toBe(r.granted + XP_REWARDS.postMatch);
   });
 
-  it('実在しない職は 400 (権威レコードのキー空間を汚させない)', async () => {
+  it('**積む職はサーバーが決める**: 診断済みの人が novice と送っても本当の職に積まれる (レビュー ★★1)', async () => {
     const env = await makeEnv();
-    globalThis.fetch = pdsWithPost(new Map());
-    await expect(claimXp(env, DID, { archetype: 'not-a-job', postUri: postUri('a') }, NOW)).rejects.toBeInstanceOf(XpClaimError);
+    const store = new Map<string, { value: unknown; cid: string }>();
+    globalThis.fetch = pdsWithPost(store);
+    const r = await claimXp(env, DID, { archetype: 'novice', postUri: postUri('x1') }, NOW);
+    expect(r.archetype).toBe('warrior');
+    expect(Object.keys(stored(store).jobXp)).toEqual(['warrior']);
+  });
+
+  it('診断が読めないときは積まない (見習いに倒して novice に積まない)。client が保留して出し直す', async () => {
+    const env = await makeEnv();
+    const store = new Map<string, { value: unknown; cid: string }>();
+    globalThis.fetch = pdsWithPost(store, { analysis: 'fail' });
+    await expect(claimXp(env, DID, { postUri: postUri('f1') }, NOW)).rejects.toThrow();
+    expect(store.get(rkeyForDid(DID))).toBeUndefined();
+  });
+
+  it('診断の職が実在しなければ見習いに積む (権威レコードのキー空間を汚させない)', async () => {
+    const env = await makeEnv();
+    const store = new Map<string, { value: unknown; cid: string }>();
+    globalThis.fetch = pdsWithPost(store, { analysis: { archetype: 'not-a-job', rpgStats: WARRIOR_DIAG.rpgStats } });
+    const r = await claimXp(env, DID, { archetype: 'not-a-job', postUri: postUri('a') }, NOW);
+    expect(r.archetype).toBe('novice');
+    expect(Object.keys(stored(store).jobXp)).toEqual(['novice']);
   });
 });
 

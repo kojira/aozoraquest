@@ -15,7 +15,8 @@ const MAX_PENDING = 20;
 
 export interface PendingClaim {
   postUri: string;
-  archetype: string;
+  /** 古い記録の互換。積む職はサーバーが決めるので、新しい記録には無い (D-WORLD-POST-001)。 */
+  archetype?: string;
   /** 積んだ時刻 (ms)。古すぎるものは捨てる。 */
   at: number;
 }

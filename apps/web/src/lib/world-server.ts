@@ -271,7 +271,7 @@ export function serverReset(agent: Agent): Promise<{ ok: true }> {
   return callEdge<{ ok: true }>(agent, LXM_RESET, '/api/world/reset', {});
 }
 
-export interface XpClaimResult { granted: number; jobXp: number; duplicate: boolean; power: number; streakDays: number }
+export interface XpClaimResult { /** サーバーが積んだ職 (古い edge は返さない)。 */ archetype?: string; granted: number; jobXp: number; duplicate: boolean; power: number; streakDays: number }
 
 /**
  * 投稿を申告して XP を積む (#534 / #551)。

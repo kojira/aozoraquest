@@ -3,16 +3,15 @@
  * ワールドの ことだまの羽ペン が同じ順番で使う:
  *
  * 1. 投稿を作る (画像があれば uploadBlob してから)
- * 2. **すぐに申告する** — 作った投稿の URI で /api/xp/claim。パワー +1 と XP はサーバーが決める。
- *    端末内の解析 (数秒〜十数秒) を待たないので、パワーがその場で増える。
- *    見習い (診断なし) は novice で、画像だけの投稿も申告する (同じきまり)。
- * 3. 申告が終わってから、本文があれば解析 (行動分類 → questLog → analysis) を後ろで続ける。
+ * 2. **すぐに申告する** — 作った投稿の URI で /api/xp/claim。パワー +1・XP・積む職 (見習いは novice) はサーバーが決める。
+ *    端末内の解析 (数秒〜十数秒) を待たないので、パワーがその場で増える。画像だけの投稿も申告する (同じきまり)。
+ * 3. 本文があれば解析 (行動分類 → questLog → analysis) を申告と並べて走らせる (どちらも待たない)。
  *
  * 申告が落ちたら pending-claims が覚えて次の投稿で出し直す (冪等なので安全)。
  */
 import { useEffect } from 'react';
 import type { Agent } from '@atproto/api';
-import { heroClassOf, jobDisplayName, jobLevelFromXp, levelUpGains, statVectorToArray, type DiagnosisResult, type HeroClass } from '@aozoraquest/core';
+import { NOVICE_ID, jobDisplayName, jobLevelFromXp, levelUpGains, statVectorToArray, type DiagnosisResult, type HeroClass } from '@aozoraquest/core';
 import { createPost, createPostWithImages, getRecord, type ReplyRef } from './atproto';
 import { COL } from './collections';
 import { bumpPower } from './points';
@@ -55,31 +54,36 @@ export interface SelfPostResult {
   claimed: Promise<XpClaimResult | null>;
 }
 
-/** 主人公の職 (申告の積み先)。診断が無ければ見習い。読めなければ null (申告は保留の出し直しだけ)。 */
-async function readHero(agent: Agent, did: string): Promise<{ hero: HeroClass; analysis: DiagnosisResult | null } | null> {
+/** レベルアップの演出に使う素ステ (読めなければ無し)。申告そのものはこれを待たない。 */
+async function readBaseStats(agent: Agent, did: string) {
   try {
     const analysis = await getRecord<DiagnosisResult>(agent, did, COL.analysis, 'self');
-    return { hero: heroClassOf(analysis), analysis };
-  } catch (e) {
-    console.warn('analysis read failed; claim deferred', e);
-    return null;
+    return analysis?.rpgStats ? statVectorToArray(analysis.rpgStats) : undefined;
+  } catch {
+    return undefined;
   }
 }
 
-/** 申告して、職のレベルが上がっていれば演出を出す (sendSelfPost が投稿の直後に呼ぶ)。 */
+/**
+ * 申告して、職のレベルが上がっていれば演出を出す (sendSelfPost が投稿の直後に呼ぶ)。
+ * **積む職はサーバーが本人の PDS の診断から決める** (D-WORLD-POST-001 レビュー ★★1)。client は URI だけを送り、
+ * 診断を読まないので、診断の読み取りに失敗して申告ごと落とすこともない。申告が落ちたら URI を保留して次で出し直す (★★2)。
+ * `archetype` は古い edge (必須だった) のための値で、新しい edge は使わない。
+ */
 export async function claimSelfPost(agent: Agent, did: string, postUri: string | undefined): Promise<XpClaimResult | null> {
-  const me = postUri ? await readHero(agent, did) : null;
-  const r = await claimPostXp((c) => serverClaimXp(agent, c), postUri && me ? { archetype: me.hero, postUri } : null);
-  if (!r || !me) return null;
-  setJobXpFromServer(did, me.hero, r.jobXp);
+  const r = await claimPostXp((c) => serverClaimXp(agent, { archetype: c.archetype ?? NOVICE_ID, postUri: c.postUri }), postUri ? { postUri } : null);
+  if (!r) return null;
+  const hero = r.archetype;
+  if (!hero) return r; // 古い edge は積んだ職を返さない
+  setJobXpFromServer(did, hero, r.jobXp);
   if (r.granted > 0) {
-    const before = jobLevelFromXp(r.jobXp - r.granted, me.hero);
-    const after = jobLevelFromXp(r.jobXp, me.hero);
+    const before = jobLevelFromXp(r.jobXp - r.granted, hero);
+    const after = jobLevelFromXp(r.jobXp, hero);
     if (after > before) {
-      const base = me.analysis?.rpgStats ? statVectorToArray(me.analysis.rpgStats) : undefined;
+      const base = await readBaseStats(agent, did);
       notifyLevelUp({
-        kind: 'job', from: before, to: after, jobName: jobDisplayName(me.hero, 'default'),
-        gains: levelUpGains(me.hero, { jobLevel: before, playerLevel: 1 }, { jobLevel: after, playerLevel: 1 }, base),
+        kind: 'job', from: before, to: after, jobName: jobDisplayName(hero, 'default'),
+        gains: levelUpGains(hero as HeroClass, { jobLevel: before, playerLevel: 1 }, { jobLevel: after, playerLevel: 1 }, base),
       });
     }
   }
@@ -101,10 +105,11 @@ export async function sendSelfPost(agent: Agent, did: string | null | undefined,
   // via=AozoraQuest の投稿の累計 (client の台帳)。失敗しても投稿は成功しているので待たない。
   void bumpPower(agent, did, { viaPosts: 1 });
   const claimed = claimSelfPost(agent, did, uri).catch((e) => { console.warn('xp claim failed', e); return null; });
-  // 解析は申告の後ろで。推論は重い (モバイルで十数秒) ので待たない。結果は useOnPosted の再取得で画面に出る。
+  // 解析は申告と**並べて**走らせる (申告を待たない。レビュー ★★3)。申告の往復 (保留の出し直し・edge) の間に
+  // タブを閉じられても、クエストの記録と認知の更新が始まっているように。推論は重いので待たない。
   if (body) {
     const structure = { isReply: !!input.reply, isReplyToSelf: !!input.reply && input.replyAuthor === did, isQuote: false, textLength: body.length };
-    void claimed.then(() => processSelfPost(agent, did, body, structure)).catch((e) => console.warn('post-processor failed', e));
+    void processSelfPost(agent, did, body, structure).catch((e) => console.warn('post-processor failed', e));
   }
   notifyPosted();
   return { uri, claimed };

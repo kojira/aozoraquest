@@ -54,6 +54,8 @@ async function setup(page: Page, opts: { novice: boolean }): Promise<Harness & {
         const p = h.posts.find((x) => x.rkey === u.searchParams.get('rkey'));
         return p ? Response.json({ uri: 'x', cid: 'p', value: p.record }) : Response.json({ error: 'RecordNotFound' }, { status: 400 });
       }
+      // 積む職はサーバーが本人の診断から決める (client の archetype は使わない)。
+      if (u.searchParams.get('collection')?.endsWith('.analysis')) return diag ? Response.json({ uri: 'a', cid: 'a', value: diag }) : Response.json({ error: 'RecordNotFound' }, { status: 400 });
       return Response.json({ cid, value: state });
     }
     if (url.includes('putRecord')) {
@@ -94,7 +96,7 @@ async function setup(page: Page, opts: { novice: boolean }): Promise<Harness & {
     try {
       if (url.pathname.endsWith('/me/state')) { await route.fulfill({ json: { state, initialized: true } }); return; }
       if (url.pathname.endsWith('/xp/claim')) {
-        const body = route.request().postDataJSON() as { archetype: string; postUri: string };
+        const body = route.request().postDataJSON() as { archetype?: string; postUri: string };
         h.claims.push(body);
         await route.fulfill({ json: await claimXp(env, DID, body, NOW) });
         return;
@@ -158,7 +160,8 @@ test('どうぐ → かく で窓が開き、けしきと #あおぞらワール
   const rec = h.posts[0]!.record as { text: string; embed?: { images: Array<{ alt: string }> } };
   expect(rec.text).toContain('#あおぞらワールド');
   expect(rec.embed?.images[0]?.alt).toMatch(/^あおぞらワールドの .+ にて$/);
-  expect(h.claims).toEqual([{ archetype: 'warrior', postUri: `at://${DID}/app.bsky.feed.post/${h.posts[0]!.rkey}` }]);
+  expect(h.claims.map((c) => c.postUri)).toEqual([`at://${DID}/app.bsky.feed.post/${h.posts[0]!.rkey}`]);
+  expect(Object.keys(h.state().jobXp)).toEqual(['warrior']); // サーバーが診断から決めた職
   expect(h.state().power).toBe(5);
   // 読み終えて、すぐもう一度: 15 秒たっていないので書けない (物語の 1 行)
   await page.locator('.aq-dialogue-pane').last().click();
@@ -184,5 +187,6 @@ test('けしきのチェックを外すと画像なしで投稿され、見習�
   await expect(hudPower(page)).toContainText('5');
   expect(h.blobs).toHaveLength(0);
   expect((h.posts[0]!.record as { embed?: unknown }).embed).toBeUndefined();
-  expect(h.claims.map((c) => c.archetype)).toEqual(['novice']);
+  expect(h.claims).toHaveLength(1);
+  expect(Object.keys(h.state().jobXp)).toEqual(['novice']); // 診断なし → サーバーが見習いに積む
 });
