@@ -15,6 +15,7 @@
 import { SOUND_MUTE_BUTTON_SIZE } from './sound/sound-mute-button';
 import { FaceIcon } from './avatar';
 import type { FieldMember } from './field-skill-modal';
+import { PartyVitals } from './party-vitals';
 
 export const HUD_Z = 2;
 /** 操作オーバーレイ (コマンドメニュー・戦闘、pointerEvents: auto)。HUD の 1 つ上。 */
@@ -45,25 +46,22 @@ function Bar({ label, value, max, fill, labelColor }: { label: string; value: nu
 }
 
 /** 仲間 1 人 1 行 (D-HUD-PARTY-001)。数字だけでバーは出さない。倒れた仲間は数字のかわりに赤い「たおれている」。
- *  HP が半分以下なら hpColor の黄・赤 (半分より上は白)。 */
+ *  HP が半分以下なら hpColor の黄・赤 (半分より上は白)。
+ *  列 (顔・名前・HP・MP) は全員で 1 つの grid を共有する (行は display:contents)。名前の長さによらず HP/MP がそろう (D-PARTY-ALIGN-001)。 */
 function AllyRows({ allies }: { allies: readonly FieldMember[] }) {
-  const mono = { fontFamily: 'ui-monospace, monospace' } as const;
   return (
-    <div data-hud-allies style={{ display: 'grid', gap: 1, fontSize: 10, lineHeight: 1.25, color: '#fff', textShadow: TEXT_SHADOW }}>
+    <div data-hud-allies style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, auto) auto auto', columnGap: 4, rowGap: 1, alignItems: 'center', fontSize: 10, lineHeight: 1.25, color: '#fff', textShadow: TEXT_SHADOW }}>
       {allies.map(({ id, c }) => {
         const down = c.hp <= 0;
         const ratio = c.maxHp > 0 ? c.hp / c.maxHp : 0;
         return (
-          <div key={id} data-hud-ally={id} style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-            {c.job && <FaceIcon archetype={c.job.archetype} size={12} />}
-            <span style={{ maxWidth: '4.5em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+          <div key={id} data-hud-ally={id} style={{ display: 'contents' }}>
+            <span style={{ display: 'flex' }}>{c.job && <FaceIcon archetype={c.job.archetype} size={12} />}</span>
+            <span style={{ maxWidth: '6em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
             {down ? (
-              <span data-hud-ally-down style={{ color: '#e8566a', fontWeight: 700 }}>たおれている</span>
+              <span data-hud-ally-down style={{ gridColumn: '3 / 5', color: '#e8566a', fontWeight: 700, whiteSpace: 'nowrap' }}>たおれている</span>
             ) : (
-              <>
-                <span style={{ ...mono, color: ratio > 0.5 ? '#fff' : hpColor(ratio) }}>HP {c.hp}/{c.maxHp}</span>
-                <span style={mono}>MP {c.mp}/{c.maxMp}</span>
-              </>
+              <PartyVitals hp={c.hp} maxHp={c.maxHp} mp={c.mp} maxMp={c.maxMp} hpColor={ratio > 0.5 ? '#fff' : hpColor(ratio)} />
             )}
           </div>
         );

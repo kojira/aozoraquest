@@ -3,6 +3,7 @@ import { EQUIPMENT_BY_ID, ITEMS, KOTODAMA_PEN_ID, leveledName, withCharacterName
 import type { CraftedPiece } from '@/lib/crafting';
 import { FieldHealItemRows, fieldHealItems } from './field-heal-items';
 import type { FieldMember } from './field-skill-modal';
+import { PartyVitalsLine } from './party-vitals';
 
 /**
  * あおぞらワールドのコマンドメニューから開く 2 つの窓 (docs/19 オーバーレイ化)。
@@ -101,7 +102,7 @@ export function ItemsModal({
         <div style={{ fontSize: '0.75em', color: 'var(--color-muted)', margin: '0 0 2px' }}>{choosing === 'herb' ? 'やくそう' : 'そらのしずく'}を だれに つかう？</div>
         {members.map((m) => (
           <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5em', padding: '0.4em 0', borderBottom: '1px solid var(--color-border)', fontSize: '0.9em', opacity: m.c.hp <= 0 ? 0.5 : 1 }}>
-            <span>{m.c.name}<br /><span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.85em', color: 'var(--color-muted)' }}>HP {m.c.hp}/{m.c.maxHp}　MP {m.c.mp}/{m.c.maxMp}</span></span>
+            <span>{m.c.name}<br /><PartyVitalsLine c={m.c} style={{ fontSize: '0.85em', color: 'var(--color-muted)' }} /></span>
             <button type="button" disabled={busy || m.c.hp <= 0 || full(m)} onClick={() => void applyTo(choosing, m)} style={{ fontSize: '0.82em', padding: '0.4em 1em', touchAction: 'manipulation' }}>
               {m.c.hp <= 0 ? 'たおれている' : full(m) ? 'まんたん' : 'つかう'}
             </button>

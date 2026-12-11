@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ITEMS, itemHealAmount, itemTargetsDownAlly, withCharacterNames } from '@aozoraquest/core';
 import type { FieldMember } from './field-skill-modal';
+import { PartyVitalsLine } from './party-vitals';
 
 /** フィールドで使える 回復のどうぐ (決まった量・1 人) と 生き返らせるどうぐ (D-REVIVE-001)。やくそうは別の行。 */
 export function fieldHealItems(materials: Readonly<Record<string, number>>): Array<{ id: string; name: string; count: number; revive: boolean }> {
@@ -34,7 +35,7 @@ export function FieldHealItemRows({ materials, members, use, onMessage }: {
         {list.length === 0 && <p style={{ fontSize: '0.82em', ...muted }}>{choosing.revive ? 'たおれている なかまは いない' : 'つかえる あいてが いない'}</p>}
         {list.map((m) => (
           <div key={m.id} style={{ ...rowStyle, opacity: m.c.hp <= 0 && !choosing.revive ? 0.5 : 1 }}>
-            <span>{m.c.name}<br /><span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.85em', ...muted }}>HP {m.c.hp}/{m.c.maxHp}{m.c.hp <= 0 ? '　たおれている' : ''}</span></span>
+            <span>{m.c.name}<br /><PartyVitalsLine c={m.c} style={{ fontSize: '0.85em', ...muted }}>{m.c.hp <= 0 ? 'たおれている' : null}</PartyVitalsLine></span>
             <button type="button" disabled={busy || (!choosing.revive && m.c.hp >= m.c.maxHp)} style={btn}
               onClick={async () => { setBusy(true); onMessage(await use(choosing.id, m)); setBusy(false); setChoosing(null); }}>
               {!choosing.revive && m.c.hp >= m.c.maxHp ? 'まんたん' : 'つかう'}
