@@ -37,7 +37,7 @@ describe('dailyRecruits', () => {
   });
 
   it('minLevel は tier の適正 Lv + 0〜2 + ★の上乗せ (★1 +0・★2 +1・★3 +3)、Lv は +0/+1/+2', () => {
-    expect([1, 2, 3, 4].map((t) => recruitTierLevel(t))).toEqual([2, 11, 8, 11]);
+    expect([1, 2, 3, 4].map((t) => recruitTierLevel(t))).toEqual([2, 11, 14, 18]);
     for (const tier of [1, 2, 3]) {
       const base = recruitTierLevel(tier);
       for (let s = 0; s < 300; s++) {

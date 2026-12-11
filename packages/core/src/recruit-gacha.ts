@@ -46,17 +46,19 @@ export function overLevelPower(minLevel: number, jobLevel: number): number {
 /** tier1 の帯 (bandForRegion の 1〜3) ごとのギルドの Lv。帯 3 (こだま・あぜみち) は tier2 の入口を越える仲間 (D-T2ENTRY-001)。 */
 const TIER1_BAND_RECRUIT_LEVEL: readonly number[] = [2, 2, 4, 10];
 
-/** tier3 から先のギルドの Lv (前のまま。下の recruitTierLevel の説明)。 */
-const LATER_TIER_RECRUIT_LEVEL: Readonly<Record<number, number>> = { 3: 8, 4: 11, 5: 14, 6: 17 };
+/** tier3 から先のギルドの Lv (下の recruitTierLevel の説明)。tier3〜5 は本編の 8〜10 章で着く Lv (D-STORY-ROUTE-001)。 */
+const LATER_TIER_RECRUIT_LEVEL: Readonly<Record<number, number>> = { 3: 14, 4: 18, 5: 22, 6: 17 };
 
 /**
  * **ギルドの仲間の Lv (候補の Lv の土台)。街の tier と帯から** (D-T2ENTRY-001)。候補は これ + 0〜2 + ★の上乗せ。
  * 主人公の Lv が minLevel 以上なら ただで入れられる (着いたときの主人公: あぜみち 14・どんぐり 14)。
  * - tier1 は帯で 2・4・10 (ふたば・ほむら・こだまとその先)、tier2 は 11。前は tier1 が 2・tier2 が 5 で、tier2 の入口の手前
  *   (あぜみち) で雇う仲間が Lv2〜4・HP18 と、tier2 の 1 撃で倒れ、起こせないまま道で削られていた。
- * - **tier3 から先は前のまま 8・11・14・17 (tier2 の 11 より下がる所がある)**。11・14・17・20・23 と上げると、着いた街で雇った
- *   仲間が強すぎて 1 つ前の段の装備でも勝ててしまう (sim: tier3 の 1 つ前の装備で 70% → 84%、tier4〜6 も 83〜89%)。
- *   後の地方の仲間の Lv と装備の壁の兼ね合いは別に決める。
+ * - **tier3〜5 は 14・18・22** (D-STORY-ROUTE-001)。本編の 8〜10 章 (おにび・さかみち・おおわし) に着く主人公 (Lv14・18・22 前後)
+ *   と同じ Lv の仲間を ただで雇える。前の 8・11・14 は着いた仲間 (12〜14) より下で、雇う意味が無かった。
+ *   貸し出しは段 2 まで (MAX_ISSUE_GRADE) のままなので、仲間の装備は主人公が揃える。強い仲間で装備の壁は低くなる
+ *   (sim: 仲間 はだか、1 つ前の段の主人公で 中央値 67・50・50% → 75・67・75%)。#1160 に表。
+ * - tier6 は前のまま 17 (決戦の前の やまねこ。決戦は別に測る)。
  */
 export function recruitTierLevel(tier: number, band = 0): number {
   const t = Math.max(1, Math.floor(tier));
