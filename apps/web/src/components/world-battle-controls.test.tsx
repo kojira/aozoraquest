@@ -91,40 +91,58 @@ describe('WorldBattleControls 行ごとの HP (#764)', () => {
   const prev = (): BattleState => ({ ...state(0), player: fighter('ゆうしゃ', 20), monster: fighter('スライム', 30) }) as unknown as BattleState;
   const enemyHp = () => screen.getByText(/\/ 30$/).textContent;
 
+  // 主人公の HP は 味方の段の 1 行目 (1 人戦でも。上枠 HUD は 戦闘中 出さない。D-BATTLE-HUD-001)。
+  const hero = () => document.querySelector<HTMLElement>('[data-ally]')!;
+  const heroSays = (hp: number, hit: boolean) => {
+    expect(hero().textContent).toContain(`HP ${hp}/30`);
+    expect(hero().className).toBe(hit ? 'trial-hit' : '');
+  };
   it('ダメージの 行で 自分の HP と 敵の HP が その時点の 値に なり、そこで 揺れる', () => {
-    const onLineHp = vi.fn();
-    render(<WorldBattleControls state={hpState()} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} onLineHp={onLineHp} />);
+    render(<WorldBattleControls state={hpState()} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
     const step = () => { finishTyping(); fireEvent.click(layer()!); finishTyping(); };
     const sprite = () => document.querySelector('svg')!.parentElement!;
     finishTyping();
     // 1 行目「ゆうしゃのこうげき!」: まだ 前の HP
     expect(enemyHp()).toBe('30 / 30');
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 20, false);
+    heroSays(20, false);
     expect(sprite().className).toBe('');
     step(); // 2 行目「スライムに 5 のダメージ」: 敵だけ 減って 揺れる
     expect(enemyHp()).toBe('25 / 30');
     expect(sprite().className).toBe('trial-hit');
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 20, false);
+    heroSays(20, false);
     step(); // 3 行目「スライムのこうげき!」: まだ 自分は 減らない
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 20, false);
+    heroSays(20, false);
     expect(sprite().className).toBe('');
     step(); // 4 行目「ゆうしゃに 8 のダメージ」: 自分が 減って 揺れる
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 12, true);
+    heroSays(12, true);
     step(); // 最後の 行: 最終 state
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 12, false);
+    heroSays(12, false);
     expect(enemyHp()).toBe('25 / 30');
   });
   it('hp の 無い 旧応答は 最後の 行で はじめて 最終値 (#757 の 挙動)', () => {
-    const onLineHp = vi.fn();
     const old = { ...hpState(), lastEvents: hpState().lastEvents.map(({ hp: _hp, ...e }) => e) } as BattleState;
-    render(<WorldBattleControls state={old} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} onLineHp={onLineHp} />);
+    render(<WorldBattleControls state={old} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
     finishTyping();
     for (let i = 0; i < 3; i++) { fireEvent.click(layer()!); finishTyping(); }
     expect(enemyHp()).toBe('30 / 30');
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 20, false);
+    heroSays(20, false);
     fireEvent.click(layer()!); finishTyping();
     expect(enemyHp()).toBe('25 / 30');
-    expect(onLineHp).toHaveBeenLastCalledWith(1, 12, true);
+    heroSays(12, true);
+  });
+  it('主人公の MP も 最後の 行までは 前ターンの 値 (#757)', () => {
+    const s = { ...hpState(), player: { ...fighter('ゆうしゃ', 12), mp: 1 } } as BattleState;
+    render(<WorldBattleControls state={s} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
+    finishTyping();
+    expect(hero().textContent).toContain('MP 5/5');
+    for (let i = 0; i < 4; i++) { fireEvent.click(layer()!); finishTyping(); }
+    expect(hero().textContent).toContain('MP 1/5');
+  });
+  it('決着の 画面でだけ パワーの 残りを 出す (D-BATTLE-HUD-001)', () => {
+    const { rerender } = render(<WorldBattleControls state={hpState()} phase="input" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} power={4} />);
+    expect(document.querySelector('[data-hud-power]')).toBeNull();
+    rerender(<WorldBattleControls state={hpState()} phase="result" busy={false} showEnemyVitals resultLines={['けいけんち 3']} onCommand={vi.fn()} onAdvance={vi.fn()} power={4} />);
+    expect(document.querySelector('[data-hud-power]')!.textContent).toBe('P 4');
   });
 });
 
@@ -270,8 +288,10 @@ describe('WorldBattleControls パーティと群れ (D-PARTY-001)', () => {
     expect(onCommand).toHaveBeenCalledWith('skill', 1);
   });
 
-  it('1 人なら味方の段を出さない', () => {
+  it('1 人でも味方の段に主人公の HP/MP を出す (D-BATTLE-HUD-001)', () => {
     input(group([10, 7]));
-    expect(document.querySelector('[data-ally]')).toBeNull();
+    const rows = document.querySelectorAll('[data-ally]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toMatch(/ゆうしゃ\s*HP 20\/30\s*MP 5\/5/);
   });
 });

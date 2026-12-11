@@ -60,8 +60,7 @@ export function WorldBattleControls({
   onCommand,
   onAdvance,
   prevState,
-  onReveal,
-  onLineHp,
+  power,
   allyOrder,
 }: {
   state: BattleState;
@@ -75,12 +74,10 @@ export function WorldBattleControls({
    *  (生きている敵の中で何番目か。D-PARTY-001)。 */
   onCommand: (c: Command, skillIndex?: number, itemId?: string, targetIndex?: number) => void;
   onAdvance: () => void;
-  /** 直前ターンの state。message の最後の行までは敵の体力をこちらで見せる (#757)。 */
+  /** 直前ターンの state。message の最後の行までは 体力と味方の MP をこちらで見せる (#757)。 */
   prevState?: BattleState | undefined;
-  /** message の最後の行に着いた (= 最終 HP と揺れを出す) ことを turn 付きで知らせる。 */
-  onReveal?: (turn: number) => void;
-  /** 表示中の行の 自分の HP と、その行で 被弾したか (上枠 HP と揺れ用。#764)。 */
-  onLineHp?: (turn: number, hp: number, hit: boolean) => void;
+  /** あおぞらパワーの残り。決着の画面 (result) でだけ出す (戦闘中は上枠 HUD を出さないので。D-BATTLE-HUD-001)。 */
+  power?: number | null | undefined;
   /** めいれい の入力 (D-PARTY-004)。heading は「ミオ は どうする？（2/3）」。仲間の番は にげる の代わりに もどる・おまかせ。 */
   allyOrder?: { heading: string; allyTurn: boolean; onBack: () => void; onAuto: () => void } | undefined;
 }) {
@@ -144,24 +141,17 @@ export function WorldBattleControls({
   const [typedKey, setTypedKey] = useState<string | null>(null);
   const typed = typedKey === typingKey || !messageLines.join('').trim();
   const skipRef = useRef<(() => void) | null>(null);
-  const onRevealRef = useRef(onReveal);
-  onRevealRef.current = onReveal;
-  useEffect(() => {
-    if (lastLine) onRevealRef.current?.(state.turn);
-  }, [lastLine, state.turn]);
   // 行ごとの HP (#764): ダメージの行で その時点の HP に変える。直前の行より減っていれば揺らす。
   const finalHp = battleHpOf(state);
   const lineHps = phase === 'message' && state.turn > 0 ? battleLineHps(state.lastEvents, prevState ? battleHpOf(prevState) : finalHp, finalHp) : [];
   const lineHp = lineHps[lineIndex] ?? finalHp;
   const prevLineHp = lineIndex > 0 ? lineHps[lineIndex - 1] : prevState && lineHps.length > 0 ? battleHpOf(prevState) : undefined;
-  const playerHit = !!prevLineHp && lineHp.player < prevLineHp.player;
   const enemyHit = lineHp.monsters.map((hp, i) => !!prevLineHp && hp < (prevLineHp.monsters[i] ?? hp));
   const monsterHit = enemyHit.some(Boolean);
-  const onLineHpRef = useRef(onLineHp);
-  onLineHpRef.current = onLineHp;
-  useEffect(() => {
-    onLineHpRef.current?.(state.turn, lineHp.player, playerHit);
-  }, [state.turn, lineIndex, lineHp.player, playerHit]);
+  // 味方の段 (1 人戦は主人公だけ)。主人公の HP/MP はここだけに出す (上枠 HUD は戦闘中は出さない。D-BATTLE-HUD-001)。
+  const allyHps = lineHp.allies ?? [lineHp.player];
+  const prevAllyHps = prevLineHp ? prevLineHp.allies ?? [prevLineHp.player] : undefined;
+  const allyHitKeys = allyHps.map((hp, i) => (prevAllyHps && hp < (prevAllyHps[i] ?? hp) ? `${state.turn}:${lineIndex}` : undefined));
   // 行が出たときの効果音 (D-SOUND-001 §4): 味方の攻撃は hit、敵からは damage、会心・じゅもん・回復・たおした。
   const shownLine = phase === 'message' ? messageLines[lineIndex] ?? '' : '';
   const shownActor = phase === 'message' && state.turn > 0 ? state.lastEvents.flatMap((e) => splitBattleLine(e.text).map(() => e.actor))[lineIndex] : undefined;
@@ -193,12 +183,18 @@ export function WorldBattleControls({
       {/* フィールド: 敵スプライト (+ 見抜ける職業のみ体力)。下段が固定高さなので
           ここ (flex:1) の高さも一定 = 敵の位置がフェーズで動かない。 */}
       {/* 表示専用。message/result ではタップを背面の送り面へ通す。 */}
-      <div ref={fieldRef} style={{ flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
-        <BattleAllyRow state={state} hps={lineHp.allies} />
+      <div ref={fieldRef} style={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
+        <BattleAllyRow state={state} hps={allyHps} hitKeys={allyHitKeys} mpState={phase === 'message' && !lastLine && prevState ? prevState : state} />
         {(state.enemies?.length ?? 1) > 1 ? (
           <BattleEnemyRow state={state} hps={lineHp.monsters} hitKeys={enemyHit.map((hit) => (hit ? `${state.turn}:${lineIndex}` : undefined))} showEnemyVitals={showEnemyVitals} />
         ) : (
           <BattleFieldEnemy state={state} monsterHp={lineHp.monsters[0] ?? state.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} />
+        )}
+        {/* 決着の画面: 戦ったあとのパワーの残り (フィールドの上枠の P と同じ見せ方)。敵の位置を動かさないよう枠の右下に重ねる。 */}
+        {phase === 'result' && power !== null && power !== undefined && (
+          <div data-hud-power style={{ position: 'absolute', right: '0.3em', bottom: '0.2em', fontSize: '0.8em', color: '#fff', textShadow: TEXT_SHADOW }}>
+            <span style={{ fontWeight: 700, color: '#f5c542' }}>P</span> <span style={{ fontFamily: 'ui-monospace, monospace', color: power < 1 ? '#e8566a' : '#fff' }}>{Math.max(0, power).toLocaleString()}</span>
+          </div>
         )}
       </div>
 
