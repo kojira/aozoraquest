@@ -7,7 +7,7 @@
  * - フォールバックは `レコード ?? コード直書き`。読めなくてもゲームは止まらない
  * - **壊れた 1 件で全体を落とす** (部分適用しない)
  */
-import { ITEMS } from './battle.js';
+import { ITEMS, KOTODAMA_PEN, KOTODAMA_PEN_ID } from './battle.js';
 import { type ItemDef } from './battle-monsters.js';
 import { STATUS_REGISTRY } from './statuses.js';
 import type { SkillEffect } from './skills.js';
@@ -61,6 +61,8 @@ export function setItemOverrides(rec: { items: readonly ItemDefData[]; equipment
   for (const { id, ...def } of items) ITEMS[id] = def;
   // 魔石 5 種はコードのきまり (D-MATERIAL-001)。レコードに無くても必ずある (名前だけはレコードで変えられる)。
   for (const e of Object.keys(STONE_IDS) as (keyof typeof STONE_IDS)[]) ITEMS[STONE_IDS[e]] ??= { name: STONE_NAMES[e] };
+  // 羽ペンもコードのきまり (D-WORLD-POST-001)。レコードに無くても だいじなもの のまま (負けても失わない)。
+  ITEMS[KOTODAMA_PEN_ID] = { ...KOTODAMA_PEN, ...ITEMS[KOTODAMA_PEN_ID], key: true };
 
   (EQUIPMENT as EquipmentDef[]).splice(0, EQUIPMENT.length, ...equipment.map((e) => ({ ...e })));
   for (const k of Object.keys(EQUIPMENT_BY_ID)) delete EQUIPMENT_BY_ID[k];

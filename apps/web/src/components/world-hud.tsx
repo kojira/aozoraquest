@@ -126,7 +126,7 @@ export function WorldHud({
         <Bar label="MP" value={mp} max={maxMp} fill="#8ab6f0" labelColor="#8ab6f0" />
         {power !== null && power !== undefined && (
           // バーではなく数値だけ (上限が無いので比率を描けない)。DQ の G 表示と同じ立ち位置。
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1.2 }}>
+          <div data-hud-power style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1.2 }}>
             <span style={{ width: '1.4em', fontWeight: 700, color: '#f5c542', textShadow: TEXT_SHADOW }}>P</span>
             <span style={{ fontFamily: 'ui-monospace, monospace', color: power < 1 ? '#e8566a' : '#fff', textShadow: TEXT_SHADOW }}>
               {Math.max(0, power).toLocaleString()}

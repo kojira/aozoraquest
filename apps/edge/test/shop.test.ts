@@ -87,7 +87,7 @@ describe('shopCraft (装備を作ってもらう)', () => {
       globalThis.fetch = m.fn;
       const r = await shopCraft(env, DID, { itemId: ITEM.id, rkey: 'c1', luk: 10 }, NOW);
       expect(r.power).toBe(999 - ITEM.price.power);
-      expect(r.materials).toEqual({});
+      expect(r.materials).toEqual({ 'kotodama-pen': 1 });
       expect(stored(m.store).pieces?.map((p) => p.itemId)).toEqual([ITEM.id]);
     } finally {
       setItemOverrides(null);
@@ -151,7 +151,7 @@ describe('shopBuy (どうぐを買う、D-ITEM-001)', () => {
     globalThis.fetch = m.fn;
     const r = await shopBuy(env, DID, { itemId: 'nemuri-kona', rkey: 'b1' }, NOW);
     expect(r.power).toBe(7);
-    expect(r.materials).toEqual({ [STOCK.materialId]: 1, 'nemuri-kona': 2 });
+    expect(r.materials).toEqual({ 'kotodama-pen': 1, [STOCK.materialId]: 1, 'nemuri-kona': 2 });
     expect(stored(m.store).materials['nemuri-kona']).toBe(2);
   });
 

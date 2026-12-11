@@ -20,8 +20,9 @@ export const DIALOGUE_SCENE_IDS = [
 /** 無くてもよい場面 (無ければその会話を出さないだけ)。
  *  `guild.novice` = 見習い (診断が無い主人公) にギルドの受付が診断をすすめる (D-DIAG-GATE-001)。
  *  `power.low` = パワーが少ない (POWER_LOW_HINT_AT 以下) ときに町を出たひとこと、`power.empty` = パワー 0 で勝って何も得られなかったときの
- *  ひとこと (D-EARLY-003)。どちらも物語のことば (ことばの ちから) で、投稿がパワーになることをほのめかす。無ければ出さない。 */
-export const OPTIONAL_DIALOGUE_SCENE_IDS = ['guild.novice', 'power.low', 'power.empty'] as const;
+ *  ひとこと (D-EARLY-003)。どちらも物語のことば (ことばの ちから) で、投稿がパワーになることをほのめかす。無ければ出さない。
+ *  `power.posted` = ことだまの羽ペンで投稿が届き、パワーが戻ったときの 1 行 (D-WORLD-POST-001)。 */
+export const OPTIONAL_DIALOGUE_SCENE_IDS = ['guild.novice', 'power.low', 'power.empty', 'power.posted'] as const;
 /** 町を出るときに power.low を出すパワーの目安 (これ以下。0 も含む)。 */
 export const POWER_LOW_HINT_AT = 5;
 export type DialogueSceneId = (typeof DIALOGUE_SCENE_IDS)[number] | (typeof OPTIONAL_DIALOGUE_SCENE_IDS)[number];

@@ -189,6 +189,20 @@ describe('claimXp (投稿の申告)', () => {
     expect((store.get(rkeyForDid(DID))!.value as GameState).power).toBe(30 * POWER_PER_POST);
   });
 
+  it('見習い (診断なし) の投稿も申告でき、パワーが +1 され novice に積まれる (D-WORLD-POST-001)', async () => {
+    const env = await makeEnv();
+    const store = new Map<string, { value: unknown; cid: string }>();
+    globalThis.fetch = pdsWithPost(store);
+    const r = await claimXp(env, DID, { archetype: 'novice', postUri: postUri('n1') }, NOW, async (did, nowIso) => ({ ...normalizeState({ did, activeQuests: [], power: 3, playerXp: 0, jobXp: {}, materials: {}, gear: [], x: 0, y: 0, xpEpoch: XP_EPOCH, version: 1, updatedAt: nowIso }) }));
+    expect(r.granted).toBeGreaterThan(0);
+    expect(r.power).toBe(3 + POWER_PER_POST);
+    expect(stored(store).jobXp).toEqual({ novice: r.granted });
+    // 診断した最初の職は見習いの XP を引き継いでから積む (heroJobXpOf)
+    globalThis.fetch = pdsWithPost(store, { createdAt: new Date((NOW + 1) * 1000).toISOString() });
+    const w = await claimXp(env, DID, { archetype: 'warrior', postUri: postUri('n2') }, NOW + 1);
+    expect(w.jobXp).toBe(r.granted + XP_REWARDS.postMatch);
+  });
+
   it('実在しない職は 400 (権威レコードのキー空間を汚させない)', async () => {
     const env = await makeEnv();
     globalThis.fetch = pdsWithPost(new Map());

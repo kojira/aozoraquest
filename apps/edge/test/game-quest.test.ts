@@ -432,7 +432,7 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
     m.store.set(rkeyForDid(DID), { value: { ...before, materials: { 'stone-water': 3, herb: 4 } }, cid: 'gathered' });
     const results = await Promise.allSettled([handleQuestComplete(env, DID, id, NOW), handleQuestComplete(env, DID, id, NOW)]);
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
-    expect(stored(m.store).materials).toEqual({ 'stone-water': 1, herb: 6 });
+    expect(stored(m.store).materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 1, herb: 6 });
     expect(stored(m.store).power).toBe(15);
     const done = stored(m.store);
     await expect(handleQuestComplete(env, DID, id, NOW)).rejects.toMatchObject({ code: 'already_done' });
@@ -452,7 +452,7 @@ describe('ギルド素材納品 (#707): 既存在庫と一度だけの権威報�
     await handleQuestAccept(env, DID, 'futaba-tool-care', NOW);
     await handleQuestComplete(env, DID, 'futaba-tool-care', NOW);
     expect(stored(m.store).questsDone).toEqual(['futaba-slimes', 'futaba-tool-care']);
-    expect(stored(m.store).materials).toEqual({ 'stone-water': 1, herb: 2 });
+    expect(stored(m.store).materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 1, herb: 2 });
     expect(stored(m.store).power).toBe(19);
   });
 });
@@ -502,7 +502,7 @@ describe('D-GUILD-002 multi-active authority', () => {
     const res = await handleQuestComplete(await makeEnv(), DID, b.id, NOW);
     expect(res.activeQuests).toEqual([{ id: a.id, progress: 4 }]);
     expect(res.questsDone).toEqual([b.id]);
-    expect(res.materials).toEqual({ 'stone-water': 1 });
+    expect(res.materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 1 });
     expect(res.power).toBe(18);
   });
 

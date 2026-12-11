@@ -27,14 +27,11 @@ import {
   XP_REWARDS,
   cognitiveToRpg,
   determineArchetype,
-  jobLevelFromXp,
 } from '@aozoraquest/core';
 import { classifyFromVec, type ActionCategory } from './action-classifier';
 import { classifyCognitiveFromVec } from './cognitive-classifier';
 import { Embedder, EmbedderUnsupportedError } from './embedder';
 import { getRecord, putRecord } from './atproto';
-import { serverClaimXp } from './world-server';
-import { claimPostXp } from './pending-claims';
 import { deriveActionTypes, type PostStructure } from './structural-action';
 
 export interface QuestLogEntry {
@@ -83,7 +80,6 @@ export interface ProcessResult {
   updatedCognitive?: CognitiveScores | undefined;
   jobLevel?: JobLevelState | undefined;
   playerLevel?: PlayerLevelState | undefined;
-  jobLeveledUp?: { from: number; to: number } | undefined;
   /** 現 archetype と異なる判定が出ている場合の候補と連続回数。 */
   pendingArchetype?: Archetype | undefined;
   pendingArchetypeStreak?: number | undefined;
@@ -111,12 +107,10 @@ export async function processSelfPost(
   did: string,
   text: string,
   structure?: PostStructure,
-  /** この投稿の URI。XP 申告の冪等キーに使う (#534)。省略すると XP は申告されない。 */
-  postUri?: string,
 ): Promise<ProcessResult> {
+  // **XP とパワーの申告はここでは行わない** (D-WORLD-POST-001)。投稿の直後に lib/self-post.ts が
+  // URI で先に申告する (解析は数秒〜十数秒かかり、待つとパワーが遅れて増える。見習い・画像だけの投稿も申告する)。
   const trimmed = text.trim();
-  /** XP 申告。analysis の書き込みが終わってから走らせる (edge の待ちで PDS 更新を落とさない)。 */
-  let claim: () => Promise<void> = async () => {};
   const empty: ProcessResult = { action: null, incremented: [], completed: [], xpGained: 0 };
   if (trimmed.length === 0) return empty;
 
@@ -133,7 +127,7 @@ export async function processSelfPost(
   // 微小 nudge なので prototype で十分。embedder は専用ローカルインスタンスにして共有
   // singleton (診断 / 相性ランキング / TL 認知分析) を巻き込まず、推論後に dispose する
   // (GPU buffer を destroy)。埋め込みが使えない時 (WebGPU 非対応 / 重みの取得失敗 / GPU の
-  // メモリ不足など) は解析 (行動分類・認知の nudge) だけを飛ばし、クエスト記録と XP 申告は続ける。
+  // メモリ不足など) は解析 (行動分類・認知の nudge) だけを飛ばし、クエスト記録は続ける。
   const embedder = new Embedder();
   let action: ActionCategory | null = null;
   let postCognitive: CognitiveScores | null = null;
@@ -228,7 +222,6 @@ export async function processSelfPost(
   let updatedCognitive: CognitiveScores | undefined;
   let finalJobLevel: JobLevelState | undefined;
   let finalPlayerLevel: PlayerLevelState | undefined;
-  let jobLeveledUp: { from: number; to: number } | undefined;
   let finalPendingArchetype: Archetype | undefined;
   let finalPendingStreak: number | undefined;
   try {
@@ -262,32 +255,10 @@ export async function processSelfPost(
       // `playerLevel` は #507/#508 で戦闘力から外れており、ここは互換のため値を据え置く。
       finalPlayerLevel = oldPlayer;
 
-      // **ジョブ XP は analysis に積まない** (#534)。記録先を権威 state (GameState.jobXp) に
-      // 一本化したので、ここは**申告するだけ**。`analysis.jobLevel.xp` はベータ期間の記録として
-      // 凍結し、/me の「これまでの記録」に出す。
-      //
-      // 申告は best-effort — 失敗しても投稿処理自体は続ける。edge が落ちている間に投稿しても
-      // 投稿は成立させたい。**同じ投稿 URI で再申告しても二重に入らない**ので、将来
-      // リトライを足すのも安全 (冪等キーはサーバー側が直近 200 件覚えている)。
+      // **ジョブ XP は analysis に積まない** (#534)。記録先は権威 state (GameState.jobXp) で、
+      // 申告は lib/self-post.ts が投稿の直後に行う。`analysis.jobLevel.xp` はベータ期間の記録として凍結。
       const nextJobLevel: JobLevelState = oldJob; // 凍結 (値を変えない)
       finalJobLevel = nextJobLevel;
-      // 申告そのものは analysis を書いた**後**に行う (下の claim(): putRecord の後で await)。
-      // 先に待つと、edge のタイムアウト (最大 8 秒) の間にタブを閉じられたとき、
-      // 認知スコアのブレンド・streak・playerLevel の更新ごと失われる。
-      claim = async () => {
-        const arch = analysis.archetype;
-        // **額は送らない。** サーバーが投稿の実在を確かめてから決める (#551)。
-        // 落ちた申告の保留と出し直しは claimPostXp が持つ (#548)。ここで諦めると、
-        // PDS の一時障害だけでその投稿の XP が永久に消える (申告は投稿時にしか走らないため)。
-        const r = await claimPostXp((c) => serverClaimXp(agent, c), postUri ? { archetype: arch, postUri } : null);
-        if (r && r.granted > 0) {
-          // レベルアップ判定は**権威 state の値**で行う。
-          const before = jobLevelFromXp(r.jobXp - r.granted, arch);
-          const after = jobLevelFromXp(r.jobXp, arch);
-          if (after > before) jobLeveledUp = { from: before, to: after };
-          finalJobLevel = { archetype: arch, xp: r.jobXp, joinedAt: oldJob.joinedAt };
-        }
-      };
 
       // 解析を飛ばした (WebGPU 非対応) 投稿では、認知スコアも転職候補も書き換えない。
       if (postCognitive) {
@@ -325,9 +296,6 @@ export async function processSelfPost(
   } catch (e) {
     console.warn('analysis update failed', e);
   }
-  // XP 申告は analysis を書き終えてから (上記の理由)。
-  await claim();
-
   return {
     action,
     incremented,
@@ -337,7 +305,6 @@ export async function processSelfPost(
     updatedCognitive,
     jobLevel: finalJobLevel,
     playerLevel: finalPlayerLevel,
-    jobLeveledUp,
     pendingArchetype: finalPendingArchetype,
     pendingArchetypeStreak: finalPendingStreak,
   };

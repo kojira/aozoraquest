@@ -37,6 +37,9 @@ export function useWorldKeyboardWalk({ move, wsRef, battleRef, wipeRef, mapAcqui
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const dir = KEY_DIR[e.key];
       if (!dir) return;
+      // 文字を書いている欄 (羽ペンの投稿など) の矢印キーは、カーソルを動かすためのもの。歩かない。
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       e.preventDefault();
       // 演出 (wipe) 中もキーボード移動を止める (ポインタは overlay が吸うが
       // キーボードは素通りするため。レビュー指摘)

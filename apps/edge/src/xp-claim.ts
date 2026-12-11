@@ -18,7 +18,7 @@
  * 再度通る。**上限クランプが効いているので 1 回あたりの被害は 1 件分**に留まり、
  * 現状 (client が自分の PDS に好きな値を書ける) より悪くはならない。真の偽造対策は M4。
  */
-import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroJobXpOf } from '@aozoraquest/core';
+import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroJobXpOf, isNovice } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
 import { getRecord } from './pds';
 import { resolveUserPds } from './battle-resolver';
@@ -80,7 +80,8 @@ export function maxXpFor(kind: XpClaimKind): number {
  *  権威レコードが PDS のサイズ上限に当たった時点でそのユーザーが**プレイ不能**になる
  *  (書き込みが全部 fail-closed になる)。client が権威レコードのキー空間に触れる経路は
  *  #534 で初めてできたので、ここで閉じる。 */
-function assertArchetype(archetype: string): void {
+function assertArchetype(archetype: string, opts: { allowNovice?: boolean } = {}): void {
+  if (opts.allowNovice && isNovice(archetype)) return;
   if (!archetype || !(archetype in JOBS_BY_ID)) throw new XpClaimError('archetype が不正', 400);
 }
 
@@ -131,7 +132,9 @@ export async function claimXp(
   fetchImpl?: typeof fetch,
 ): Promise<XpClaimResult> {
   const { archetype, postUri } = input;
-  assertArchetype(archetype);
+  // 見習い (診断なし) の投稿も申告できる (D-WORLD-POST-001 B)。積む先は novice の 1 キーだけで、
+  // 診断した最初の職へ heroJobXpOf で引き継ぐ。キー空間は増えない (固定の 1 つ)。
+  assertArchetype(archetype, { allowNovice: true });
   const postedAt = await assertOwnPost(did, postUri, now, fetchImpl);
 
   const claimKey = `post:${postUri}`;

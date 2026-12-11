@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  ITEMS, activeEquipment, activeItems, decodeItemsFromRecord, encodeItemsForRecord, loadAdminWorld, setItemOverrides, type ItemDefData,
+  ITEMS, KOTODAMA_PEN_ID, activeEquipment, activeItems, decodeItemsFromRecord, encodeItemsForRecord, loadAdminWorld, rollDefeatLoss, setItemOverrides, type ItemDefData,
 } from '../index.js';
 
 function nonIntegerPaths(v: unknown, path = ''): string[] {
@@ -40,5 +40,18 @@ describe('items レコードの小数 (D-ITEM-001)', () => {
     const value = { items: encodeItemsForRecord([...activeItems(), NEMURI]), equipment: [...activeEquipment()] };
     await loadAdminWorld(async (n) => (n === 'items' ? value : null) as never, (n, e) => { throw new Error(`${n}: ${e}`); });
     expect(ITEMS['nemuri-kona']?.battle?.effects[0]).toMatchObject({ chance: 0.7, magnitude: 1.5 });
+  });
+});
+
+describe('ことだまの羽ペン (D-WORLD-POST-001)', () => {
+  afterEach(() => setItemOverrides(null));
+  it('アイテムのレコードに無くても、だいじなもの として必ずある (負けても失わない・ひきとられない)', () => {
+    setItemOverrides({ items: [{ id: 'herb', name: 'やくそう' }], equipment: [...activeEquipment()] });
+    expect(ITEMS[KOTODAMA_PEN_ID]).toMatchObject({ name: 'ことだまの羽ペン', key: true });
+    expect(rollDefeatLoss({ [KOTODAMA_PEN_ID]: 1 }, 0, 7)).toEqual([]);
+  });
+  it('レコードで名前を変えても key は外れない', () => {
+    setItemOverrides({ items: [{ id: KOTODAMA_PEN_ID, name: 'はねペン' }], equipment: [...activeEquipment()] });
+    expect(ITEMS[KOTODAMA_PEN_ID]).toMatchObject({ name: 'はねペン', key: true });
   });
 });

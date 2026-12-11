@@ -18,6 +18,10 @@ async function repoCall(op: string, params: unknown) {
 }
 const agent = {
   assertDid: 'did:plc:tutorial',
+  // 投稿 (羽ペン D-WORLD-POST-001): createRecord と uploadBlob も同じ fixture の口へ。facet の解決はしない。
+  post: (record: Record<string, unknown>) => repoCall('put', { repo: 'did:plc:tutorial', collection: 'app.bsky.feed.post', record: { ...record, $type: 'app.bsky.feed.post' } }).then((r) => r.data),
+  uploadBlob: async (blob: Blob, opts: { encoding?: string }) => repoCall('upload', { size: blob.size, type: opts?.encoding ?? blob.type }),
+  resolveHandle: async () => { throw new Error('fixture: no handle resolution'); },
   getProfile: async () => ({ data: { displayName: 'たびびと', handle: 'tutorial.invalid' } }),
   app: { bsky: { notification: { getUnreadCount: async () => ({ data: { count: 0 } }) } } },
   com: { atproto: {
