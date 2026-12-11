@@ -49,7 +49,7 @@ import { npcDialogueLines } from '@/lib/npc-image';
 import { scenarioDialogueLines } from '@/lib/scene-dialogue';
 import { partyStatusTargets, StatusModal } from '@/components/status-modal';
 import { JobGuideBookModal } from '@/components/job-guide';
-import { WorldHud, HUD_Z } from '@/components/world-hud';
+import { WorldHud } from '@/components/world-hud';
 import { WorldMenu, type WorldMenuCommand } from '@/components/world-menu';
 import { ItemsModal, InventoryModal } from '@/components/world-item-modals';
 import { useWorldPost } from '@/lib/use-world-post';
@@ -311,14 +311,6 @@ function WorldScreen() {
     if (typeof e.jobXp === 'number' && did && archetypeRef.current) setJobXpFromServer(did, archetypeRef.current, e.jobXp);
   }, [did]);
   startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe, setNotice, onEncounterSync);
-  // message の最後の行に着いたターン (`battleId:turn`)。それまで上枠 HP/MP は前ターンの値 (#757)。
-  const [revealedBattleTurn, setRevealedBattleTurn] = useState<string | null>(null);
-  const hudBattleState = battle && battle.phase === 'message' && battle.prevState && revealedBattleTurn !== `${battle.battleId}:${battle.state.turn}`
-    ? battle.prevState : battle?.state;
-  // 表示中の行の 自分の HP と 被弾 (#764)。ダメージの行で 上枠 HP を その時点の値にし、揺らす。
-  const [lineHp, setLineHp] = useState<{ key: string; hp: number; hit: boolean } | null>(null);
-  const lineHpKey = battle ? `${battle.battleId}:${battle.state.turn}` : '';
-  const hudLineHp = battle?.phase === 'message' && lineHp?.key === lineHpKey ? lineHp : null;
   // BGM (D-SOUND-001): 場面 (外の地方・街と建物の中・導入・カジノ・戦闘・ボス・決着) から曲を決める。
   useWorldSound(worldSound({
     loaded: !!ws, battle, indoors: !!ws && (!!ws.mapId || !!townAt(ws.x, ws.y)), tier: ws ? tierForRegion(regionOf(ws.x, ws.y)) : 1,
@@ -521,23 +513,19 @@ function WorldScreen() {
               setMenuOpen(true);
             }}
           />}
-          {combat && curHp !== null && curMp !== null && (
+          {/* 戦闘中は出さない。主人公と仲間の HP/MP は戦闘の味方の段だけに出す (D-BATTLE-HUD-001: 戦闘の画面にかぶっていた)。
+              ワイプの cover/hold の間はまだ地図なのでフィールドの値で出す。 */}
+          {combat && curHp !== null && curMp !== null && !inBattle && (
             <WorldHud
-              // 戦闘中は上枠 HP/MP を「戦闘中の実 HP/MP」(battle.state.player) に追従させる。
-              // ws.hp/ws.mp は戦闘終了時にしか更新されないので、それを見ると結果画面まで
-              // 減らないバグになる。フィールドでは ws 由来。
-              // message の最後の行までは前ターンの値 (hudBattleState)。
-              hp={hudLineHp ? hudLineHp.hp : hudBattleState ? hudBattleState.player.hp : curHp}
-              hitKey={hudLineHp?.hit ? `${lineHpKey}:${hudLineHp.hp}` : undefined}
-              maxHp={hudBattleState ? hudBattleState.player.maxHp : combat.maxHp}
-              mp={hudBattleState ? hudBattleState.player.mp : curMp}
+              hp={curHp}
+              maxHp={combat.maxHp}
+              mp={curMp}
               power={serverPower}
-              // 戦闘中はランクの行を出さない (390px で戦闘の味方の段の 1 行目に重なった。D-EARLY-003 I-03)。
               rankLabel={battle ? undefined : hudRankLabel(rankProgress(quest))}
-              // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。戦闘中は 戦闘の味方の段が出すので出さない。
+              // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。
               allies={battle ? undefined : members.slice(1)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
-              maxMp={hudBattleState ? hudBattleState.player.maxMp : combat.maxMp}
+              maxMp={combat.maxMp}
               locationLabel={
                 // 内部では**そのマップの名前**を出す (どこに居るか分かる唯一の手掛かり)。
                 // 敵が出ない内部 (街の中・広間) では危険度も敵名も出さない。人物の名前 {c:id} は置き換える (D-CHAR-001)。
@@ -545,19 +533,13 @@ function WorldScreen() {
                   ? withCharacterNames(`🚪 ${insideHere.name}${insideHere.encounterTier !== undefined && seesDanger ? ` / ${dangerLabel(hereTier)}` : ''}`)
                   : town ? withCharacterNames(`🏘 ${town.name}`) : fieldLocationLabel(hereTier, here === 'forest', favoredMonsterName, seesDanger)
               }
-              // 戦闘/リザルト中は HP/MP を暗転オーバーレイより上に出して上枠で鮮明に
-              // 見せる (下段の重複バーは廃止し上枠へ一本化)。
-              // 値は phase を問わず battle 優先 (上記)、レイヤー (z) だけ wipe を見る
-              // inBattle を使う — wipe='cover' の一瞬は値=battle 由来 / z=HUD_Z で意図的に非対称。
-              zIndex={inBattle && battle ? battleOverlayZ(battle.phase) + 1 : HUD_Z}
             />
           )}
           <SoundMuteButton />
           {menuHint && !onboarding && !showStarter && !menuOpen && <WorldMenuHint />}
           {menuOpen && <WorldMenu commands={menuCommands} onClose={() => setMenuOpen(false)} />}
           {/* 戦闘: 暗転したマップ枠内で完結 (DQ1 風。ページ遷移なし・縦スクロールなし)。
-              敵+ログ+コマンド、リザルトの報酬まで全部この枠内に畳む。上枠 (paddingTop)
-              は WorldHud の HP/MP 帯を空けておく。 */}
+              敵+ログ+コマンド、リザルトの報酬まで全部この枠内に畳む。上枠 HUD は出さないので上もあけない。 */}
           {inBattle && battle && (
             <div
               style={{
@@ -569,7 +551,6 @@ function WorldScreen() {
                 display: 'flex',
                 flexDirection: 'column',
                 padding: '0.5em',
-                paddingTop: '2.7em', // 上枠 WorldHud (HP/MP) の帯を避ける
                 overflow: 'hidden',
               }}
             >
@@ -583,8 +564,7 @@ function WorldScreen() {
                 allyOrder={orders.heading ? { heading: orders.heading, allyTurn: orders.allyTurn, onBack: orders.back, onAuto: orders.auto } : undefined}
                 onAdvance={() => void onMessageAdvance()}
                 prevState={battle.prevState}
-                onReveal={(turn) => setRevealedBattleTurn(`${battle.battleId}:${turn}`)}
-                onLineHp={(turn, hp, hit) => setLineHp({ key: `${battle.battleId}:${turn}`, hp, hit })}
+                power={serverPower}
               />
               {/* コマンド送信失敗 (fail-closed = 報酬なし) を戦闘画面内に表示。notice はここには出ない。 */}
               {battle.errorText && (

@@ -29,7 +29,7 @@ function Battle() {
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '0.6em 0.5em', background: '#000', minHeight: '100svh', boxSizing: 'border-box' }}>
       <div className="dq-window" style={{ padding: 4 }}>
         <div style={{ position: 'relative', aspectRatio: '1', background: '#3a5' }}>
-          <div data-battle-overlay style={{ position: 'absolute', inset: 0, background: 'rgba(8, 10, 16, 0.92)', display: 'flex', flexDirection: 'column', padding: '0.5em', paddingTop: '2.7em', overflow: 'hidden', color: '#fff' }}>
+          <div data-battle-overlay style={{ position: 'absolute', inset: 0, background: 'rgba(8, 10, 16, 0.92)', display: 'flex', flexDirection: 'column', padding: '0.5em', overflow: 'hidden', color: '#fff' }}>
             <WorldBattleControls state={s} phase="input" busy={false} showEnemyVitals={vitals} resultLines={[]} onAdvance={() => {}} onCommand={() => {}} />
           </div>
         </div>
