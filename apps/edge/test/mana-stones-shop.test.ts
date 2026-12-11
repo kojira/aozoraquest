@@ -68,7 +68,7 @@ describe('魔石で払う店 (D-MATERIAL-001)', () => {
     const m = statefulPds(stateAt({ 'stone-fire': 5, 'stone-water': 10 }));
     globalThis.fetch = m.fn;
     const r = await shopCraft(await makeEnv(), DID, { itemId: FIRE_SWORD.id, rkey: 'c1', luk: 0 }, NOW);
-    expect(r.materials).toEqual({ 'stone-fire': 2, 'stone-water': 4 });
+    expect(r.materials).toEqual({ 'kotodama-pen': 1, 'stone-fire': 2, 'stone-water': 4 });
     expect(r.power).toBe(95);
   });
 
@@ -83,8 +83,8 @@ describe('魔石で払う店 (D-MATERIAL-001)', () => {
     const m = statefulPds(stateAt({ 'stone-fire': 20 }));
     globalThis.fetch = m.fn;
     const env = await makeEnv();
-    expect((await shopCraft(env, DID, { itemId: FIRE_SWORD.id, rkey: 'c3', luk: 0 }, NOW)).materials).toEqual({ 'stone-fire': 11 });
-    expect((await shopCraft(env, DID, { itemId: PLAIN.id, rkey: 'c4', luk: 0 }, NOW)).materials).toEqual({ 'stone-fire': 5 });
+    expect((await shopCraft(env, DID, { itemId: FIRE_SWORD.id, rkey: 'c3', luk: 0 }, NOW)).materials).toEqual({ 'kotodama-pen': 1, 'stone-fire': 11 });
+    expect((await shopCraft(env, DID, { itemId: PLAIN.id, rkey: 'c4', luk: 0 }, NOW)).materials).toEqual({ 'kotodama-pen': 1, 'stone-fire': 5 });
   });
 
   it('魔石の交換: 町の魔石だけで買えて、パワーは減らない。並んでいない品は買えない', async () => {
@@ -93,7 +93,7 @@ describe('魔石で払う店 (D-MATERIAL-001)', () => {
     globalThis.fetch = m.fn;
     const env = await makeEnv();
     const r = await shopExchange(env, DID, { id: 'herb', rkey: 'x1' }, NOW);
-    expect(r.materials).toEqual({ 'stone-water': 1, herb: 1 });
+    expect(r.materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 1, herb: 1 });
     expect(r.power).toBe(100);
     await expect(shopExchange(env, DID, { id: 'sky-dew', rkey: 'x2' }, NOW)).rejects.toMatchObject({ code: 'not_in_stock' });
     await expect(shopExchange(env, DID, { id: 'herb', rkey: 'x3' }, NOW)).rejects.toMatchObject({ code: 'no_material' });
@@ -121,9 +121,9 @@ describe('やくそうの調合 (交換の品を どうぐで払う。D-CARRY-00
     const m = statefulPds(stateAt({ herb: 9, 'stone-water': 5 }));
     globalThis.fetch = m.fn;
     const r = await shopExchange(await makeEnv(), DID, { id: DANGO.id, rkey: 'm1' }, NOW);
-    expect(r.materials).toEqual({ herb: 5, 'stone-water': 5, 'herb-dango': 1 });
+    expect(r.materials).toEqual({ 'kotodama-pen': 1, herb: 5, 'stone-water': 5, 'herb-dango': 1 });
     expect(r.power).toBe(100);
-    expect((m.store.get(rkeyForDid(DID))!.value as GameState).materials).toEqual({ herb: 5, 'stone-water': 5, 'herb-dango': 1 });
+    expect((m.store.get(rkeyForDid(DID))!.value as GameState).materials).toEqual({ 'kotodama-pen': 1, herb: 5, 'stone-water': 5, 'herb-dango': 1 });
   });
 
   it('やくそうが 4 より少なければ断り、手持ちは変わらない', async () => {
@@ -140,7 +140,7 @@ describe('旧素材と、町のテーマの遭遇', () => {
 
   it('魔石になる前の素材は、読んだときに持ち物から消える。ほかの品は残る', () => {
     const s = normalizeState(stateAt({ 'slime-drop': 4, 'bat-wing': 1, herb: 2, 'stone-water': 3 }));
-    expect(s.materials).toEqual({ herb: 2, 'stone-water': 3 });
+    expect(s.materials).toEqual({ 'kotodama-pen': 1, herb: 2, 'stone-water': 3 });
   });
 
   it('町のテーマを決めると、その地方の「よく出る敵」はテーマの属性の敵になる', () => {

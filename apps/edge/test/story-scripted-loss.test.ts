@@ -86,7 +86,7 @@ describe('台本負けのストーリー戦 (scripted)', () => {
     expect(res.scenarioNotices).toEqual(['とどめは来なかった。']);
     const gs = m.gs();
     expect(gs.power).toBe(50);
-    expect(gs.materials).toEqual({ 'stone-water': 5, 'stone-wind': 3 });
+    expect(gs.materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 5, 'stone-wind': 3 });
     expect({ mapId: gs.mapId, x: gs.x, y: gs.y }).toEqual({ mapId: 'nest', x: 4, y: 5 });
     expect({ hp: gs.carryHp, mp: gs.carryMp }).toEqual({ hp: undefined, mp: undefined });
     expect(gs.flags).toEqual(['lost-x', 'x-spared']);
@@ -121,7 +121,7 @@ describe('本編のボス戦に負けたとき (canFlee false)', () => {
     const { res, gs, m } = await fight('b-boss');
     expect(res.outcome).toBe('lose');
     expect(gs.power).toBe(50);
-    expect(gs.materials).toEqual({ 'stone-water': 5, 'stone-wind': 3 });
+    expect(gs.materials).toEqual({ 'kotodama-pen': 1, 'stone-water': 5, 'stone-wind': 3 });
     expect(res.awarded?.materialsLost ?? []).toEqual([]);
     expect(res.awarded?.powerSpent ?? 0).toBe(0);
     expect(gs.flags).toContain('lost-boss');

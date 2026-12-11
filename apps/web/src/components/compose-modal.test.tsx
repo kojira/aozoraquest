@@ -7,7 +7,8 @@ const { createPost, createPostWithImages } = vi.hoisted(() => ({
   createPostWithImages: vi.fn(async (..._args: unknown[]) => ({ uri: 'at://me/app.bsky.feed.post/3', cid: 'c3' })),
   createPost: vi.fn(async (..._args: unknown[]) => ({ uri: 'at://me/app.bsky.feed.post/4', cid: 'c4' })),
 }));
-vi.mock('@/lib/atproto', () => ({ createPost, createPostWithImages, MAX_POST_IMAGES: 4 }));
+vi.mock('@/lib/atproto', () => ({ createPost, createPostWithImages, getRecord: vi.fn(async () => null), MAX_POST_IMAGES: 4 }));
+vi.mock('@/lib/world-server', () => ({ serverClaimXp: vi.fn(async () => ({ granted: 1, jobXp: 1, duplicate: false, power: 1, streakDays: 1 })) }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ agent: {}, did: 'did:plc:me' }) }));
 vi.mock('@/lib/post-processor', () => ({ processSelfPost: vi.fn(async () => null) }));
 vi.mock('@/lib/points', () => ({ bumpPower: vi.fn() }));

@@ -64,6 +64,8 @@ export {
   type MonsterDebuff,
   type ItemDef,
   ITEMS,
+  KOTODAMA_PEN_ID,
+  KOTODAMA_PEN,
   MONSTERS,
   MONSTERS_BY_ID,
   MAX_POPULATED_TIER,

@@ -14,7 +14,7 @@ import {
   resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
   terrainAt,
   isWalkableAt, wrap, townAt, encounterRateFor, worldOverlay, BATTLE_TUNING,
-  type BattleState, type Command, type Archetype, type HeroClass, type StatVector, heroClassOf, heroJobXpOf, isNovice, type StatArray, type GearSelection, adjacentArmorConflict,
+  type BattleState, type Command, type Archetype, type HeroClass, type StatVector, heroClassOf, heroJobXpOf, isNovice, KOTODAMA_PEN_ID, type StatArray, type GearSelection, adjacentArmorConflict,
   WORLD_MAP_ID,
   gateAt,
   gateHasLock,
@@ -157,8 +157,9 @@ export function initialPosition(): { x: number; y: number } {
 
 export async function migrateInitState(userDid: string, nowIso: string, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<GameState> {
   const base = emptyState(userDid, nowIso);
-  // 冒険はじめの持ち物: やくそう 1 (最初の回復) + そらのはね 1 (困ったら街へ戻れる)。
-  base.materials = { herb: 1, 'sky-feather': 1 };
+  // 冒険はじめの持ち物: やくそう 1 (最初の回復) + そらのはね 1 (困ったら街へ戻れる)
+  // + ことだまの羽ペン (だいじなもの。ワールドから投稿する。D-WORLD-POST-001)。
+  base.materials = { herb: 1, 'sky-feather': 1, [KOTODAMA_PEN_ID]: 1 };
   // 初期パワーは最低 STARTER_POWER。PDS が読めない (catch) ときもこの値で始まる。
   base.power = STARTER_POWER;
   try {

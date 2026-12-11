@@ -1,6 +1,7 @@
 // Test entry only: 投稿の解析 / 診断 (c) / TL 気質分析 を本物のモジュールで動かす。PDS は in-memory。
 import type { Agent } from '@atproto/api';
 import { processSelfPost } from '../../src/lib/post-processor';
+import { claimSelfPost } from '../../src/lib/self-post';
 import { runDiagnosis } from '../../src/lib/diagnosis-flow';
 import { getCognitiveClassifier, disposeCognitiveClassifier } from '../../src/lib/cognitive-wgsl';
 
@@ -32,7 +33,9 @@ const agent = {
 const w = window as unknown as Record<string, unknown>;
 w.mlPaths = {
   async post(text: string) {
-    const r = await processSelfPost(agent, DID, text, undefined, 'at://did:plc:mlpaths/app.bsky.feed.post/1');
+    // sendSelfPost と同じ順: 投稿の URI で申告 → 解析 (D-WORLD-POST-001)。
+    await claimSelfPost(agent, DID, 'at://did:plc:mlpaths/app.bsky.feed.post/1');
+    const r = await processSelfPost(agent, DID, text);
     return { action: r.action, updatedCognitive: r.updatedCognitive ?? null, keys: [...repo.keys()] };
   },
   async diagnose() {

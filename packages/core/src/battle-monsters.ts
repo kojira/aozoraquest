@@ -225,6 +225,10 @@ export interface ItemDef {
   precious?: boolean;
 }
 
+/** ことだまの羽ペン (D-WORLD-POST-001)。どうぐ → 「かく」で投稿のシートが開く。 */
+export const KOTODAMA_PEN_ID = 'kotodama-pen';
+export const KOTODAMA_PEN: ItemDef = { name: 'ことだまの羽ペン', key: true, desc: 'ことばを空へとどける (Bluesky に投稿)' };
+
 export const ITEMS: Record<string, ItemDef> = {
   herb: { name: 'やくそう' },
   'sky-dew': { name: 'そらのしずく' }, // MP 回復薬。青空の朝露 (世界観準拠の命名)
@@ -238,6 +242,8 @@ export const ITEMS: Record<string, ItemDef> = {
   // 本筋の だいじなもの (かすみの 3 か所・いしだたみの蔵に置いてある。敵は落とさない)。
   'dusk-wing': { name: 'よいやみのきれはし', key: true },
   'crimson-spore': { name: 'べにいろのくすり', key: true },
+  // ワールドの中から Bluesky に投稿する だいじなもの (D-WORLD-POST-001)。冒険のはじめから持っていて、何度でも使える。
+  [KOTODAMA_PEN_ID]: KOTODAMA_PEN,
   // カジノの景品 (D-CASINO-001)。パーティの画面で仲間 1 人の名前を変える。
   'name-tag': { name: 'なまえのふだ', desc: 'なかま 1人の なまえを かえられる', casinoOnly: true },
   // カジノの景品 (D-CASINO-001。ふっかつのはね の代わり)。戦闘で 味方みんなの HP を 4 わり回復。

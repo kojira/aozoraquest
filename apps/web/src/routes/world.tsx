@@ -52,6 +52,7 @@ import { JobGuideBookModal } from '@/components/job-guide';
 import { WorldHud, HUD_Z } from '@/components/world-hud';
 import { WorldMenu, type WorldMenuCommand } from '@/components/world-menu';
 import { ItemsModal, InventoryModal } from '@/components/world-item-modals';
+import { useWorldPost } from '@/lib/use-world-post';
 import { FeatherModal } from '@/components/feather-modal';
 import { WelcomeBlessingOverlay, notifyWelcome } from '@/components/welcome-blessing';
 import { WELCOME_POWER, ONBOARDING_DONE_KEY } from '@/lib/onboarding-reset';
@@ -201,6 +202,7 @@ function WorldScreen() {
   const [doorFade, setDoorFade] = useState<DoorFadePhase | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
+  const mapSvgRef = useRef<SVGSVGElement>(null);
   const [tilePx, setTilePx] = useState(24);
   const [mapOpen, setMapOpen] = useState(false);
   /** 移動中フラグ。移動は毎回サーバー往復するので、連打で並行 serverMove が飛ばないよう塞ぐ。 */
@@ -343,12 +345,13 @@ function WorldScreen() {
   }, [agent, wsRef]);
 
   const wipeRef = useLatestRef(wipe);
+  const pen = useWorldPost({ agent, did, mapSvgRef, ws, setServerPower }); // ことだまの羽ペン (D-WORLD-POST-001)
   /** 入力ガード用に、開いている窓・演出の最新値を 1 つの ref で読む (deps の狭い callback から)。 */
-  const overlaysRef = useLatestRef({ casinoOpen: !!casino.casinoSpot, mapOpen, shopOpen, gearOpen, statusOpen, menuOpen, itemsOpen, invOpen, questLogOpen, searchMsg, featherOpen, showStarter, skillOpen });
+  const overlaysRef = useLatestRef({ casinoOpen: !!casino.casinoSpot, mapOpen, shopOpen, gearOpen, statusOpen, menuOpen, itemsOpen, invOpen, questLogOpen, searchMsg, featherOpen, showStarter, skillOpen, penOpen: pen.penOpen || pen.postedLineOpen });
   // 戦闘中・リザルト表示中・地図表示中・ワイプ演出中・各窓・会話・サーバー往復中は移動不可。
   const moveBlocked = useCallback(() => {
     const o = overlaysRef.current;
-    return !!battleRef.current || o.casinoOpen || o.mapOpen || o.shopOpen || o.gearOpen || !!wipeRef.current || onboardingRef.current || o.statusOpen || o.menuOpen || o.itemsOpen || o.invOpen || o.questLogOpen || o.searchMsg !== null || o.featherOpen || o.showStarter || o.skillOpen
+    return !!battleRef.current || o.casinoOpen || o.mapOpen || o.shopOpen || o.gearOpen || !!wipeRef.current || onboardingRef.current || o.statusOpen || o.menuOpen || o.itemsOpen || o.invOpen || o.questLogOpen || o.searchMsg !== null || o.featherOpen || o.showStarter || o.skillOpen || o.penOpen
       || (moveBusyRef.current && !walkingRef.current) || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
   }, [battleRef, npcTalkRef, innTalkRef, overlaysRef, wipeRef]);
   // そらのはねの行き先えらび: 導入中・戦闘・演出・地図/店/そうび/つよさの窓では開かない。
@@ -472,6 +475,7 @@ function WorldScreen() {
       <div className="dq-window" style={{ padding: 4 }}>
         <div ref={mapRef} style={{ position: 'relative' }}>
           <svg
+            ref={mapSvgRef}
             viewBox={`0 0 ${VIEW * TILE} ${VIEW * TILE}`}
             style={{ display: 'block', width: '100%', overflow: 'hidden' }}
             aria-label="ワールドマップ"
@@ -661,6 +665,7 @@ function WorldScreen() {
               onDone={() => { setShowStarter(false); if (starterBlessed) notifyWelcome({ power: WELCOME_POWER }); }}
             />
           )}
+          {!battle && pen.postedLine}
           {!battle && searchMsg !== null && (
             <DialogueWindow anchor="map" lines={[{ text: searchMsg }]} onDone={() => { setSearchMsg(null); flushScenarioNotices(); }} />
           )}
@@ -705,9 +710,10 @@ function WorldScreen() {
           onUseFeather={useFeatherOnField}
           onClose={() => setItemsOpen(false)}
           members={members}
-          onUseOnAlly={fieldHeal.itemOnAlly} materials={materialsView} onUseHealItem={fieldHeal.useHealItem}
+          onUseOnAlly={fieldHeal.itemOnAlly} materials={materialsView} onUseHealItem={fieldHeal.useHealItem} onWritePen={pen.openPen}
         />
       )}
+      {pen.sheet}
       {skillOpen && <FieldSkillModal members={members} cast={fieldHeal.castFieldSkill} onClose={() => setSkillOpen(false)} />}
       <PartyModals guildNpc={!battle && npcTalk?.guild === 'party' ? npcTalk.npc : null} menuOpen={partyOpen} jobLevel={archetype ? jobLevelFromXp(hereJobXp ?? 0, archetype) : 1} load={talk.partyLoad} save={talk.partySave} candidates={talk.partyCandidates} reroll={talk.partyReroll} onMode={savePartyMode} onGuildClose={() => setNpcTalk(guildReception(npcTalk!.npc))} onMenuClose={() => setPartyOpen(false)} rename={casino.renameProps(materialsView, talk.setParty)} />
       {questLogOpen && <QuestLogModal entries={questLogEntries(quest, materialsView)} onClose={() => setQuestLogOpen(false)} />}

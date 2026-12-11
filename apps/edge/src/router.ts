@@ -317,8 +317,8 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       return cors(json({ error: 'unauthorized', reason: e instanceof ServiceAuthError ? e.message : 'verify_failed' }, 401), allowedOrigin);
     }
     // **額は client が送らない** — サーバーが決める (2026-07-27)。送るのは投稿の URI だけ。
-    const body = (await req.json().catch(() => ({}))) as { archetype?: unknown; postUri?: unknown };
-    if (typeof body.archetype !== 'string' || typeof body.postUri !== 'string') {
+    const body = (await req.json().catch(() => ({}))) as { postUri?: unknown };
+    if (typeof body.postUri !== 'string') {
       return cors(json({ error: 'bad_request' }, 400), allowedOrigin);
     }
     try {
@@ -327,7 +327,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       // (以後 readState が null を返さないので migrateInitState は二度と走らない)。
       // 「世界を開く前にホームから投稿する」だけで踏む経路なので致命的。
       const ns = adminNsidRoot(env);
-      const result = await claimXp(env, did, { archetype: body.archetype, postUri: body.postUri }, nowSec(),
+      const result = await claimXp(env, did, { postUri: body.postUri }, nowSec(),
         (d, iso) => migrateInitState(d, iso, ns));
       return cors(json(result), allowedOrigin);
     } catch (e) {

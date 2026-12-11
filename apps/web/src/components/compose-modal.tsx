@@ -1,13 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSession } from '@/lib/session';
-import { createPost, createPostWithImages, MAX_POST_IMAGES, type ReplyRef } from '@/lib/atproto';
+import { MAX_POST_IMAGES, type ReplyRef } from '@/lib/atproto';
 import { compressImage } from '@/lib/image-compress';
 import { imageFilesFromClipboard } from '@/lib/clipboard-images';
 import { TextField } from './text-field';
-import { processSelfPost } from '@/lib/post-processor';
-import { bumpPower } from '@/lib/points';
-import { LevelUpOverlay, notifyLevelUp } from './level-up-overlay';
-import { POST_MAX_LENGTH, jobDisplayName, jobLevelFromXp, levelUpGains, statVectorToArray } from '@aozoraquest/core';
+import { sendSelfPost, useOnPosted } from '@/lib/self-post';
+import { LevelUpOverlay } from './level-up-overlay';
+import { POST_MAX_LENGTH } from '@aozoraquest/core';
 
 export interface ComposeReplyTo {
   parent: { uri: string; cid: string };
@@ -34,24 +33,8 @@ export interface ComposeOpenOptions {
   image?: ComposeAttachedImage;
 }
 
-// 投稿成功イベント (タイムライン側が購読して自分の投稿をすぐ反映する)
-type PostedListener = () => void;
-const postedListeners = new Set<PostedListener>();
-function notifyPosted() {
-  for (const cb of postedListeners) {
-    try { cb(); } catch (e) { console.warn('posted listener failed', e); }
-  }
-}
-
-/** 自分が投稿を作成した直後に呼ばれるコールバックを登録する。return で解除。 */
-export function useOnPosted(cb: PostedListener) {
-  useEffect(() => {
-    postedListeners.add(cb);
-    return () => {
-      postedListeners.delete(cb);
-    };
-  }, [cb]);
-}
+// 投稿成功の購読は lib/self-post.ts が持つ (羽ペンからの投稿でも届く)。ここは既存の import 元の互換。
+export { useOnPosted };
 
 interface ComposeCtx {
   /** replyTo のみの旧シグネチャ + opts オブジェクトの新シグネチャ両対応。 */
@@ -359,68 +342,18 @@ function ComposeDialog({
     setLoading(true);
     setErr(null);
     try {
-      // 投稿の URI は XP 申告の冪等キーに使う (#534)。同じ投稿で二重に XP が入らない。
-      let postUri: string | undefined;
       const reply: ReplyRef | undefined = replyTo
         ? { root: replyTo.root, parent: replyTo.parent }
         : undefined;
-      if (images.length > 0) {
-        // カード共有画像が含まれていれば #AozoraQuest facet を付ける。
-        const tag = images.some((im) => im.source === 'card') ? 'AozoraQuest' : undefined;
-        postUri = (await createPostWithImages(agent, body, images.map((im) => ({ blob: im.blob, alt: im.alt })), tag, reply))?.uri;
-      } else {
-        postUri = (await createPost(agent, body, reply))?.uri;
-      }
-      // via=AozoraQuest で投稿が作成されたので power 累積カウンタを +1。
-      // 失敗しても投稿自体は成功してるので UI は閉じる方向で進む。
-      const did = session.did;
-      if (did) void bumpPower(agent, did, { viaPosts: 1 });
+      // 投稿 → すぐ申告 (パワー・XP) → 本文があれば解析、の順は lib/self-post.ts が持つ (D-WORLD-POST-001)。
+      // 見習いの投稿と画像だけの投稿も申告される。カード共有画像が含まれていれば #AozoraQuest facet を付ける。
+      await sendSelfPost(agent, session.did, {
+        text: body,
+        images: images.map((im) => ({ blob: im.blob, alt: im.alt })),
+        ...(images.some((im) => im.source === 'card') ? { tag: 'AozoraQuest' } : {}),
+        ...(reply ? { reply, replyAuthor: replyTo!.author } : {}),
+      });
       setText('');
-      // 投稿直後に解析 (行動分類 → questLog 更新 → rpgStats 更新) を走らせるが、
-      // 推論は数秒〜十数秒かかる (モバイル特に遅い) ので await せずに
-      // バックグラウンドで進める。結果は UI 側 (ホーム / /spirit) が
-      // useOnPosted で再フェッチするし、LV アップ通知も届いたら表示される。
-      if (did && body) {
-        // 投稿の構造的特徴 (返信か / 引用か / 自分のスレッドか / 文字数) を post-processor に
-        // 渡して、テキスト分類だけでは取れない quote_with_*, thread_continue,
-        // calm_debate_reply 等を確定的にカウントできるようにする。
-        const isReply = !!replyTo;
-        const isReplyToSelf = !!replyTo && replyTo.author === did;
-        // 画像添付の card 共有や引用ポストはここでは true 化しない (引用リッチ化は将来対応)。
-        const structure = {
-          isReply,
-          isReplyToSelf,
-          isQuote: false,
-          textLength: body.length,
-        };
-        void (async () => {
-          try {
-            const result = await processSelfPost(agent, did, body, structure, postUri);
-            // ステータス上昇量 (バトルのレベルアップ演出と同じ表示
-            // 2026-07-17)。プレイヤー Lv は戦闘値に影響しない (#507) ので区間はジョブ Lv だけ。
-            const arch = result.jobLevel?.archetype;
-            const base = result.updatedRpgStats ? statVectorToArray(result.updatedRpgStats) : undefined;
-            const jTo = result.jobLevel ? jobLevelFromXp(result.jobLevel.xp, result.jobLevel.archetype) : 1;
-            const jFrom = result.jobLeveledUp?.from ?? jTo;
-            if (result.jobLeveledUp && result.jobLevel) {
-              notifyLevelUp({
-                kind: 'job',
-                from: result.jobLeveledUp.from,
-                to: result.jobLeveledUp.to,
-                jobName: jobDisplayName(result.jobLevel.archetype, 'default'),
-                ...(arch ? { gains: levelUpGains(arch, { jobLevel: jFrom, playerLevel: 1 }, { jobLevel: result.jobLeveledUp.to, playerLevel: 1 }, base) } : {}),
-              });
-            }
-            // プレイヤー Lv のアップ演出は出さない (#507/#508)。プレイヤー Lv は戦闘力に
-            // 一切影響しなくなったので levelUpGains が必ず空配列になり、「レベルアップ!」と
-            // 出しておいて上昇ステータスが 1 件も無い壊れた演出になる。成長の演出は
-            // ジョブ Lv に一本化する。
-          } catch (e) {
-            console.warn('post-processor failed', e);
-          }
-        })();
-      }
-      notifyPosted();
       if (variant === 'column') {
         // カラムは常設なので閉じず、本文と画像をクリアして連投できるようにする
         // (閉じると既存カラムが詰め直されてレイアウトが揺れるため)。

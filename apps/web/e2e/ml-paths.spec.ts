@@ -102,7 +102,7 @@ test('WebGPU あり・Ruri の重みが取れない (404): 投稿は questLog �
   const post = await page.evaluate(() => (window as unknown as Paths).mlPaths.post('この仕様は根本から見直すべきだと思う。理由は三つある。'));
   expect(post).toMatchObject({ action: null, updatedCognitive: null });
   expect(post.keys).toContain(`app.aozoraquest.test.questLog/${new Date().toLocaleDateString('sv-SE')}`);
-  expect(claims).toEqual([{ archetype: 'sage', postUri: 'at://did:plc:mlpaths/app.bsky.feed.post/1' }]);
+  expect(claims).toMatchObject([{ postUri: 'at://did:plc:mlpaths/app.bsky.feed.post/1' }]); // 積む職はサーバーが決める (D-WORLD-POST-001)
   expect(requests.some((u) => u.includes('ruri-v3-30m.aqw'))).toBe(true);
   await gpuBrowser.close();
 });

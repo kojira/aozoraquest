@@ -302,8 +302,8 @@ describe('battle-resolver (サーバー権威 移動/戦闘)', () => {
     expect(s3.playerXp).toBe(0);
     expect(s3.jobXp).toEqual({});
     // 冒険はじめの持ち物: やくそう 1 + そらのはね 1 (どのケースでも初期付与される)。
-    expect(s3.materials).toEqual({ herb: 1, 'sky-feather': 1 });
-    expect(s1.materials).toEqual({ herb: 1, 'sky-feather': 1 });
+    expect(s3.materials).toEqual({ 'kotodama-pen': 1, herb: 1, 'sky-feather': 1 });
+    expect(s1.materials).toEqual({ 'kotodama-pen': 1, herb: 1, 'sky-feather': 1 });
     // 開始位置は はじまりの街の一つ下 (村から出たときの着地点と同じ。#703)。歩けるマス。
     const spawn = worldOverlay().spawn;
     expect([s3.x, s3.y]).toEqual([spawn.x, spawn.y + 1]);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { EQUIPMENT_BY_ID, ITEMS, leveledName, withCharacterNames } from '@aozoraquest/core';
+import { EQUIPMENT_BY_ID, ITEMS, KOTODAMA_PEN_ID, leveledName, withCharacterNames } from '@aozoraquest/core';
 import type { CraftedPiece } from '@/lib/crafting';
 import { FieldHealItemRows, fieldHealItems } from './field-heal-items';
 import type { FieldMember } from './field-skill-modal';
@@ -61,6 +61,7 @@ export function ItemsModal({
   onUseOnAlly,
   materials = {},
   onUseHealItem,
+  onWritePen,
 }: {
   herbStock: number;
   tonicStock: number;
@@ -77,6 +78,8 @@ export function ItemsModal({
   /** 手持ち (回復・生き返らせるどうぐの行を出す。D-REVIVE-001) と、それを使う (結果の 1 文)。 */
   materials?: Readonly<Record<string, number>>;
   onUseHealItem?: (itemId: string, target: FieldMember) => Promise<string>;
+  /** ことだまの羽ペン (だいじなもの。D-WORLD-POST-001) を「かく」。早すぎたら 1 行を返す (窓は閉じない)。 */
+  onWritePen?: () => string | void;
 }) {
   // 回復系は使っても閉じない (満タン等の結果をモーダル内に留めて見せる — レビュー ★★)。
   // そらのはねは街へ帰る (テレポート) ので閉じる。
@@ -108,10 +111,11 @@ export function ItemsModal({
       </ModalShell>
     );
   }
-  const row = (label: string, count: number, note: string, disabled: boolean, onUse: () => string | void | Promise<string | void>, closeAfter: boolean) => (
+  const pen = !!onWritePen && (materials[KOTODAMA_PEN_ID] ?? 0) > 0;
+  const row = (label: string, count: number | null, note: string, disabled: boolean, onUse: () => string | void | Promise<string | void>, closeAfter: boolean, verb = 'つかう') => (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5em', padding: '0.4em 0', borderBottom: '1px solid var(--color-border)' }}>
       <span style={{ fontSize: '0.9em' }}>
-        {label} <span style={{ color: 'var(--color-muted)' }}>×{count}</span>
+        {label} {count !== null && <span style={{ color: 'var(--color-muted)' }}>×{count}</span>}
         <br />
         <span style={{ fontSize: '0.78em', color: 'var(--color-muted)' }}>{note}</span>
       </span>
@@ -120,17 +124,24 @@ export function ItemsModal({
         disabled={disabled}
         onClick={async () => {
           const r = await onUse();
-          if (closeAfter) onClose();
+          if (closeAfter && typeof r !== 'string') onClose();
           else setMsg(typeof r === 'string' ? r : null);
         }}
         style={{ fontSize: '0.82em', padding: '0.4em 1em', touchAction: 'manipulation' }}
       >
-        つかう
+        {verb}
       </button>
     </div>
   );
   return (
     <ModalShell title="どうぐ" onClose={onClose}>
+      {pen && (
+        <>
+          <div style={{ fontSize: '0.72em', color: 'var(--color-muted)', margin: '0 0 2px' }}>だいじなもの</div>
+          {row(ITEMS[KOTODAMA_PEN_ID]?.name ?? 'ことだまの羽ペン', null, ITEMS[KOTODAMA_PEN_ID]?.desc ?? '', false, onWritePen!, true, 'かく')}
+          <div style={{ fontSize: '0.72em', color: 'var(--color-muted)', margin: '0.6em 0 2px' }}>どうぐ</div>
+        </>
+      )}
       {herbStock <= 0 && tonicStock <= 0 && featherStock <= 0 && fieldHealItems(materials).length === 0 ? (
         <p style={{ fontSize: '0.85em', color: 'var(--color-muted)' }}>どうぐを持っていない。モンスターを倒すと手に入る。</p>
       ) : (

@@ -256,7 +256,7 @@ describe('D-GUILD-002 destructive single authority boundary', () => {
     let puts = 0;
     globalThis.fetch = ((url, init) => { if (String(url).includes('putRecord')) puts++; return m.fn(url, init); }) as typeof fetch;
     const loaded = (await readState(env, DID))!.state;
-    expect(loaded).toEqual({ ...rest, activeQuests: [], questsDone: ['done'], flags: ['story'], materials: { herb: 8 }, power: 40 });
+    expect(loaded).toEqual({ ...rest, activeQuests: [], questsDone: ['done'], flags: ['story'], materials: { herb: 8, 'kotodama-pen': 1 }, power: 40 });
     expect(puts).toBe(0);
     await readModifyWrite(env, DID, cur => ({ ...cur, power: cur.power + 1 }), { now: NOW });
     expect(m.store.get(rkeyForDid(DID))!.value).toMatchObject({ activeQuests: [], questsDone: ['done'], flags: ['story'], materials: { herb: 8 }, power: 41 });
@@ -274,6 +274,14 @@ describe('D-GUILD-002 destructive single authority boundary', () => {
     expect(result).not.toHaveProperty('quest');
     const next = await readModifyWrite(await makeEnv(), DID, cur => ({ ...cur, materials: { herb: 1 } }), { now: NOW });
     expect(next.activeQuests).toEqual(activeQuests);
+  });
+});
+
+describe('ことだまの羽ペン (D-WORLD-POST-001)', () => {
+  it('前から遊んでいる人の state にも、読んだときに羽ペンが 1 本足される (ほかの持ち物は変えない)', () => {
+    const s = normalizeState({ ...emptyState(DID, ''), materials: { herb: 2 } });
+    expect(s.materials).toEqual({ herb: 2, 'kotodama-pen': 1 });
+    expect(normalizeState(s)).toBe(s); // すでに持っていれば作り直さない
   });
 });
 

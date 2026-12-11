@@ -18,8 +18,9 @@
  * 再度通る。**上限クランプが効いているので 1 回あたりの被害は 1 件分**に留まり、
  * 現状 (client が自分の PDS に好きな値を書ける) より悪くはならない。真の偽造対策は M4。
  */
-import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroJobXpOf } from '@aozoraquest/core';
+import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroClassOf, heroJobXpOf } from '@aozoraquest/core';
 import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
+import { adminNsidRoot } from './world-authoring';
 import { getRecord } from './pds';
 import { resolveUserPds } from './battle-resolver';
 
@@ -94,6 +95,8 @@ export class XpClaimError extends Error {
 }
 
 export interface XpClaimResult {
+  /** 積んだ職 (サーバーが決めた主人公の職。見習いなら novice)。 */
+  archetype: string;
   /** 実際に積まれた XP (重複申告なら 0)。**額はサーバーが決める**。 */
   granted: number;
   /** 申告後の、その職の累計 XP。 */
@@ -125,14 +128,18 @@ export interface XpClaimResult {
 export async function claimXp(
   env: GameStateEnv,
   did: string,
-  input: { archetype: string; postUri: string },
+  /** `archetype` は古い client が送ってくるが**使わない** (積む職はサーバーが PDS の診断から決める)。 */
+  input: { archetype?: string; postUri: string },
   now: number,
   init?: (did: string, nowIso: string) => Promise<GameState>,
   fetchImpl?: typeof fetch,
 ): Promise<XpClaimResult> {
-  const { archetype, postUri } = input;
-  assertArchetype(archetype);
-  const postedAt = await assertOwnPost(did, postUri, now, fetchImpl);
+  const { postUri } = input;
+  // **積む職はサーバーが決める** (D-WORLD-POST-001 レビュー ★★1)。本人の PDS の診断 (analysis) を読み、
+  // 診断が無い・職が不正なら見習い (heroClassOf。戦闘の readDiagnosis と同じ規則)。client の archetype は使わない —
+  // 診断済みの人が novice で申告できると、heroJobXpOf が novice の XP を未経験の全職へ引き継がせてしまう。
+  const { postedAt, pds } = await assertOwnPost(did, postUri, now, fetchImpl);
+  const archetype = await heroClassFromPds(pds, did, `${adminNsidRoot(env)}.analysis`);
 
   const claimKey = `post:${postUri}`;
   const today = dayKey(now);
@@ -179,7 +186,7 @@ export async function claimXp(
     init ? { now, init } : { now },
   );
 
-  return { granted, jobXp: next.jobXp[archetype] ?? 0, duplicate, power: next.power, streakDays: next.streakDays ?? 0 };
+  return { archetype, granted, jobXp: next.jobXp[archetype] ?? 0, duplicate, power: next.power, streakDays: next.streakDays ?? 0 };
 }
 
 /**
@@ -189,7 +196,7 @@ export async function claimXp(
  * (`via` は client が自由に書ける)。実在と本人性だけで、
  * 「投稿していないのに XP が入る」経路は閉じる。
  */
-async function assertOwnPost(did: string, uri: string, now: number, fetchImpl?: typeof fetch): Promise<number> {
+async function assertOwnPost(did: string, uri: string, now: number, fetchImpl?: typeof fetch): Promise<{ postedAt: number; pds: string }> {
   const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri);
   if (!m) throw new XpClaimError('投稿の指定が不正', 400);
   const [, owner, collection, rkey] = m as unknown as [string, string, string, string];
@@ -209,7 +216,14 @@ async function assertOwnPost(did: string, uri: string, now: number, fetchImpl?: 
   if (createdAt > (now + FUTURE_SKEW_SEC) * 1000) throw new XpClaimError('未来の日時の投稿は認められない', 400);
   const ageDays = (now * 1000 - createdAt) / 86_400_000;
   if (ageDays > MAX_POST_AGE_DAYS) throw new XpClaimError('古い投稿では経験値は入らない', 400);
-  return createdAt;
+  return { postedAt: createdAt, pds };
+}
+
+/** 本人の PDS の診断から主人公の職を決める。**読めないとき (一時障害) は投げる** — 見習いに倒すと、
+ *  診断済みの人の XP が novice に積まれて引き継ぎの穴になる。client は保留して出し直す。 */
+async function heroClassFromPds(pds: string, did: string, collection: string): Promise<string> {
+  const rec = await getRecord<{ archetype?: unknown; rpgStats?: unknown }>(pds, did, collection, 'self');
+  return heroClassOf(rec?.value);
 }
 
 /**
