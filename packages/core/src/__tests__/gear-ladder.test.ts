@@ -192,8 +192,8 @@ describe('D-BALANCE-002 案D: 梯子の値・値段・おすすめ', () => {
     expect(tierRecommendLabel(2)).toBe('おすすめ：2段目の装備・Lv11');
   });
 
-  it('ギルドの Lv (recruitTierLevel) はおすすめとは別のまま (着いた Lv で雇える。D-T2ENTRY-001 のはしご)', () => {
-    expect([1, 2, 3, 4].map((t) => recruitTierLevel(t))).toEqual([2, 11, 8, 11]);
+  it('ギルドの Lv (recruitTierLevel) はおすすめとは別 (着いた Lv で雇える。D-T2ENTRY-001・D-STORY-ROUTE-001 のはしご)', () => {
+    expect([1, 2, 3, 4].map((t) => recruitTierLevel(t))).toEqual([2, 11, 14, 18]);
   });
 
   it('敵の下駄は tier の表: tier1 = 3、tier2 以上 = 4.3 (D-BALANCE-003)', () => {

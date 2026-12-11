@@ -4,7 +4,7 @@
  * 強い敵が入口から混ざり、雇った仲間 (Lv2〜4) が 1 撃で倒れて起こせないまま削られていた。
  * - 敵の帯 (bands) は tier1 だけのものではない。地方の帯の表 (REGION_BANDS) に tier2 の入口 (50・42) を帯 1 として入れ、
  *   強い敵は データで bands を付けて入口に出さない (奥の地方には出る)
- * - ギルドの仲間の Lv は 街の tier と帯から (recruitTierLevel)。tier1 の帯 3 (こだま・あぜみち) は 10、tier2 は 11。tier3 から先は前のまま
+ * - ギルドの仲間の Lv は 街の tier と帯から (recruitTierLevel)。tier1 の帯 3 (こだま・あぜみち) は 10、tier2 は 11。tier3〜5 は本編で着く Lv (D-STORY-ROUTE-001)
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -43,9 +43,9 @@ describe('tier2 の入口の帯 (D-T2ENTRY-001)', () => {
 });
 
 describe('ギルドの仲間の Lv のはしご (D-T2ENTRY-001)', () => {
-  it('tier1 は帯ごとに 2・4・10、tier2 は 11。tier3 から先は前のまま 8・11・14・17 (強い仲間で装備の壁が消えないように)', () => {
+  it('tier1 は帯ごとに 2・4・10、tier2 は 11。tier3〜5 は本編で着く Lv の 14・18・22 (D-STORY-ROUTE-001)、tier6 は 17', () => {
     expect([1, 2, 3].map((b) => recruitTierLevel(1, b))).toEqual([2, 4, 10]);
-    expect([2, 3, 4, 5, 6].map((t) => recruitTierLevel(t))).toEqual([11, 8, 11, 14, 17]);
+    expect([2, 3, 4, 5, 6].map((t) => recruitTierLevel(t))).toEqual([11, 14, 18, 22, 17]);
     expect(recruitTierLevel(1)).toBe(2); // 帯を渡さなければ帯 1
     expect(recruitTierLevel(2, 1)).toBe(recruitTierLevel(2)); // tier2 以上は帯で変えない
   });

@@ -36,8 +36,8 @@ describe('地方3〜6 を ふつうに着く Lv に合わせる (D-BALANCE-005)'
     ]);
   });
 
-  it('ギルドの Lv (recruitTierLevel) はおすすめとは別のまま (8・11・14・17)', () => {
-    expect([3, 4, 5, 6].map((t) => recruitTierLevel(t))).toEqual([8, 11, 14, 17]);
+  it('ギルドの Lv (recruitTierLevel) はおすすめとは別 (14・18・22・17。tier3〜5 は本編で着く Lv。D-STORY-ROUTE-001)', () => {
+    expect([3, 4, 5, 6].map((t) => recruitTierLevel(t))).toEqual([14, 18, 22, 17]);
   });
 
   it('道の敵の倍率は地方2〜6 にそれぞれ決まった値がある (HP 寄り: 戦いを長くして やくそう・回復役を効かせる)。地方1 は変えない', () => {
