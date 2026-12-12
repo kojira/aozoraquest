@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // dev の管理レコードを本番へ昇格する one-shot (D-MONSTER-001, D-DIALOGUE-006)。Node 標準のみ。
-// 対象は admin-data.mjs の NAMES と同じ 10 種。ワールド公開で items〜story も本番へ移すため広げた
+// 対象は admin-data.mjs の NAMES から map (地図は本番へ移さない) を除いた種類。ワールド公開で items〜story も本番へ移すため広げた
 // (map / tileArt は本番と同じ中身、jobs はどちらにも無いので含めない)。書く順は core の読み込み順に合わせる。
 // 書く前の core 検証はしない (core は tsx が要り Node 標準だけでは読めない)。--execute の前に手で検証する。
 // **本番への書き込み手段。実行 (--execute) にはユーザーの承認が要る。**

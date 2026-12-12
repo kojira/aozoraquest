@@ -22,6 +22,7 @@ import {
   currentDialogue, missingDialogueNpc, validateDialogue, type DialogueData,
   characterTextsInRecord, currentCharacters, missingCharacterRef, validateCharacters, type CharacterDef,
   assertStoryFlagTotal, currentStory, missingStoryBattle, recruitGuildIssue, validateStory, allNpcs, gameQuests, type StoryBattleDef, type StoryData,
+  setTownOverrides, setWorldMap, worldMapTiles, worldParts, worldTownOverrides, WORLD_SIZE, type TownOverride, type WorldPart,
   casinoTablesIssue, type CasinoTables,
   type AdminWorldRecordName, type GameQuestDef, type Gate, type InteriorMap, type NpcDef, type ScenarioEvent, type ShopOverride,
   gearPriceDrift, preciousIssue,
@@ -41,7 +42,7 @@ export interface AdminDataEnv extends ServerPdsEnv, WorldAuthoringEnv {
 const PATH_PREFIX = '/api/admin/data/';
 const RKEY = 'self';
 /** API で読み書きできる world.* レコード (core の ADMIN_WORLD_RECORDS の部分集合。CLI の NAMES と一致を検査)。 */
-export const ADMIN_DATA_NAMES = ['characters', 'monsters', 'monsterArt', 'items', 'casino', 'npcs', 'shops', 'quests', 'scenario', 'story', 'interiors', 'dialogue'] as const satisfies readonly AdminWorldRecordName[];
+export const ADMIN_DATA_NAMES = ['characters', 'map', 'monsters', 'monsterArt', 'items', 'casino', 'npcs', 'shops', 'quests', 'scenario', 'story', 'interiors', 'dialogue'] as const satisfies readonly AdminWorldRecordName[];
 type AdminDataName = (typeof ADMIN_DATA_NAMES)[number];
 
 const collectionOf = (env: AdminDataEnv, name: AdminDataName) => `${adminNsidRoot(env)}.world.${name}`;
@@ -138,6 +139,25 @@ function validateMonstersCandidate(value: unknown): string | null {
   return preciousIssue({ monsters }); // まれなドロップは貴重な装備 (D-RARE-GEAR-001)
 }
 
+/** map (D-T3ALLY-001): 管理画面の地図エディタ (saveWorldMap) と同じ形 { size, gz, parts?, towns? }。読み込みと同じ
+ *  setWorldMap・setTownOverrides を通し、いまの NPC の立つマスが歩けなくなる・街の入口を塞ぐ地図は書かせない。終わったら元へ戻す。 */
+async function validateMapCandidate(value: unknown): Promise<string | null> {
+  const rec = value as { size?: unknown; gz?: unknown; parts?: WorldPart[]; towns?: TownOverride[] };
+  if (typeof rec.gz !== 'string') return 'gz が無い';
+  if (rec.size !== WORLD_SIZE) return `size は ${WORLD_SIZE}`;
+  const tiles = await decodeWorldMap(fromBase64(rec.gz));
+  const prev = { tiles: worldMapTiles()?.slice() ?? null, parts: [...worldParts()], towns: [...worldTownOverrides()] };
+  try {
+    setWorldMap({ tiles, size: WORLD_SIZE, ...(rec.parts ? { parts: rec.parts } : {}) });
+    setTownOverrides(rec.towns ?? null);
+    const issue = npcPlacementIssues(allNpcs().filter((n) => !n.mapId), () => true)[0];
+    return issue ? `${issue.id}: ${issue.reason}` : null;
+  } finally {
+    setWorldMap(prev.tiles ? { tiles: prev.tiles, size: WORLD_SIZE, parts: prev.parts } : null);
+    setTownOverrides(prev.towns);
+  }
+}
+
 /** 候補値を管理画面と同じ検証にかける。壊れていれば理由の文字列を返す。
  *  差し替えて検証する shops / interiors は、終わったら保存済みの値へ戻す。 */
 async function validateCandidate(name: AdminDataName, value: unknown, saved: unknown): Promise<string | null> {
@@ -168,6 +188,7 @@ async function validateCandidate(name: AdminDataName, value: unknown, saved: unk
     const dangling = danglingRefs('quest', quests.map((q) => q.id))[0];
     return dangling ? describeDanglingRef(dangling) : missingStoryBattle([], quests) ?? preciousIssue({ quests }); // 報酬の装備 (D-RARE-GEAR-001)
   }
+  if (name === 'map') return validateMapCandidate(value);
   if (name === 'casino') return casinoTablesIssue(value as CasinoTables); // 形・RTP 85〜98%・景品は casinoOnly (D-CASINO-001)
   if (name === 'items') return validateItemsCandidate(value);
   if (name === 'monsters') return validateMonstersCandidate(value);
