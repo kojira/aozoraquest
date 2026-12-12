@@ -70,6 +70,7 @@ import { useWorldInventory } from '@/lib/use-world-inventory';
 import { useNpcQuestTalk } from '@/lib/use-npc-quest-talk';
 import { hudRankLabel, rankLine, withRankOnLast } from '@/lib/adventurer-rank-view';
 import { useInnTalk } from '@/lib/use-inn-talk';
+import { useBattleConfirm } from '@/lib/use-battle-confirm';
 import { piecesFromServer, shopTownAt, useWorldShop } from '@/lib/use-world-shop';
 import { useMarket } from '@/lib/use-market';
 import { useWorldBattle } from '@/lib/use-world-battle';
@@ -237,10 +238,14 @@ function WorldScreen() {
   const startEncounterRef = useRef<(encounter: ServerEncounter) => void>(() => {});
   // クエストの報酬の装備 (D-RARE-GEAR-001)。店のフックは後で作られるので ref でつなぐ。
   const questPiecesRef = useRef<(pieces: ServerOwnedPiece[]) => void>(() => {});
+  // ストーリーの戦いの前の確かめ (D-DEVPLAY-BUGS-002 L-08)。倒れた仲間の名前は members から (下で毎レンダー写す)。
+  const battleConfirm = useBattleConfirm(useCallback(() => { waitForFreshDirectionRef.current = true; }, []));
+  const downedRef = useRef<string[]>([]);
+  const confirmStoryBattle = useCallback((proceed: () => void) => battleConfirm.ask(downedRef.current, proceed), [battleConfirm.ask]);
   const talk = useNpcQuestTalk({
     agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials: inventory.applyServerMaterials,
     setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces: useCallback((p: ServerOwnedPiece[]) => questPiecesRef.current(p), []),
-    openDiagnosis: useCallback(() => navigate('/me'), [navigate]),
+    openDiagnosis: useCallback(() => navigate('/me'), [navigate]), confirmStoryBattle,
   });
   const { npcTalk, setNpcTalk, npcTalkRef, quest, setQuest, questPending, npcChoices, openDirectNpc, directQuestList, startStoryBattle } = talk;
   const { innTalk, innTalkRef, innBusy, innChoices, openInn, openShrine, innDone } = useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServerPower, scheduleSave, waitForFreshDirectionRef, setParty: talk.setParty });
@@ -288,6 +293,7 @@ function WorldScreen() {
   );
   // フィールドの回復 (D-PARTY-003): 主人公と仲間の持ちこし HP/MP。
   const members = fieldMembers(combat && { ...combat, name: playerName }, archetype && hereJobXp !== null ? { archetype, level: jobLevelFromXp(hereJobXp, archetype) } : null, ws, talk.party);
+  downedRef.current = members.slice(1).filter((m) => m.c.hp <= 0).map((m) => m.c.name);
   const fieldHeal = useFieldHeal({ agent, inventory, setWs, setParty: talk.setParty });
   const curHp = combat ? Math.min(ws?.hp ?? combat.maxHp, combat.maxHp) : null;
   const curMp = combat ? Math.min(ws?.mp ?? combat.maxMp, combat.maxMp) : null;
@@ -344,8 +350,8 @@ function WorldScreen() {
   const moveBlocked = useCallback(() => {
     const o = overlaysRef.current;
     return !!battleRef.current || o.casinoOpen || o.mapOpen || o.shopOpen || o.gearOpen || !!wipeRef.current || onboardingRef.current || o.statusOpen || o.menuOpen || o.itemsOpen || o.invOpen || o.questLogOpen || o.searchMsg !== null || o.featherOpen || o.showStarter || o.skillOpen || o.penOpen
-      || (moveBusyRef.current && !walkingRef.current) || !!npcTalkRef.current || !!innTalkRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
-  }, [battleRef, npcTalkRef, innTalkRef, overlaysRef, wipeRef]);
+      || (moveBusyRef.current && !walkingRef.current) || !!npcTalkRef.current || !!innTalkRef.current || !!battleConfirm.stepRef.current || mapAcquisitionRef.current; // 直前の移動がサーバー往復中 (トークン連鎖を直列化)
+  }, [battleRef, npcTalkRef, innTalkRef, overlaysRef, wipeRef, battleConfirm.stepRef]);
   // そらのはねの行き先えらび: 導入中・戦闘・演出・地図/店/そうび/つよさの窓では開かない。
   const featherBlocked = useCallback(() => {
     const o = overlaysRef.current;
@@ -356,7 +362,7 @@ function WorldScreen() {
     agent, did, wsRef, setWs, setScrollStep, inputBlocked: moveBlocked, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef,
     guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice,
     setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino: casino.openCasino, resetShopView: shop.resetShopView, setShopOpen, scheduleSave,
-    heroClassRef: archetypeRef, setParty: talk.setParty, onEncounterSync, powerRef: serverPowerRef,
+    heroClassRef: archetypeRef, setParty: talk.setParty, onEncounterSync, powerRef: serverPowerRef, confirmStoryBattle,
   });
   const { onCoverDone, onRevealDone, onHoldTimeout, useHerbOnField, useTonicOnField, useFeatherOnField, flyToTown, searchHere } = useWorldFieldItems({
     agent, did, combat, inventory, wsRef, setWs, setNotice, scheduleSave, moveBusyRef, tokenRef, flagsRef, pendingNoticesRef, serverPowerRef, setServerPower,
@@ -615,6 +621,10 @@ function WorldScreen() {
           {!battle && innTalk && !npcTalk && !onboarding && mapAcquisition === null && (
             // 宿屋 (#766): 扉に入ったら「とまって いきますか？」。はい のときだけ edge で泊まる。
             <DialogueWindow conversationStep={innTalk} anchor="map" lines={innTalk.lines} busy={innBusy} choices={innChoices} onDone={() => innDone(innTalk)} />
+          )}
+          {!battle && battleConfirm.step && !npcTalk && !innTalk && !onboarding && mapAcquisition === null && (
+            // 倒れた仲間を連れたまま ストーリーの戦いへ入る前の確かめ (D-DEVPLAY-BUGS-002 L-08)。
+            <DialogueWindow conversationStep={battleConfirm.step} anchor="map" lines={[{ text: battleConfirm.step.line }]} choices={battleConfirm.choices} onDone={() => battleConfirm.close(battleConfirm.step!)} />
           )}
           {doorFade && <DoorFade phase={doorFade} onDone={() => setDoorFade(null)} />}
           {!battle && scenarioTalk && !npcTalk && !innTalk && !onboarding && mapAcquisition === null && (

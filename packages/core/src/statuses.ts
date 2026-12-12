@@ -47,7 +47,8 @@ export interface StatusInstance {
    *  turns=N が「対象の以後 N ターンに効く」の直感どおりになる。applyStatus が立て、最初の tick が畳む。 */
   fresh?: boolean;
   /** 戦いのおわりまで続く (D-SUPPORT-002。補助の じゅもん)。turns は減らない。消えるのは能力で消されたとき
-   *  (cancel-statuses.ts の うちけし・かき消しの いき・みぶるい・浄化) だけ。source = かけた とくぎ の名前 (消えたときの 1 行に使う)。 */
+   *  (cancel-statuses.ts の うちけし・かき消しの いき・みぶるい・浄化) だけ。source = かけた とくぎ・敵の技 の名前
+   *  (消えたときの 1 行に使う。lasting でない source つきの状態は、turns で切れたときも 1 行出す)。 */
   lasting?: boolean;
   source?: string;
 }
@@ -616,6 +617,8 @@ export function tickStatuses(c: Combatant, ctx: HookCtx): void {
       continue;
     }
     if (!inst.lasting) inst.turns -= 1; // 戦いのおわりまで続く状態は減らない (D-SUPPORT-002)
+    // 名前のある強化 (敵の とげの盾・かがみのはね など) は、切れたら 1 行 (待てば消えると分かるように。D-DEVPLAY-BUGS-002 L-04)。
+    if (inst.turns <= 0 && inst.source && c.hp > 0) ctx.events.push({ actor: ctx.actor ?? 'player', text: `${c.name}の ${inst.source}が きえた!` });
   }
   c.statuses = c.statuses.filter((s) => s.turns > 0);
 }

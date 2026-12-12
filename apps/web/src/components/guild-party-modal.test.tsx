@@ -94,7 +94,8 @@ describe('GuildPartyModal (D-PARTY-002)', () => {
     const { save } = await open({ ids: [] }, rank3);
     await act(async () => { fireEvent.click(button('カイトを くわえる')); });
     expect(save).toHaveBeenLastCalledWith([TODAY[0]!.id]);
-    expect(screen.getByText(PARTY_LINES.joined('カイト'), { normalizer: (t) => t })).toBeTruthy();
+    // はじめての なかま なので きずな の しくみが続く (D-DEVPLAY-BUGS-002 L-03)。
+    expect(screen.getByText(`${PARTY_LINES.joined('カイト')}　${PARTY_LINES.bondHint}`, { normalizer: (t) => t })).toBeTruthy();
     expect(region(PARTY_LINES.heading).textContent).not.toContain('カイト');
     expect(region('いまの パーティ').textContent).toContain('Lv7');
   });
