@@ -73,6 +73,8 @@ for (const [k, v] of Object.entries(JSON.parse(process.env.BANDPATCH ?? '{}'))) 
 for (const [k, v] of Object.entries(JSON.parse(process.env.GROUPPATCH ?? '{}'))) Object.assign((core.BATTLE_TUNING.groupChance as any)[k], v);
 /** T2SCALE='{"stat":0.8,"hp":3}' で tier2 の道の敵の倍率を sim の中だけ書きかえる。 */
 if (process.env.T2SCALE) (core.BATTLE_TUNING.monsterTierScale as any)[2] = JSON.parse(process.env.T2SCALE);
+/** TSCALE='{"3":{"stat":1,"hp":4.5}}' で tier3 から先の道の敵の倍率を sim の中だけ書きかえる。 */
+for (const [k, v] of Object.entries(JSON.parse(process.env.TSCALE ?? '{}'))) (core.BATTLE_TUNING.monsterTierScale as any)[k] = v;
 const { startBattle, resolveTurnMulti, autoBattleAction, skillMpCostOf, partyMembers, SKILLS, BATTLE_TUNING } = core;
 const TRIALS = Number(process.env.TRIALS ?? 200), HERBS = Number(process.env.HERBS ?? 40), TONICS = Number(process.env.TONICS ?? 6), FLEE = process.env.FLEE !== '0', FLEE_BIG = process.env.FLEE === 'big' || process.env.FLEE === 'smart', FLEE_SMART = process.env.FLEE === 'smart', FLEE_NORMAL = process.env.FLEE === 'normal';
 const HEALTO = Number(process.env.HEALTO ?? 0.8), SHRINES = new Set((process.env.SHRINES ?? '').split(',').filter(Boolean)), ROADREST = process.env.ROADREST !== '0', MAXTRY = Number(process.env.MAXTRY ?? 20);
@@ -89,7 +91,7 @@ const DROPS = process.env.DROPS === '1';
 /** SORTIE_P: 街を出るときのパワー (やくそうを買ったあと)。1 戦 1P、0P の戦いは 落とし物も XP も無い (edge の rewarded)。未指定は 足りる。 */
 const SORTIE_P = process.env.SORTIE_P === undefined ? Infinity : Number(process.env.SORTIE_P);
 /** NMATES=3: 仲間 3 人 (冒険者ランク 4 = いしだたみ の終わりから 4 人で歩く)。 */
-const MATES = (process.env.MATES ?? (process.env.NMATES === '3' ? '0,0,0' : '0,0')).split(',').map(Number);
+const MATES = (process.env.MATES ?? (process.env.NMATES === '3' || ['os', 'ois', 'sf', 'oy'].includes(process.env.ROUTE ?? '') ? '0,0,0' : '0,0')).split(',').map(Number);
 
 // ─── 道 ───
 const S = core.WORLD_SIZE as number, overlay = core.worldOverlay();
@@ -97,17 +99,38 @@ const townBy = (name: string) => overlay.towns.find((t: any) => t.name === name)
 /** 5 章の道 (D-T2MID-001): ROUTE=ishi (かすみ → いしだたみ)・kemono (かすみ → いしだたみ → いただき → けものみち)・ik (いしだたみ → いただき → けものみち)・it (いしだたみ → いただき)・tk (いただき → たかね → けものみち。たかね で休む)。
  *  この道は 出る街 (かすみ・いしだたみ) で雇い・買う (nat・t1・real の仲間と店)。ほかの道は あぜみち。 */
 const MID_ROUTES: Record<string, string[]> = { ishi: ['かすみの街', 'いしだたみの宿場'], kemono: ['かすみの街', 'いしだたみの宿場', 'いただきの関', 'けものみちの砦'], ik: ['いしだたみの宿場', 'いただきの関', 'けものみちの砦'], it: ['いしだたみの宿場', 'いただきの関'], tk: ['いただきの関', 'たかねの砦', 'けものみちの砦'] };
-const MID_ROUTE = MID_ROUTES[process.env.ROUTE ?? ''];
+/** 8〜10 章の道 (D-T3ALLY-001): os (おにび → さかみち)・sf (さかみち → 舟 → おおわし)・oy (おおわし → 舟 → さかみちの岸 → やまねこ)。
+ *  出る街 (おにび・さかみち・おおわし) で雇い・買う (lp・lt1 の仲間と店)。MAXTIER=4 なら tier5 以上の地方を通らない道 (地図を見て よける人)。 */
+const LATE_ROUTES: Record<string, string[]> = { os: ['おにびの関', 'さかみちの宿'], ois: ['おにびの関', 'いしだたみの宿場', 'さかみちの宿'], sf: ['さかみちの宿', 'おおわしの砦'], oy: ['おおわしの砦', 'やまねこの砦'] };
+const MID_ROUTE = MID_ROUTES[process.env.ROUTE ?? ''] ?? LATE_ROUTES[process.env.ROUTE ?? ''];
 const FROM = townBy(MID_ROUTE ? MID_ROUTE[0]! : 'あぜみちの里');
-function legOf(a: any, b: any) {
+const MAXTIER = Number(process.env.MAXTIER ?? 99);
+type Pt = { x: number; y: number };
+/** 渡し舟 (interiors の gate。ch9_done から): さかみちの岸 (599,807) → おおわしの岸 (748,924)、帰りは (748,925) → (600,807)。
+ *  舟の道は 歩く区間 (乗り場まで・降り場から) だけを数える。やまねこの入口は つりばし (664,828)。 */
+const FERRY_LEGS: Record<string, Array<[Pt, Pt]>> = {
+  'さかみちの宿→おおわしの砦': [[{ x: 599, y: 809 }, { x: 599, y: 807 }], [{ x: 748, y: 924 }, { x: 749, y: 923 }]],
+  'おおわしの砦→やまねこの砦': [[{ x: 600, y: 807 }, { x: 664, y: 828 }]],
+};
+function walkOf(a: Pt, b: Pt) {
   const prev = new Int32Array(S * S).fill(-2); const q = new Int32Array(S * S); let h = 0, t = 0;
   prev[a.y * S + a.x] = -1; q[t++] = a.y * S + a.x;
   while (h < t) { const p = q[h++]!, px = p % S, py = (p - px) / S;
-    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const x = (px + dx + S) % S, y = (py + dy + S) % S, k = y * S + x; if (prev[k] !== -2 || !core.isWalkableAt(x, y)) continue; prev[k] = p; q[t++] = k; } }
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const x = (px + dx + S) % S, y = (py + dy + S) % S, k = y * S + x; if (prev[k] !== -2 || !core.isWalkableAt(x, y)) continue;
+      if (core.tierForRegion(core.regionOf(x, y)) > MAXTIER && !(x === b.x && y === b.y)) continue; prev[k] = p; q[t++] = k; } }
+  if (prev[b.y * S + b.x] === -2) throw new Error(`道が無い (${a.x},${a.y}) → (${b.x},${b.y}) MAXTIER=${MAXTIER}`);
   const path: number[] = []; for (let k = b.y * S + b.x; k !== -1; k = prev[k]!) path.push(k); path.reverse();
+  return path;
+}
+function legOf(a: any, b: any) {
+  const path = (FERRY_LEGS[`${a.name}→${b.name}`] ?? [[a, b]]).flatMap(([p, q]) => walkOf(p, q));
   const segs: Array<{ region: number; tier: number; enc: number }> = [];
   for (const p of path) { const x = p % S, y = (p - x) / S; const region = core.regionOf(x, y); const rate = core.encounterRateFor(core.terrainAt(x, y));
     const last = segs[segs.length - 1]; if (last && last.region === region) last.enc += rate; else segs.push({ region, tier: core.tierForRegion(region), enc: rate }); }
+  // ENCSCALE=0.5: 遭遇の期待値を sim の中だけ何倍かにする (道の長さ・遭遇率を変えたときの見積もり)。
+  // REGION_ENCSCALE='{"52":0}': 地方ごとの倍率 (どの地方の遭遇が効いているかを分ける)。
+  const byRegion: Record<string, number> = JSON.parse(process.env.REGION_ENCSCALE ?? '{}');
+  for (const g of segs) g.enc *= Number(process.env.ENCSCALE ?? 1) * (byRegion[g.region] ?? 1);
   return { steps: path.length - 1, segs };
 }
 /** ROUTE=towns: むぎばたけ・きつつき を通る (街のマスで全快し、負けたら最後に入った街へ戻る = edge の lastTown)。既定は まっすぐ。 */
@@ -176,6 +199,38 @@ function partyOf(cfg: string, r: () => number): Party {
       { id: 'm1', archetype: 'guardian', level: lv(1, 12), gear: { weapon: { id: 'wp-club-g2', level: 0 }, armor: { id: 'ar-iron', level: 0 } } },
       { id: 'm2', archetype: 'sage', level: lv(2, 12), gear: core.guildIssuedGear('sage', 2) }] };
   }
+  if (cfg === 'dp4o') {
+    // 通しプレイ D-DEVPLAY-004 の おにび (8 章の終わり、D-T3ALLY-001 の検算): 戦士 Lv18 (まもりの剛剣・はがねのよろい・たて・かぶと・こがねのブーツ・
+    // はがねのおまもり)・オボロ 戦士 Lv15 (主人公の 2 段目のおさがり)・アラタ 賢者 Lv13 (2 段目の貸し出し + 天啓の錫杖)・ミズキ 詩人 Lv16 (おにびで雇った = はだか)。
+    // DP4ARMOR=1 は 1 回目の全滅のあと買った 3 段目の胴 (オボロ はがねのよろい・アラタ と ミズキ はがねのマント)。HERO・MATES で Lv を上書き。
+    const g: any = { weapon: { id: 'wp-warrior-high', level: 0 }, armor: { id: 'ar-heavy-g3', level: 0 }, shield: { id: 'sh-g3', level: 0 }, head: { id: 'hd-heavy-g3', level: 0 }, feet: { id: 'pc-g2-kogane-boots', level: 0 }, charm: { id: 'ch-def-g3', level: 0 } };
+    const lv = (i: number, d: number) => (process.env.MATES ? MATES[i] ?? d : d);
+    const oboro: any = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 0 }, shield: { id: 'wp-iron-shield', level: 0 }, head: { id: 'hd-leather-hat', level: 0 }, charm: { id: 'ch-traveler', level: 0 } };
+    const arata: any = { ...core.guildIssuedGear('sage', 2), weapon: { id: 'wp-sage-high', level: 0 } };
+    const mizuki: any = {};
+    if (process.env.DP4ARMOR === '1') { oboro.armor = { id: 'ar-heavy-g3', level: 0 }; arata.armor = { id: 'ar-cloth-g3', level: 0 }; mizuki.armor = { id: 'ar-cloth-g3', level: 0 }; }
+    return { label: cfg, job: 'warrior', lv: HERO, gear: g, flee: FLEE, mates: [
+      { id: 'm0', archetype: 'warrior', level: lv(0, 15), gear: oboro },
+      { id: 'm1', archetype: 'sage', level: lv(1, 13), gear: arata },
+      { id: 'm2', archetype: 'poet', level: lv(2, 16), gear: mizuki }] };
+  }
+  if (cfg === 'lp' || cfg === 'lt1') {
+    // 8〜10 章の ふつうの人 (D-T3ALLY-001): 主人公は くじの職・HERO の Lv・出る街の段の 1 式 (lp) か 1 つ前の段の 1 式 (lt1)。
+    // 仲間 3 人は 出る街のギルドで雇う (recruitTierLevel + 0〜2 + ★、前衛・回復役・くじ)。貸し出しは guildIssueGrade (ISSUE=n で段を上書き)。
+    // ALLYSTONES=n: 主人公の 1 式のあとに のこった 町の魔石 n 個で、仲間の品を 胴 → 武器 → … の順に買う (shopReal)。
+    const job = pick(); const grade = core.townShopGrade(FROM) - (cfg === 'lt1' ? 1 : 0);
+    const gear: any = {}; for (const id of core.jobGradeSet(job, grade)) gear[eq(id).slot] = { id, level: 0 };
+    const base = process.env.HIRE ? Number(process.env.HIRE) : core.recruitTierLevel(core.tierForRegion(FROM.region), core.bandForRegion(FROM.region));
+    const hire = () => base + Math.floor(r() * 3) + (() => { const x = r(); return x < 0.7 ? 0 : x < 0.95 ? 1 : 2; })();
+    const role = core.RECRUIT_ROLE as Record<string, string>;
+    const choose = (want?: string) => { const three = [pick(), pick(), pick()]; return want ? three.find((a) => role[a] === want) ?? three[0]! : three[0]!; };
+    const issue = process.env.ISSUE !== undefined ? Number(process.env.ISSUE) : core.guildIssueGrade(FROM);
+    const mates = MATES.map((lv, i) => { const a = choose(i === 0 ? 'front' : i === 1 ? 'healer' : undefined); return { id: `m${i}`, archetype: a, level: process.env.MATES ? lv : hire(), gear: core.guildIssuedGear(a, issue) }; });
+    const p: Party = { label: cfg, job, lv: HERO, gear, mates, flee: FLEE };
+    const allyStones = Number(process.env.ALLYSTONES ?? 0);
+    if (allyStones > 0) { const theme = core.townShopStock(FROM, overlay.towns.indexOf(FROM)).materialId; p.bag = { stones: { [theme]: allyStones }, xp: 0, mateXp: {} }; shopReal(p, FROM, true); delete p.bag; }
+    return p;
+  }
   if (cfg === 'play') {
     const g = { weapon: { id: 'wp-warrior-mid', level: 4 }, armor: { id: 'ar-iron', level: 3 }, shield: { id: 'wp-iron-shield', level: 3 }, charm: { id: 'ch-def-g2', level: 4 } };
     return { label: cfg, job: 'warrior', lv: 20, gear: g, flee: true, mates: [
@@ -208,9 +263,9 @@ function partyOf(cfg: string, r: () => number): Party {
 const STONES0: Record<string, number> = JSON.parse(process.env.STONES0 ?? '{"stone-water":20,"stone-earth":17,"stone-fire":7,"stone-wind":4,"stone-void":6}');
 const gain = (e: any, cur: any) => score(e) - (cur ? score(eq(cur.id)) : 0);
 /** real: その街の店で、部位ごとに 主人公 → 仲間 の順に、払える品のうち いちばん良くなるものを買う。値札は町のテーマの魔石 (shopPriceStones)。 */
-function shopReal(p: Party, town: any) {
+function shopReal(p: Party, town: any, matesOnly = false) {
   const bag = p.bag!; const stock = core.townShopStock(town, overlay.towns.indexOf(town), p.job);
-  const who = [{ a: p.job, g: p.gear }, ...p.mates.map((m) => ({ a: m.archetype, g: m.gear }))];
+  const who = [...(matesOnly ? [] : [{ a: p.job, g: p.gear }]), ...p.mates.map((m) => ({ a: m.archetype, g: m.gear }))];
   // 部位ごとに 1 人 1 品ずつ順に (1 人が魔石を使いきらない)。確定ダメージの武器 (はりのつるぎ) は メタル用なので買わない。
   for (const slot of ['armor', 'weapon', 'shield', 'head', 'feet', 'charm']) for (const w of who) {
     const c = (stock.equipment as string[]).map(eq).filter((e: any) => e && e.slot === slot && !e.fixedDamage && (e.hands ?? 1) === 1 && e.price?.power > 0 && core.canEquip(w.a, e) && gain(e, w.g[e.slot]) > 0)
@@ -368,7 +423,7 @@ function cross(p: Party, r: () => number): Crossing {
           const f = fight(p, g.region, pl.seeds[k]!, c, herbs, items, p.flee, tonics); tonics = f.tonicsLeft;
           if (f.outcome === 'win') pl.won.add(k);
           if ((process.env.TRACE && attempt === 0) || (process.env.TRACE_GROUP && f.group === process.env.TRACE_GROUP)) console.log(`   r${g.region} ${f.group} ${f.outcome} 回り込まれ ${f.fleeFails} ${f.turns}t HP ${f.carry.hp}/${f.maxHp} 仲間 ${p.mates.map((m) => `${f.carry.mates[m.id]}/${f.matesMax[m.id] ?? '-'}`).join(' ')} やくそう ${f.herbsLeft}`);
-          const st = (out.groups[g.tier >= 2 ? f.group : 't1'] ??= [0, 0, 0, 0]); st[0]++;
+          const st = (out.groups[process.env.SHOW_GROUPS === 'region' ? `r${g.region}(t${g.tier})` : g.tier >= 2 ? f.group : 't1'] ??= [0, 0, 0, 0]); st[0]++;
           const lg = (out.legs[leg] ??= [0, 0]); lg[0]++; if (f.outcome === 'lose') lg[1]++;
           if (f.outcome === 'fled') { out.fled++; st[2]++; c = f.carry; items = f.itemsLeft; herbs = fieldHeal(p, c, f.maxHp, f.herbsLeft); tonics = fieldTonic(p, c, tonics); continue; }
           out.fights++; out.power += 1; herbs = f.herbsLeft; items = f.itemsLeft; const rewarded = purse >= 1; purse = Math.max(0, purse - 1);
@@ -487,7 +542,7 @@ for (const cfg of CFGS) {
     for (const [g, v] of Object.entries(x.groups)) { const a = (groups[g] ??= [0, 0, 0, 0]); v.forEach((n, i) => (a[i]! += n)); } }
   const avg = (f: (x: Crossing) => number) => runs.reduce((a, x) => a + f(x), 0) / runs.length;
   const pct = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(v.length * q)]!;
-  console.log(`${cfg}: 全滅/越え ${avg((x) => x.wipes).toFixed(2)} (中央 ${pct(runs.map((x) => x.wipes), 0.5)}, 9割 ${pct(runs.map((x) => x.wipes), 0.9)}) 戻り ${avg((x) => x.returns).toFixed(2)} | P/越え ${avg((x) => x.power).toFixed(0)} (戦い ${avg((x) => x.fights).toFixed(1)}・にげた ${avg((x) => x.fled).toFixed(1)}) | 越えられない ${(100 * runs.filter((x) => !x.crossed).length / runs.length).toFixed(1)}% | 入口 r${REG} の 1 戦 ${(100 * ew / Math.max(1, ek)).toFixed(1)}% | tier2 の遭遇あたり全滅 ${(100 * Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[3]!, 0) / Math.max(1, Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[0]!, 0))).toFixed(1)}%`);
+  console.log(`${cfg}: 全滅/越え ${avg((x) => x.wipes).toFixed(2)} (中央 ${pct(runs.map((x) => x.wipes), 0.5)}, 9割 ${pct(runs.map((x) => x.wipes), 0.9)}) 戻り ${avg((x) => x.returns).toFixed(2)} | P/越え ${avg((x) => x.power).toFixed(0)} (戦い ${avg((x) => x.fights).toFixed(1)}・にげた ${avg((x) => x.fled).toFixed(1)}) | 越えられない ${(100 * runs.filter((x) => !x.crossed).length / runs.length).toFixed(1)}% | 1 回の出発で越える ${(100 * runs.filter((x) => x.crossed).length / Math.max(1, runs.reduce((a, x) => a + x.wipes + x.returns + (x.crossed ? 1 : 0), 0))).toFixed(1)}% | 入口 r${REG} の 1 戦 ${(100 * ew / Math.max(1, ek)).toFixed(1)}% | tier2 の遭遇あたり全滅 ${(100 * Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[3]!, 0) / Math.max(1, Object.entries(groups).filter(([g]) => g !== 't1').reduce((a, [, v]) => a + v[0]!, 0))).toFixed(1)}%`);
   if (process.env.HUB) {
     const hs: Hub[] = []; const r2 = core.createRng(cfg.length * 31 + 5);
     for (let t = 0; t < TRIALS; t++) { const p = partyOf(cfg, r2); const x = cross(p, r2); if (x.crossed) hs.push(hub(p, r2)); }

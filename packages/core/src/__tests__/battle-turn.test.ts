@@ -418,9 +418,10 @@ describe('resolveTurn', () => {
     // D-BALANCE-005 で tier3〜6 の道の敵を強くした (monsterTierScale) ので、tier5 jobLv15 では両方 5% で差が出ない。
     // 題のとおり tier3 で測り、競り合う jobLv13 (約 55〜60%) に置く。
     // D-EARLY-004 で敵が会心を出さなくなった。jobLv13 (約 21%) では予告の強攻撃の前に削り負けて差が出ないので、競り合う jobLv16 (約 56〜61%) に置く。
+    // D-T3ALLY-001 で tier3 の道の敵を軽くした (1 発を軽く・HP 寄り)。jobLv16 は両方 100% になったので、競り合う jobLv8 (約 63〜72%) に置く。
     const HERBS = 0;
     const reactive = (seed: number) => {
-      let s = startBattle('warrior', 16, 1, '戦士', 3, seed, HERBS);
+      let s = startBattle('warrior', 8, 1, '戦士', 3, seed, HERBS);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
         const p = s.player;
         // 予告があれば防御、HP 危険域なら やくそう、なければ攻撃
@@ -429,7 +430,7 @@ describe('resolveTurn', () => {
       return s.outcome;
     };
     const spam = (seed: number) => {
-      let s = startBattle('warrior', 16, 1, '戦士', 3, seed, HERBS);
+      let s = startBattle('warrior', 8, 1, '戦士', 3, seed, HERBS);
       for (let i = 0; i < 60 && s.outcome === 'ongoing'; i++) {
         const p = s.player;
         s = resolveTurn(s, s.herbs > 0 && p.hp < p.maxHp * 0.45 ? 'herb' : 'attack');
