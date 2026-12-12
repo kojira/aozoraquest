@@ -10,9 +10,9 @@ import { TEST_MONSTERS } from './helpers/monster-fixture.js';
 
 type Row = [id: string, tier: 2 | 3 | 4, level: number, hp: number, stats: MonsterDef['stats']];
 const DEV_ROAD: Row[] = [
-  ['moss-slime', 2, 11, 32, [75, 139, 39, 34, 12]], ['will-o-wisp', 2, 14, 29, [66, 124, 35, 45, 12]], ['glow-shroom', 2, 11, 40, [75, 175, 28, 34, 12]],
-  ['gale-raven', 2, 14, 29, [82, 124, 19, 30, 14]], ['iwa-yadokari', 2, 14, 36, [66, 155, 25, 30, 10]], ['kiri-mimizuku', 2, 14, 32, [86, 104, 57, 51, 12]],
-  ['karami-zuta', 2, 14, 40, [75, 175, 28, 34, 12]],
+  // dev の道のふつうの敵 (2026-12 の値。D-T3ALLY-001 で写しなおした。めずらしい敵 spawnWeight < 1 は入れない)
+  ['moss-slime', 2, 11, 10, [36, 139, 39, 34, 12]], ['will-o-wisp', 2, 14, 12, [32, 124, 35, 45, 12]], ['glow-shroom', 2, 11, 13, [36, 175, 28, 34, 12]],
+  ['gale-raven', 2, 14, 18, [50, 124, 19, 30, 14]], ['kiri-mimizuku', 2, 14, 20, [52, 104, 57, 51, 12]], ['karami-zuta', 2, 14, 12, [36, 175, 28, 34, 12]],
   ['kurogane-yadokari', 3, 9, 40, [96, 142, 32, 29, 10]], ['yodomi-wisp', 3, 9, 40, [96, 142, 32, 46, 10]], ['marsh-serpent', 3, 10, 37, [98, 104, 42, 27, 10]],
   ['moss-golem', 3, 9, 40, [112, 142, 19, 29, 8]], ['stone-golem', 3, 8, 54, [104, 188, 24, 32, 8]],
   ['yogiri-mimizuku', 4, 14, 38, [115, 159, 35, 49, 10]], ['doku-ibara', 4, 14, 38, [115, 159, 35, 30, 10]], ['river-serpent', 4, 13, 41, [134, 134, 52, 32, 10]],

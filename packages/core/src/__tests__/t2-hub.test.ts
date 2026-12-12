@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   EQUIPMENT_BY_ID, ARCHETYPES, bandForRegion, canEquip, equipJobsOf, guildIssueGrade, guildIssuedGear, issuedAfterEquip, jobGradeSet, partyDefsOf, randomPool,
-  setMonsterOverrides, setShopOverrides, tierForRegion, withIssuedGear, worldOverlay, type MonsterDef,
+  setMonsterOverrides, setShopOverrides, tierForRegion, townShopGrade, withIssuedGear, worldOverlay, type MonsterDef,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
 
@@ -37,7 +37,7 @@ describe('かすみ (地方 43) の帯 (D-T2HUB-001)', () => {
 });
 
 describe('ギルドの貸し出し (D-T2HUB-001)', () => {
-  it('帯 3 の tier1 (こだま・あぜみち・ななくさ・むぎばたけ) と tier2 は貸す。ふたば・ほむら・tier3 から先は貸さない', () => {
+  it('帯 3 の tier1 (こだま・あぜみち・ななくさ・むぎばたけ) と tier2 は貸す。ふたば・ほむら は貸さない。tier3 から先は 町の段 − 1 (D-T3ALLY-001)', () => {
     expect(guildIssueGrade(town('ふたばの村'))).toBe(0);
     expect(guildIssueGrade(town('ほむらの街'))).toBe(0);
     expect(guildIssueGrade(town('あぜみちの里'))).toBe(1);
@@ -52,7 +52,7 @@ describe('ギルドの貸し出し (D-T2HUB-001)', () => {
     expect(guildIssueGrade(undefined)).toBe(0);
     const later = worldOverlay().towns.filter((t) => tierForRegion(t.region) >= 3);
     expect(later.length).toBeGreaterThan(0);
-    for (const t of later) expect(guildIssueGrade(t), t.name).toBe(0);
+    for (const t of later) expect(guildIssueGrade(t), t.name).toBe(townShopGrade(t) - 1);
   });
 
   it('貸すのは その職の その段の 1 式 (jobGradeSet) の 武器と胴。職が着られる品', () => {
