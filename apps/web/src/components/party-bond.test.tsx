@@ -11,7 +11,7 @@ import { xpForAllyLevel, type PartyRecruit } from '@aozoraquest/core';
 import { PartyModal } from './party-modal';
 import { fieldSkillMessage } from './field-skill-modal';
 import { battleResultLines } from '@/lib/world-battle-result';
-import { bondDetailText, heartsText } from '@/lib/bond-view';
+import { bondDetailText, bondUpLines, heartsText } from '@/lib/bond-view';
 import type { ServerParty } from '@/lib/world-server';
 
 const MIO: PartyRecruit = { id: 'g:m', name: 'ミオ', archetype: 'miko', star: 2, minLevel: 5, line: 'ミオです。', xp: xpForAllyLevel('miko', 5) };
@@ -38,10 +38,11 @@ describe('きずな の表示 (D-PARTY-004)', () => {
 
   it('♥ が増えたときだけ 1 行 (戦闘の結果・フィールドのとくぎ)', () => {
     expect(battleResultLines({ xp: 3 }, 'win', null)).toEqual(['けいけんちを3獲得！']);
+    // ♥2・♥3 は できるようになったことの 1 行が続く (D-DEVPLAY-BUGS-002 L-03)。
     expect(battleResultLines({ xp: 3, allyBondUp: [{ id: 'g:m', name: 'ミオ', hearts: 2 }] }, 'win', null))
-      .toEqual(['けいけんちを3獲得！', 'ミオとの きずなが ふかまった！（♥♥♡）']);
+      .toEqual(['けいけんちを3獲得！', 'ミオとの きずなが ふかまった！（♥♥♡）', bondUpLines([{ name: 'ミオ', hearts: 2 }])[1]]);
     expect(battleResultLines({ allyBondUp: [{ id: 'g:m', name: 'ミオ', hearts: 1 }] }, 'fled', null)).toEqual(['ミオとの きずなが ふかまった！（♥♡♡）']);
     expect(fieldSkillMessage({ casterName: 'ゆうしゃ', skillName: '癒しの鈴', healed: [{ id: 'g:m', name: 'ミオ', amount: 9 }], allyBondUp: [{ id: 'g:m', name: 'ミオ', hearts: 3 }] }))
-      .toBe('ゆうしゃは 癒しの鈴を となえた！ ミオの HPが 9 かいふくした。 ミオとの きずなが ふかまった！（♥♥♥）');
+      .toBe(`ゆうしゃは 癒しの鈴を となえた！ ミオの HPが 9 かいふくした。 ミオとの きずなが ふかまった！（♥♥♥） ${bondUpLines([{ name: 'ミオ', hearts: 3 }])[1]}`);
   });
 });

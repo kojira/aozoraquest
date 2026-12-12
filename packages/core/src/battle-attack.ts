@@ -199,7 +199,8 @@ export function doMagic(
   rng: () => number,
   events: TurnEvent[],
   actor: 'player' | 'monster',
-  opts: { amount: number; element?: Element; label?: string },
+  /** item = どうぐのダメージ (みずでっぽう など)。呪文ではないので 魔法反射 (かがみのはね・清き心) で はね返らない (D-DEVPLAY-BUGS-002 L-05)。 */
+  opts: { amount: number; element?: Element; label?: string; item?: boolean },
 ): AttackResult {
   const label = opts.label ? `${attacker.name}の${opts.label}!` : `${attacker.name}の魔法!`;
   const defenderSide: 'player' | 'monster' = actor === 'player' ? 'monster' : 'player';
@@ -218,7 +219,7 @@ export function doMagic(
   // 清き心 (聖騎士): 低確率で魔法反射 (被弾側フック)。reflect なら被弾 0・術者へ跳ね返し済み (ハンドラ内)。
   // 被弾 0 なので clearHitStatuses (かくれみ/眠り解除) も弱点告知も出さないのが正 (被弾していない扱い)。
   // 将来の見切り (魔法ミス化=回避) も同じ「被弾 0」結果なので、必要なら返り値に nullify を足して分岐する。
-  if (!defender.resistAllMagic && applyOnIncomingMagic(defender, attacker, final, defCtx)) {
+  if (!defender.resistAllMagic && !opts.item && applyOnIncomingMagic(defender, attacker, final, defCtx)) {
     return { hit: true, damage: 0, fatal: false, crit: false };
   }
   defender.hp = Math.max(0, defender.hp - final);

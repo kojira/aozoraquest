@@ -20,7 +20,7 @@ export const QUEST_CHOICES_PER_PAGE = 2;
  * NPC 会話とゲーム内クエスト (#423/#425/#659) の状態と遷移。受注・報告・進捗は
  * **サーバーが正** で、ここは応答を会話の段 (npcTalk) と表示用の quest に写す。
  */
-export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials, setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces, openDiagnosis }: {
+export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materialsRef, applyServerMaterials, setServerPower, setNotice, waitForFreshDirectionRef, startEncounterRef, archetypeRef, onPieces, openDiagnosis, confirmStoryBattle }: {
   agent: Agent | null;
   moveBusyRef: MutableRefObject<boolean>;
   /** 位置トークン。話しかけクエスト (talk) の達成で「相手の隣にいる」をサーバーが確かめる。 */
@@ -39,6 +39,8 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
   onPieces?: (pieces: ServerOwnedPiece[]) => void;
   /** 見習いが受付の「しんだんを うける」を選んだとき (診断の画面へ。D-DIAG-GATE-001)。 */
   openDiagnosis?: () => void;
+  /** ストーリーの戦いの前の確かめ (倒れた仲間がいれば出して true。D-DEVPLAY-BUGS-002 L-08)。proceed で そのまま始める。 */
+  confirmStoryBattle?: (proceed: () => void) => boolean;
 }) {
   const [npcTalk, setNpcTalk] = useState<NpcTalk | null>(null);
   /** いまのパーティの仲間 id (D-PARTY-001)。危険度が見えるか (seesFieldDanger) に使う。権威 state の読み・編成の応答だけが書く。 */
@@ -64,9 +66,11 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     applyServerMaterials(state.materials ?? {});
   }, [agent, setQuest, applyServerMaterials, flagsRef, setServerPower]);
 
-  /** 受注する。受注で戦闘が始まったら true (呼び出し側は次の会話を出さない)。 */
-  const acceptQuest = useCallback(async (questId: string): Promise<boolean> => {
+  /** 受注する。受注で戦闘が始まったら true (呼び出し側は次の会話を出さない)。
+   *  受注で始まる戦闘は、倒れた仲間がいれば先に確かめる (確かめを出したら true。すすむ で受注しなおす)。 */
+  const acceptQuest = useCallback(async (questId: string, confirmed = false): Promise<boolean> => {
     if (!agent || moveBusyRef.current) return false;
+    if (!confirmed && gameQuestById(questId)?.startBattle && confirmStoryBattle?.(() => { void acceptQuest(questId, true).catch(() => {}); })) { setNpcTalk(null); return true; }
     moveBusyRef.current = true;
     setQuestPending(true);
     try {
@@ -95,11 +99,12 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
       moveBusyRef.current = false;
       setQuestPending(false);
     }
-  }, [agent, refreshQuestState, setQuest, flagsRef, moveBusyRef, setNotice, tokenRef, startEncounterRef]);
+  }, [agent, refreshQuestState, setQuest, flagsRef, moveBusyRef, setNotice, tokenRef, startEncounterRef, confirmStoryBattle]);
 
-  /** セリフを読み終えた後の戦闘。始められるか (隣にいる・条件のセリフ・未勝利) はサーバーが決める。 */
-  const startStoryBattle = useCallback(async (npc: NpcDef) => {
+  /** セリフを読み終えた後の戦闘。始められるか (隣にいる・条件のセリフ・未勝利) はサーバーが決める。倒れた仲間がいれば先に確かめる。 */
+  const startStoryBattle = useCallback(async (npc: NpcDef, confirmed = false) => {
     if (!agent || moveBusyRef.current) return;
+    if (!confirmed && confirmStoryBattle?.(() => { void startStoryBattle(npc, true); })) return;
     moveBusyRef.current = true;
     try {
       startEncounterRef.current(await serverStoryBattle(agent, npc.id, tokenRef.current));
@@ -108,7 +113,7 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     } finally {
       moveBusyRef.current = false;
     }
-  }, [agent, moveBusyRef, tokenRef, startEncounterRef, setNotice]);
+  }, [agent, moveBusyRef, tokenRef, startEncounterRef, setNotice, confirmStoryBattle]);
 
   const guildMessage = (npc: NpcDef, lines: string[]) => setNpcTalk({ npc, guild: 'message', lines });
   const npcQuests = (npc: NpcDef) =>

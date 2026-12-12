@@ -102,7 +102,9 @@ export function GuildPartyModal({ guild, jobLevel, load, save, candidates, rerol
   const guildTown = npcTown(guild);
   const add = (c: RecruitCandidate) => {
     if (ids.length >= cap) { setSwapIn(c); setLine(PARTY_LINES.full); return; }
-    void send([...ids, c.id], PARTY_LINES.joined(c.name), overLevelPower(c.minLevel, jobLevel) > 0);
+    // はじめての なかま のときだけ、きずな の しくみを 1 回 話す (D-DEVPLAY-BUGS-002 L-03)。
+    const said = ids.length === 0 ? `${PARTY_LINES.joined(c.name)}　${PARTY_LINES.bondHint}` : PARTY_LINES.joined(c.name);
+    void send([...ids, c.id], said, overLevelPower(c.minLevel, jobLevel) > 0);
   };
 
   return (

@@ -63,6 +63,9 @@ export function missingBattleItemText(itemId: string | undefined): string {
   return `${(itemId && ITEMS[itemId]?.name) || 'どうぐ'}を もっていない!`;
 }
 
+/** どうぐの効果を打つ道具。ダメージは呪文ではないので、魔法反射で はね返らない (D-DEVPLAY-BUGS-002 L-05)。 */
+const ITEM_ENGINE = { doAttack, doMagic: (...[a, d, rng, ev, actor, opts]: Parameters<typeof doMagic>) => doMagic(a, d, rng, ev, actor, { ...opts, item: true }) };
+
 /**
  * どうぐを 1 個使う。効果ごとに対象を解決してハンドラを呼び、持ち込み数を 1 減らす。
  * 呼ぶ前に canUseBattleItem で確かめること。使う人は user (省略は主人公 = allies[0])。
@@ -94,7 +97,7 @@ export function useBattleItem(
     for (const target of resolveTargets(player, to, sides, { targetIndex, ...(allyIndex !== undefined ? { allyIndex } : {}) })) {
       const before = events.length;
       EFFECT_HANDLERS[effect.kind](effect, {
-        attacker: player, defender: target, rng, events, skillName: name, actorSide: 'player', engine: { doAttack, doMagic },
+        attacker: player, defender: target, rng, events, skillName: name, actorSide: 'player', engine: ITEM_ENGINE,
       });
       // 状態付与が確率で外れると statusHandler は何も出さない。相手に効かなかったことを伝える。
       if (effect.kind === 'status' && effect.target !== 'self' && events.length === before && target.hp > 0) {

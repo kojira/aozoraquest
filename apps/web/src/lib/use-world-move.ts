@@ -1,6 +1,6 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { Agent } from '@atproto/api';
-import { WORLD_MAP_ID, isNovice, blockedSpotHint, casinoSpotAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
+import { WORLD_MAP_ID, isNovice, blockedSpotHint, casinoSpotAt, fieldMonsterAt, gateAt, gateLockedNotice, gateOpen, innAt, shrineAt, interiorById, interiorExitFor, interiorShopAt, isWalkableAt, npcAt, storyBattleById, storyBattleOpen, townAt, walkableIn, wrap, type CasinoSpot, type InteriorMap, type NpcDef } from '@aozoraquest/core';
 import { serverMove, worldServerEnabled, WorldServerError, type ServerEncounter, type ServerParty } from '@/lib/world-server';
 import { restedParty } from '@/lib/use-field-heal';
 import { recordTownArrival, saveWorldState } from '@/lib/world-state';
@@ -85,6 +85,8 @@ export interface WorldMoveDeps {
   onEncounterSync?: (e: ServerEncounter) => void;
   /** 権威のパワー残高 (町を出るときの ひとこと。D-EARLY-003)。 */
   powerRef?: MutableRefObject<number | null>;
+  /** 置かれた敵 (中ボスなど) のマスへ踏みこむ前の確かめ (倒れた仲間がいれば出して true。D-DEVPLAY-BUGS-002 L-08)。 */
+  confirmStoryBattle?: (proceed: () => void) => boolean;
 }
 
 
@@ -97,11 +99,13 @@ export function blockedNotice(mapId: string | undefined, x: number, y: number): 
 // 位置トークンを送るだけで、位置も遭遇も tier も報酬もサーバーが決める = 改造してもチートできない。
 // 体感を軽くするため**楽観描画** (応答を待たず即座に1マス進め、サーバー応答で照合)。
 export function useWorldMove(d: WorldMoveDeps) {
-  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty, onEncounterSync, powerRef } = d;
+  const { agent, did, wsRef, setWs, setScrollStep, moveBusyRef, walkingRef, tokenRef, flagsRef, materialsRef, guildExitBlockedRef, mapAcquisitionRef, waitForFreshDirectionRef, battleRef, setBattle, setWipe, setDoorFade, setNotice, setMapAcquisition, setNpcTalk, openDirectNpc, openInn, openShrine, openCasino, resetShopView, setShopOpen, scheduleSave, inputBlocked, heroClassRef, setParty, onEncounterSync, powerRef, confirmStoryBattle } = d;
   const queueRef = useRef(new WalkQueue());
   /** 歩きの返事を待っている間に NPC へぶつかった方向。返事でそのマスに着いたら 1 度だけ話しかけ直す (D-E2E-OPENING-001)。 */
   const pendingNpcBumpRef = useRef<Dir | null>(null);
   const moveRef = useRef<(dir: Dir) => void>(() => {});
+  /** 確かめで「すすむ」を選んだ 置かれた敵のマス (つぎの 1 歩だけ確かめない)。 */
+  const confirmedFixedRef = useRef<string | null>(null);
   const move = useCallback(
     (dir: Dir) => {
       // 新しい入力が来たら、待っていた NPC への話しかけは捨てる (最後の入力が勝つ)。
@@ -154,6 +158,13 @@ export function useWorldMove(d: WorldMoveDeps) {
         setNotice(blockedNotice(s.mapId, nx, ny));
         return;
       }
+      // 置かれた敵 (まだ戦える) のマスは、倒れた仲間がいれば踏む前に確かめる (D-DEVPLAY-BUGS-002 L-08)。
+      const fixed = fieldMonsterAt(s.mapId ?? WORLD_MAP_ID, nx, ny);
+      const fixedBattle = fixed ? storyBattleById(fixed.battleId) : undefined;
+      const fixedKey = `${s.mapId ?? WORLD_MAP_ID}:${nx}:${ny}`;
+      if (fixedBattle && storyBattleOpen(fixedBattle, fixed!.requireFlags, flagsRef.current) && confirmedFixedRef.current !== fixedKey
+        && confirmStoryBattle?.(() => { confirmedFixedRef.current = fixedKey; moveRef.current(dir); })) return;
+      confirmedFixedRef.current = null;
       // 歩きの列が先に進みすぎている・扉などの返事を待っている間は受け付けない (次の歩調でもう一度来る)。
       // NPC との会話や扉は列が空のときだけ (古いトークンで別の操作を送らない)。
       const queue = queueRef.current;

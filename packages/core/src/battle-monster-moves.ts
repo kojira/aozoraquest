@@ -84,8 +84,10 @@ export function useMonsterDebuff(enemy: Combatant, d: MonsterDebuff, allies: rea
   const free = living(allies).filter((a) => !hasStatus(a, d.status));
   const one = free.length > 1 ? free[Math.floor(rng() * free.length)] : free[0];
   const targets = d.target === 'self' ? [enemy] : d.target === 'allies' ? groupBuffTargets(enemy, group) : d.target === 'all' ? living(allies) : [one].filter((c): c is Combatant => !!c);
+  // 自分・群れへの強化は技の名前を持たせる (消えた・切れたときの 1 行に使う。D-DEVPLAY-BUGS-002 L-04)。
+  const source = d.target === 'self' || d.target === 'allies' ? { source: d.name } : {};
   for (const target of targets) {
-    const took = rng() < d.chance && applyStatus(target, { id: d.status, turns: d.turns, ...(d.magnitude !== undefined ? { magnitude: d.magnitude } : {}) });
+    const took = rng() < d.chance && applyStatus(target, { id: d.status, turns: d.turns, ...(d.magnitude !== undefined ? { magnitude: d.magnitude } : {}), ...source });
     events.push({ actor: 'monster', text: took ? statusApplyText(d.status, target.name) : `しかし ${target.name}には きかなかった!` });
   }
   enemy.lastAoe = d.target === 'all';

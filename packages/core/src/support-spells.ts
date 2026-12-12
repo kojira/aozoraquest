@@ -14,7 +14,9 @@
 import { EFFECT_HANDLERS, SKILLS, type SkillDef } from './skills.js';
 import { orderAgi, statusApplyText, type StatusId } from './statuses.js';
 import type { Combatant } from './battle-combatant.js';
-import { cancelStatuses, hasCancellable } from './cancel-statuses.js';
+import { BUFF_IDS, cancelStatuses, hasCancellable } from './cancel-statuses.js';
+import { MONSTERS_BY_ID } from './battle-monsters.js';
+import { upcomingStep } from './battle-boss-pattern.js';
 
 /** 倍率。守備↑・攻撃↓ は状態の既定 (受けるダメージ／与えるダメージ ×0.7。防陣・ディスコードと同じ)。
  *  素早さは行動順と回避の両方に掛かる (statuses の orderAgi)。既定 (×1.5／×0.6) より弱め。 */
@@ -55,8 +57,18 @@ EFFECT_HANDLERS.status = (effect, ctx) => {
 const cleanseHandler = EFFECT_HANDLERS.cleanse;
 EFFECT_HANDLERS.cleanse = (effect, ctx) => {
   if (effect.kind !== 'cleanse' || (effect.target !== 'oneEnemy' && effect.target !== 'allEnemies')) return cleanseHandler(effect, ctx);
-  if (ctx.defender.hp > 0 && !cancelStatuses(ctx.defender, 'buffs', ctx.events, ctx.actorSide ?? 'player')) ctx.events.push({ actor: ctx.actorSide ?? 'player', text: `しかし ${ctx.defender.name}には なにも おこらなかった!` });
+  if (ctx.defender.hp > 0 && !cancelStatuses(ctx.defender, 'buffs', ctx.events, ctx.actorSide ?? 'player')) ctx.events.push({ actor: ctx.actorSide ?? 'player', text: dispelMissText(ctx.defender) });
 };
+
+/** うちけし で何も消えなかったときの 1 行。前ぶれのあと、まだ立てていない強化 (ボスの型のつぎの手) なら そう言う
+ *  (合図のターンに出すと空ぶりする理由が分かるように。D-DEVPLAY-BUGS-002 L-04)。 */
+function dispelMissText(c: Combatant): string {
+  const def = c.monsterId ? MONSTERS_BY_ID[c.monsterId] : undefined;
+  const next = upcomingStep(def, c);
+  const buff = next?.move === 'debuff' && c.pattern?.told ? def?.debuffs?.[next.index ?? 0] : undefined;
+  if (buff && (buff.target === 'self' || buff.target === 'allies') && BUFF_IDS.has(buff.status)) return `しかし ${c.name}の ${buff.name}は まだ 出ていない!`;
+  return `しかし ${c.name}には なにも おこらなかった!`;
+}
 
 /** とくぎの MP の倍率 (回復のとくぎの半分)。 */
 export const SUPPORT_MP_FACTOR: Readonly<Record<string, number>> = Object.fromEntries(Object.keys(SUPPORT_SKILLS).map((id) => [id, 0.5]));

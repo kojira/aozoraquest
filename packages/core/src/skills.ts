@@ -160,7 +160,7 @@ export interface SkillEngine {
     rng: () => number,
     events: TurnEvent[],
     actor: 'player' | 'monster',
-    opts: { amount: number; element?: Element; label?: string },
+    opts: { amount: number; element?: Element; label?: string; item?: boolean },
   ) => AttackResult;
 }
 

@@ -4,6 +4,8 @@ export const PARTY_LINES = {
   heading: 'いま この ギルドに いる 冒険者は この人たち。',
   /** 仲間は装備なしで入るので、なんでも屋で渡せることを ひとこと (D-EARLY-003。通しプレイで 2 時間 気づかなかった)。 */
   joined: (name: string) => `${name}さんが なかまに くわわった！　メニューの「そうび」で、なかまの ぶんも えらべるよ。`,
+  /** はじめての なかま のときだけ joined に続けて 1 回 (きずな で さくせん・めいれい が ひらく。D-DEVPLAY-BUGS-002 L-03)。 */
+  bondHint: 'いっしょに戦うと、きずなが深まるよ。♥2で戦い方（さくせん）をえらべて、♥3で一手ずつ指示（めいれい）できるようになるの。',
   /** くわえる・はずす を送って、サーバーの返事を待つあいだ (D-DEVPLAY-BUGS-001。何も出ないと 固まったように見えた)。 */
   sending: '声を かけている…',
   left: (name: string) => `${name}さんは パーティを はなれた。`,
@@ -22,3 +24,8 @@ export const PARTY_LINES = {
   /** Lv の足りない人をパワーで迎えるボタン (§14)。 */
   payJoin: (power: number) => `パワー${power}で くわえる`,
 };
+
+/** ストーリーの戦い (中ボスなど) の前の確かめ。倒れた仲間が いなければ null (D-DEVPLAY-BUGS-002 L-08。宿では起きないので、ほこら を忘れたまま入らないように)。 */
+export function downedBeforeBattleLine(names: readonly string[]): string | null {
+  return names.length ? `${names.join('と ')}がたおれたままだ。このまま進む？` : null;
+}
