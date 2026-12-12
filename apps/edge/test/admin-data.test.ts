@@ -96,7 +96,7 @@ describe('/api/admin/data (#695)', () => {
       [await makeEnv({ ADMIN_DATA_API_KEY: undefined }), call('GET', 'npcs')],
       [await makeEnv(), call('GET', 'npcs', { key: null })],
       [await makeEnv(), call('GET', 'npcs', { key: 'wrong' })],
-      [await makeEnv(), call('GET', 'map')],
+      [await makeEnv(), call('GET', 'tileArt')],
       [await makeEnv(), call('PUT', 'jobs', { body: { value: {}, swapCid: null } })],
     ] as const) {
       const res = await handleRequest(req, env);
@@ -288,6 +288,42 @@ describe('/api/admin/data (#695)', () => {
       expect(await res.json()).toMatchObject({ error: 'validation_failed', message: expect.stringContaining(used) });
       expect(pds.puts).toHaveLength(0);
       expect(MONSTERS_BY_ID[used]).toBeDefined();
+    });
+  });
+
+  describe('map (D-T3ALLY-001)', () => {
+    const mapValue = async (edit?: (tiles: Uint8Array) => void, extra: Record<string, unknown> = {}) => {
+      const tiles = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
+      tiles[WATER.y * WORLD_SIZE + WATER.x] = 4;
+      edit?.(tiles);
+      return { size: WORLD_SIZE, gz: Buffer.from(await encodeWorldMap(tiles)).toString('base64'), ...extra };
+    };
+
+    it('GET map は保存済みの地図を返し、PUT は swapCid で書く', async () => {
+      const got = await (await handleRequest(call('GET', 'map'), await makeEnv())).json() as { cid: string; value: { size: number } };
+      expect(got.cid).toBe('map1');
+      expect(got.value.size).toBe(WORLD_SIZE);
+      const value = await mapValue((t) => { t[10 * WORLD_SIZE + 10] = 5; });
+      const res = await handleRequest(call('PUT', 'map', { body: { value, swapCid: 'map1' } }), await makeEnv());
+      expect(res.status).toBe(200);
+      expect(pds.puts.map((p) => [p.collection, p.swapRecord])).toEqual([[COL('map'), 'map1']]);
+    });
+
+    it('壊れた地図 (gz なし・大きさ違い・街の差分が不正) は 400 で書かない', async () => {
+      const small = { size: 4, gz: Buffer.from(await encodeWorldMap(new Uint8Array(16))).toString('base64') };
+      for (const value of [{ size: WORLD_SIZE }, small, await mapValue(undefined, { towns: [{ x: 1.5, y: 2, name: 'x' }] })]) {
+        const res = await handleRequest(call('PUT', 'map', { body: { value, swapCid: 'map1' } }), await makeEnv());
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ error: 'validation_failed' });
+      }
+      expect(pds.puts).toHaveLength(0);
+    });
+
+    it('NPC の立つマスを歩けなくする地図は 400 で書かない', async () => {
+      const value = await mapValue((t) => { t[NPC.y * WORLD_SIZE + NPC.x] = 4; });
+      const res = await handleRequest(call('PUT', 'map', { body: { value, swapCid: 'map1' } }), await makeEnv());
+      expect(res.status).toBe(400);
+      expect(pds.puts).toHaveLength(0);
     });
   });
 
