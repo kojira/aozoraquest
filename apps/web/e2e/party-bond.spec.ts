@@ -46,6 +46,15 @@ test('つよさの さくせん (♥3 なら めいれいさせろ も) (390px)'
   await shot(page, 'ally-tactic-select.png');
 });
 
+test('♥2 まで さくせん の欄は「きずな♥2でえらべる」(D-DEVPLAY-BUGS-002 L-03。390px)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/party-bond.html?view=party`);
+  await page.getByRole('button', { name: 'カイトの つよさ' }).click();
+  await expect(page.getByText('きずな♥2でえらべる（♥3で「めいれいさせろ」も）')).toBeInViewport();
+  await expect(page.getByRole('radiogroup', { name: 'さくせん' })).toHaveCount(0);
+  await shot(page, 'ally-tactic-locked.png');
+});
+
 test('めいれい: 主人公の次に ソラ の窓 (とくぎはソラのもの・もどる・おまかせ) (390px)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/party-bond.html?view=battle`);
