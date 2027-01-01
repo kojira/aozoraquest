@@ -13,7 +13,7 @@
 import {
   resolveTurn, resolveTurnMulti, canUseBattleItem, materialsAfterBattleUse, statVectorToArray, normalizeStats, jobLevelFromXp, playerLevelFromXp, playerCombatant, dropBonusOf,
   terrainAt,
-  isWalkableAt, wrap, townAt, encounterRateFor, worldOverlay, BATTLE_TUNING,
+  isWalkableAt, wrap, townAt, interiorTown, encounterRateFor, worldOverlay, BATTLE_TUNING,
   type BattleState, type Command, type Archetype, type HeroClass, type StatVector, heroClassOf, heroJobXpOf, isNovice, KOTODAMA_PEN_ID, type StatArray, type GearSelection, adjacentArmorConflict,
   WORLD_MAP_ID,
   gateAt,
@@ -334,20 +334,23 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
     // 行き先の地形は権威側で確定する。壁の中に出す設定は保存時に弾いているが、
     // 万一そうなっていても**移動そのものは通す** (出られない状態を作らない)。
     const destTerrain = dest ? interiorTerrainAt(dest, nx, ny) : terrainAt(nx, ny);
-    // **街のマスから内部へ入ったら帰還先も更新する。** ゲートは街の回復処理より先に
+    // **街のマスから、または別の入口から街の中へ入ったら帰還先も更新する。** ゲートは街の回復処理より先に
     // return するので、ここで書かないと lastTown が古い街のまま残り、負けたときに
     // 遠くへ飛ばされる (街に入る = 立ち寄った、という扱いはフィールドと揃える)。
-    const enteredFromTown = gate.from.mapId === WORLD_MAP_ID && terrainAt(gate.from.x, gate.from.y) === 'town';
+    // 入口が街のマスでない砦もある (D-DEVPLAY-BUGS-003 M-R4)。そのときは中の街のマスを到着先にする。
+    const fromField = gate.from.mapId === WORLD_MAP_ID;
+    const arrivedTown = fromField && terrainAt(gate.from.x, gate.from.y) === 'town' ? gate.from : fromField && dest ? interiorTown(dest.id) : null;
+    const gateArrival = arrivedTown ? { x: arrivedTown.x, y: arrivedTown.y } : undefined;
     // 位置は PDS に確定させる (マップをまたぐのは稀 = 書き込みコストが乗ってよい)。
     await readModifyWrite(env, userDid, (cur) => ({
       ...cur, mapId: mapId === WORLD_MAP_ID ? undefined : mapId, x: nx, y: ny,
-      ...(enteredFromTown ? { lastTown: { x: gate.from.x, y: gate.from.y } } : {}),
+      ...(gateArrival ? { lastTown: gateArrival } : {}),
     }), { now, init: (d, iso) => migrateInitState(d, iso, ns, fetchImpl) });
     const gateToken = signPosition(env, { did: userDid, mapId, x: nx, y: ny, counter: counter + 1, iat: now });
     // フィールドへ戻るときは mapId を載せない (旧 client が知らないキーを解釈しない)。
     return {
       ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), x: nx, y: ny, terrain: destTerrain, token: gateToken,
-      ...(enteredFromTown ? { townArrival: { x: gate.from.x, y: gate.from.y } } : {}),
+      ...(gateArrival ? { townArrival: gateArrival } : {}),
     };
   }
 
