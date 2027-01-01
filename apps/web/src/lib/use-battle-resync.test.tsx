@@ -26,8 +26,8 @@ import type { Vitals } from './world-view';
 const bs = (t: number, hp = 30): BattleState => ({ turn: t, outcome: 'ongoing', player: { name: 'p', hp, maxHp: 40, mp: 5, maxMp: 5 }, monster: { name: 'm', hp: 9, maxHp: 9 }, lastEvents: [] } as unknown as BattleState);
 const WS: Vitals = { x: 1, y: 1, hp: 20, mp: 3, lastTown: null, regions: [], visitedTowns: [], gotStarterFeather: true };
 
-function setup() {
-  let ws: Vitals | null = WS;
+function setup(initial: Vitals = WS) {
+  let ws: Vitals | null = initial;
   const notices: Array<string | null> = [];
   const setServerPower = vi.fn();
   const setParty = vi.fn();
@@ -103,6 +103,21 @@ describe('戦闘の読み直し (#1006)', () => {
     expect(setParty).not.toHaveBeenCalled(); // メッセージを読み終えるまでは前のまま
     await act(async () => { await hook.result.current.b.onMessageAdvance(); });
     expect(setParty).toHaveBeenCalledWith(party);
+  });
+
+  // 内部マップ (仮面の峰など) で負けた後も地図が残り、帰還先の座標を峰の中として描いて一歩も動けなかった (D-DEVPLAY-BUGS-004 M-R8)。
+  it.each([
+    ['敗北は フィールドの街へ帰るので地図を外へ戻す', 'lose', undefined, { x: 562, y: 426 }, undefined],
+    ['台本負けは その場に残るので地図はそのまま', 'lose', { scripted: true }, { x: 4, y: 5 }, 'kamen-peak'],
+    ['勝ちは その場に残るので地図はそのまま', 'win', undefined, { x: 4, y: 5 }, 'kamen-peak'],
+  ] as const)('内部マップの決着: %s', async (_name, outcome, story, position, mapId) => {
+    const { hook, start, ws } = setup({ ...WS, mapId: 'kamen-peak' });
+    await start(2);
+    turn.mockResolvedValueOnce({ state: { ...bs(3), outcome, ...(story ? { story } : {}) }, events: [], outcome, awarded: {}, materials: {}, position, token: 'tk' });
+    await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
+    await act(async () => { await hook.result.current.b.onMessageAdvance(); });
+    expect(ws()).toMatchObject(position);
+    expect(ws()!.mapId).toBe(mapId);
   });
 
   // 遭遇の記録が書けなかった (D-MOVE-PERF-002): ターン 0 のまま記録が無いのは「終わっていた」ではない。
