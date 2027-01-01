@@ -1,6 +1,6 @@
 import {
   adminNsidPrefix, adminWorldCollection, AQ_NSID_ROOT, loadAdminWorld, loadStaticWorldMap,
-  type AdminWorldRecordCache, type AdminWorldRecordFetch, type AdminWorldRecordName,
+  type AdminWorldRecordCache, type AdminOnDemandRecordName, type AdminWorldRecordFetch, type AdminWorldRecordName,
 } from '@aozoraquest/core';
 import { getRecord } from './pds';
 import { resolveDidDocument } from './service-auth';
@@ -71,13 +71,25 @@ function kvRecordCache(kv: KVNamespace, nsid: string, pdsCids: Map<AdminWorldRec
   };
 }
 
-/** 管理者 PDS からレコードを読む fetch。DID が解決できなければ throw (呼び出し側は KV へ倒す)。 */
-async function adminRecordFetch(env: WorldAuthoringEnv, nsid: string, pdsCids: Map<AdminWorldRecordName, string>): Promise<AdminWorldRecordFetch> {
+/** 主管理者の repo の場所。解決できなければ throw。 */
+async function primaryAdminRepo(env: WorldAuthoringEnv): Promise<{ did: string; pds: string }> {
   const did = primaryAdminDid(env);
   if (!did) throw new Error('ADMIN_DIDS が未設定');
   const doc = await resolveDidDocument(did);
   const pds = pdsEndpointFromDoc(doc as Parameters<typeof pdsEndpointFromDoc>[0], did);
   if (!pds) throw new Error('管理者の PDS が見つからない');
+  return { did, pds };
+}
+
+/** ふだんは読まない管理データ (節目) を、使うときに 1 回読む (D-BOOKMARK-001)。無ければ null。キャッシュしない。 */
+export async function readOnDemandRecord(env: WorldAuthoringEnv, name: AdminOnDemandRecordName): Promise<unknown> {
+  const { did, pds } = await primaryAdminRepo(env);
+  return (await getRecord(pds, did, adminWorldCollection(adminNsidRoot(env), name), RKEY))?.value ?? null;
+}
+
+/** 管理者 PDS からレコードを読む fetch。DID が解決できなければ throw (呼び出し側は KV へ倒す)。 */
+async function adminRecordFetch(env: WorldAuthoringEnv, nsid: string, pdsCids: Map<AdminWorldRecordName, string>): Promise<AdminWorldRecordFetch> {
+  const { did, pds } = await primaryAdminRepo(env);
   return async (name) => {
     const rec = await getRecord(pds, did, adminWorldCollection(nsid, name), RKEY);
     if (rec?.cid) pdsCids.set(name, rec.cid);

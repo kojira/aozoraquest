@@ -72,6 +72,11 @@ export class ShopError extends Error {
   }
 }
 
+/** 節目の間は街で売り買いできない (D-BOOKMARK-001)。元に戻すと、品やパワーが増えたり消えたりするため。 */
+export function assertNoBookmark(cur: GameState): void {
+  if (cur.bookmark) throw new ShopError('節目を使っている間は、街で うりかいできない', 409, 'bookmark_active');
+}
+
 export interface ShopResult {
   power: number;
   materials: Record<string, number>;
