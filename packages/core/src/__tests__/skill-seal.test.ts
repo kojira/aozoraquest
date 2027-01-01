@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  allyAutoAction, isSkillSealed, playerCombatant, resolveTurn, resolveTurnMulti, setMonsterOverrides, startBattle,
+  allyAutoAction, applyStatus, isSkillSealed, playerCombatant, resolveTurn, resolveTurnMulti, setMonsterOverrides, startBattle,
   type Archetype, type BattleState, type Combatant, type MonsterDef, type StatusInstance,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
@@ -63,6 +63,18 @@ describe('とくぎ封じ', () => {
     const sealed: boolean[] = [];
     for (let t = 0; t < 4; t++) { sealed.push(isSkillSealed(s.player)); s = resolveTurnMulti(s, 'guard', 20 + t); }
     expect(sealed).toEqual([false, true, true, false]);
+  });
+});
+
+describe('とくぎ封じの重ねがけ', () => {
+  it('封じられている間にもう一度かかっても、そのターンに とくぎは戻らない。長さはかけ直した分になる', () => {
+    const s = withStatus(scene(), 1, seal());
+    const c = s.allies![1]!;
+    applyStatus(c, { id: 'skillSeal', turns: 3 });
+    expect(isSkillSealed(c)).toBe(true);
+    let left = 0;
+    for (let n: BattleState = s; isSkillSealed(n.allies![1]!) && left < 9; left++) n = resolveTurnMulti(n, 'guard', 30 + left);
+    expect(left).toBe(4); // かけ直したターン + 3 ターン
   });
 });
 
