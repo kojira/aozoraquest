@@ -101,12 +101,11 @@ function chevrons({ g, t, b, c, rnd }: Pen, dir: 1 | -1): void {
     glow(g, b.x + (rnd(i) - 0.5) * b.r * 2, b.y + dir * b.r * (1 - p * 2), b.r * 0.12, c, env(p, 0.2, 0.5));
   }
 }
-function motes({ g, t, b, rnd }: Pen, n: number, draw: (x: number, y: number, a: number, i: number) => void): void {
+function motes({ t, b, rnd }: Pen, n: number, draw: (x: number, y: number, a: number, i: number) => void): void {
   for (let i = 0; i < n; i++) {
     const p = clamp(t * 1.45 - rnd(i, 2) * 0.45);
     draw(b.x + (rnd(i) - 0.5) * b.r * 2.1 + Math.sin(p * 6 + i) * b.r * 0.1, b.y + b.r * (0.95 - p * 2), env(p, 0.2, 0.55), i);
   }
-  void g;
 }
 function magicCircle(g: G, x: number, y: number, r: number, spin: number, c: string, a: number, flat = 1): void {
   ring(g, x, y, r, r * 0.05, c, a, flat); ring(g, x, y, r * 0.78, r * 0.03, c, a * 0.8, flat);

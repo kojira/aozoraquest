@@ -18,8 +18,9 @@ describe('行ごとのエフェクト (D-SKILLFX-001)', () => {
   it('全体の技は、出すのは 1 回だけ、当たるのは 1 体ごと。間に弱点の行があっても切れない', () => {
     expect(stages([
       ev('ゆうしゃの火炎! Aに9のダメージ', { damage: 9, fx: fire(0) }), ev('弱点を突いた!'),
+      ev('ゆうしゃはとげに2のダメージを受けた!', { damage: 2 }),
       ev('ゆうしゃの火炎! Bに9のダメージ', { damage: 9, fx: fire(1) }),
-    ])).toEqual(['cast>enemy0', 'hit>enemy0', '-', '-', 'hit>enemy1']);
+    ])).toEqual(['cast>enemy0', 'hit>enemy0', '-', '-', '-', 'hit>enemy1']);
   });
   it('別の人が同じ技を使えば、もう一度出す', () => {
     expect(stages([ev('Aの火炎! 9のダメージ', { damage: 9, fx: fire(0) }), ev('Bの火炎! 9のダメージ', { damage: 9, fx: fire(0, { by: { side: 'ally', i: 1 } }) })]))
@@ -29,8 +30,9 @@ describe('行ごとのエフェクト (D-SKILLFX-001)', () => {
     expect(stages([ev('ゆうしゃの突き! しかし かわされた', { damage: 0, fx: fire(0, { miss: true }) }), ev('きかなかった!', { fx: fire(0, { miss: true }) })])).toEqual(['cast>enemy0', '-', '-']);
   });
   it('会心は 1 段はでになる', () => {
-    const [, hit] = battleLineFx([ev('ゆうしゃの火炎! 会心の一撃!! 9のダメージ', { damage: 9, fx: fire(0) })]);
+    const [cast, hit] = battleLineFx([ev('ゆうしゃの火炎! 会心の一撃!! 9のダメージ', { damage: 9, fx: fire(0) })]);
     expect(hit!.look.tier).toBe(fxLookOf(fire(0)).tier + 1);
+    expect(cast!.look.tier).toBe(fxLookOf(fire(0)).tier); // 出す行で先に分からない
   });
 });
 
