@@ -29,6 +29,7 @@ export async function makeEnv(adminNsidEnv: string | null = 'dev', tokenUntil = 
   return { SERVER_DID: 'did:plc:server', OAUTH_CLIENT_PRIVATE_JWK: jwkJson(3), OAUTH_DPOP_PRIVATE_JWK: jwkJson(5), WORKER_DID: 'did:web:edge.test', OAUTH_TOKENS: kv, ...(adminNsidEnv ? { ADMIN_NSID_ENV: adminNsidEnv } : {}) };
 }
 
+const hasFraction = (v: unknown): boolean => (typeof v === 'number' ? !Number.isInteger(v) : !!v && typeof v === 'object' && Object.values(v).some(hasFraction));
 /** サーバー PDS のふり。key = `collection/rkey`。failPut が true を返す put は 500 にする (途中で止まった書き込み)。 */
 export function serverPds(seed: Record<string, unknown> = {}) {
   const store = new Map<string, { value: unknown; cid: string }>(Object.entries(seed).map(([k, v]) => [k, { value: v, cid: `seed-${k}` }]));
@@ -54,10 +55,11 @@ export function serverPds(seed: Record<string, unknown> = {}) {
       const b = JSON.parse(init.body as string) as { collection: string; rkey: string; record: unknown; swapRecord?: string | null };
       touched.add(b.collection);
       await beforePut(b.collection);
+      if (hasFraction(b.record)) return json(400, { error: 'InvalidRequest', message: '整数以外の数値' }); // 本物と同じ (#998)
       if (failPut(b.collection)) return json(500, { error: 'InternalServerError' });
       const k = `${b.collection}/${b.rkey}`, cur = store.get(k);
       if ((b.swapRecord === null && cur) || (typeof b.swapRecord === 'string' && cur?.cid !== b.swapRecord)) return json(400, { error: 'InvalidSwap' });
-      store.set(k, { value: b.record, cid: `c${++n}` });
+      store.set(k, { value: { $type: b.collection, ...(b.record as object) }, cid: `c${++n}` }); // 本物の PDS は $type を足して保存する
       return json(200, { uri: 'at://x', cid: `c${n}` });
     }
     if (url.includes('com.atproto.repo.deleteRecord')) {
