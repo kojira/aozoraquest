@@ -228,7 +228,7 @@ export function WorldBattleControls({
       </div>
 
       {phase === 'input' && allyOrder && (
-        <div data-ally-order-heading style={{ flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
+        <div data-ally-order-heading style={{ position: 'relative', zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
       )}
       {/* 下段: 常に BOTTOM_H の固定高さ */}
       <div ref={bottomRef} style={{ position: 'relative', zIndex: 1, flex: `0 0 ${BOTTOM_H}`, height: BOTTOM_H }}>
