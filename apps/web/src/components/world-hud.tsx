@@ -51,12 +51,12 @@ function Bar({ label, value, max, fill, labelColor }: { label: string; value: nu
 function AllyRows({ allies }: { allies: readonly FieldMember[] }) {
   return (
     <div data-hud-allies style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, auto) auto auto', columnGap: 4, rowGap: 1, alignItems: 'center', fontSize: 10, lineHeight: 1.25, color: '#fff', textShadow: TEXT_SHADOW }}>
-      {allies.map(({ id, c }) => {
+      {allies.map(({ id, c, faceName }) => {
         const down = c.hp <= 0;
         const ratio = c.maxHp > 0 ? c.hp / c.maxHp : 0;
         return (
           <div key={id} data-hud-ally={id} style={{ display: 'contents' }}>
-            <span style={{ display: 'flex' }}>{c.job && <FaceIcon archetype={c.job.archetype} size={12} />}</span>
+            <span style={{ display: 'flex' }}>{c.job && <FaceIcon name={faceName ?? c.name} archetype={c.job.archetype} size={12} />}</span>
             <span style={{ maxWidth: '6em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
             {down ? (
               <span data-hud-ally-down style={{ gridColumn: '3 / 5', color: '#e8566a', fontWeight: 700, whiteSpace: 'nowrap' }}>たおれている</span>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { allyFaceName } from '@/lib/ally-face-name';
 import { partyDefsOf, partyMemberGear, recruitById, withIssuedGear, type HeroClass, type EquipSlot, type GearSelection } from '@aozoraquest/core';
 import { GearModal } from './gear-modal';
 import { equipWithHands } from '@/lib/use-world-shop';
@@ -54,7 +55,7 @@ export function PartyGearModal({ archetype, heroName, heroAvatarUrl, pieces, ref
       setAllyBusy(false);
     }
   };
-  const faces = (w: GearWearer) => (w.who === 'hero' ? { archetype, avatarUrl: heroAvatarUrl } : { archetype: allies.find((a) => a.id === w.who)?.archetype });
+  const faces = (w: GearWearer) => (w.who === 'hero' ? { archetype, avatarUrl: heroAvatarUrl } : { archetype: allies.find((a) => a.id === w.who)?.archetype, faceName: allyFaceName(w.who, party) });
   const whose = allies.length ? { options: wearers.map((w) => ({ who: w.who, name: w.name, ...faces(w) })), current: ally?.id ?? 'hero', onChange: (w: string) => { setAllyErr(null); setWho(w); } } : undefined;
 
   return (

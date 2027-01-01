@@ -5,6 +5,7 @@ import { serverFieldSkill, serverFieldUse, serverItem, type ServerParty, type Se
 import type { FieldMember } from '@/components/field-skill-modal';
 import type { WorldInventory } from '@/lib/use-world-inventory';
 import type { Vitals } from '@/lib/world-view';
+import { allyFaceName } from '@/lib/ally-face-name';
 import { bondUpLines } from '@/lib/bond-view';
 
 const newRkey = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -14,7 +15,7 @@ export function fieldMembers(hero: Combatant | null, heroJob: { archetype: HeroC
   if (!hero || !heroJob) return [];
   const h: Combatant = { ...hero, name: hero.name || 'あなた', hp: Math.min(ws?.hp ?? hero.maxHp, hero.maxHp), mp: Math.min(ws?.mp ?? hero.maxMp, hero.maxMp), job: heroJob };
   const carry = { ...(party.hp ? { hp: party.hp } : {}), ...(party.mp ? { mp: party.mp } : {}) };
-  return [{ id: 'hero', c: h }, ...partyDefsOf(party, recruitById, heroJob.level).map((d) => ({ id: d.id, c: partyMemberCombatant(d, heroJob.level, carry) }))];
+  return [{ id: 'hero', c: h }, ...partyDefsOf(party, recruitById, heroJob.level).map((d) => ({ id: d.id, c: partyMemberCombatant(d, heroJob.level, carry), faceName: allyFaceName(d.id, party) }))];
 }
 
 /** 休んだ party (宿屋・街・そらのはね)。edge の restedParty と同じ決まり: 生きている仲間は全快 (hp/mp を消す)、倒れた仲間 (HP 0) は倒れたまま (D-REVIVE-001)。
