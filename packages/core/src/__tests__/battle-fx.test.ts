@@ -63,6 +63,24 @@ describe('とくぎの行に fx が付く', () => {
     expect(counter.text).toContain('はんげき');
     expect(counter.fx).toBeUndefined();
   });
+  it('反撃のとげが刺さった行には、敵の大技の fx を付けない', () => {
+    const f = field();
+    f.allies[0]!.parrying = true;
+    f.enemies[0]!.statuses = [{ id: 'thorns', turns: 3 }];
+    releaseMonsterCharge(f.enemies[0]!, undefined, { allies: f.allies, one: () => f.allies[0] }, half, f.events);
+    expect(f.events.find((e) => e.text.includes('とげに'))).toMatchObject({ actor: 'monster' });
+    expect(at(f.events)).toEqual(['damage>ally0']);
+  });
+  it('確率の状態が全員に外れても、技を出す行には付く', () => {
+    const e = cast('poet-bind', field(), { targetIndex: 2 }, () => 0.99);
+    expect(e).toHaveLength(1);
+    expect(e[0]!.fx).toMatchObject({ skill: 'poet-bind', cast: true, to: { side: 'enemy', i: 2 } });
+  });
+  it('うちけし: 消えた敵だけに当たり、何も無い敵は miss', () => {
+    const f = field();
+    f.enemies[1]!.statuses = [{ id: 'atkUp', turns: 3 }];
+    expect(cast('support-dispel-all', f).filter((e) => e.fx && !e.fx.cast).map((e) => !!e.fx!.miss)).toEqual([true, false, true]);
+  });
   it('状態異常が乗った行には、その状態が付く', () => {
     const e = cast('ninja-poison-hand', field());
     expect(e.some((x) => x.fx?.kind === 'status' && x.fx.status === 'poison' && x.fx.to.side === 'enemy')).toBe(true);
@@ -85,6 +103,9 @@ describe('敵の技・どうぐ・構え', () => {
     useMonsterDebuff(foe, { name: 'どく', status: 'poison', chance: 1, turns: 2, target: 'all' } as Parameters<typeof useMonsterDebuff>[1], f.allies, half, f.events);
     expect(f.events[0]!.fx).toMatchObject({ cast: true, status: 'poison' });
     expect(at(f.events)).toEqual(['status>ally0', 'status>ally1', 'status>ally2']);
+    f.events.length = 0;
+    useMonsterDebuff(foe, { name: 'どく', status: 'poison', chance: 0, turns: 2, target: 'all' } as Parameters<typeof useMonsterDebuff>[1], f.allies, half, f.events);
+    expect(f.events.filter((e) => e.fx?.miss)).toHaveLength(3); // 前からの毒が残っていても、効かなければ miss
     f.events.length = 0;
     f.allies[1]!.statuses = [{ id: 'defUp', turns: 3 }];
     useMonsterCancel(foe, { name: 'いき', kind: 'buffs' }, f.allies, f.events);

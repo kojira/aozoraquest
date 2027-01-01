@@ -58,13 +58,13 @@ export function fxCast(events: TurnEvent[], spec: FxSpec, target: Combatant | un
   if (target) put(events, events.length - 1, spec, target, by, { cast: true });
 }
 
-/** from 以降に積んだ、by から target への攻撃の行に付ける。反撃・とげ (相手の側の行) には付けない。 */
+/** from 以降に積んだ、by から target への攻撃の行に付ける。反撃・とげ には付けない。 */
 export function fxHits(events: TurnEvent[], from: number, spec: FxSpec, target: Combatant, by: Combatant): void {
   const actor = place(events, by)?.side === 'enemy' ? 'monster' : 'player';
   let any = false;
   for (let i = from; i < events.length; i++) {
     const e = events[i]!;
-    if (e.actor !== actor || e.fx) continue;
+    if (e.actor !== actor || e.fx || e.text.includes('はとげに')) continue; // とげは、刺さる側が攻撃した側でも同じ actor になる
     if (e.damage === undefined) { if (e.text.endsWith('は身をかわした!')) { put(events, i, spec, target, by, { miss: true }); any = true; } continue; }
     put(events, i, spec, target, by, e.damage > 0 ? {} : { miss: true });
     any = true;
@@ -74,7 +74,8 @@ export function fxHits(events: TurnEvent[], from: number, spec: FxSpec, target: 
 
 /** from 以降のはじめの行に付ける (回復・強化・弱体)。 */
 export function fxFirst(events: TurnEvent[], from: number, spec: FxSpec, target: Combatant, by: Combatant): void {
-  const missed = spec.kind === 'status' && !(target.statuses ?? []).some((s) => s.id === spec.status);
+  // 「しかし 〜には きかなかった!」「なにも おこらなかった!」。前からの同じ状態が残っていても、効かなければ miss。
+  const missed = events[from]?.text.startsWith('しかし ') || (spec.kind === 'status' && !(target.statuses ?? []).some((s) => s.id === spec.status));
   put(events, from, spec, target, by, missed ? { miss: true } : {});
 }
 
@@ -90,6 +91,13 @@ export function fxSpecOf(effect: SkillEffect, skill?: string): FxSpec {
     case 'cleanse': return { kind: effect.target === 'oneEnemy' || effect.target === 'allEnemies' ? 'dispel' : 'cleanse', ...id };
     case 'status': return { kind: 'status', status: effect.status, ...id };
   }
+}
+
+/** あとから差し込んだ技の名乗りの行 (events[at]) に付ける。次の行の相手に合わせ、全員に外れて行が無ければ、はじめの効果の相手にする。 */
+export function fxName(events: TurnEvent[], at: number, effect: SkillEffect, target: Combatant | undefined, by: Combatant, skill: string): void {
+  const next = events[at + 1]?.fx;
+  if (next?.skill === skill) events[at]!.fx = { ...next, cast: true };
+  else if (target) put(events, at, fxSpecOf(effect, skill), target, by, { cast: true });
 }
 
 /** とくぎ・どうぐの効果 1 つを target に使ったあと、積まれた行に付ける。 */
