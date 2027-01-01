@@ -23,9 +23,10 @@ function mockKv() {
   const m = new Map<string, string>();
   return { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => { m.set(k, v); }, delete: async (k: string) => { m.delete(k); } } as unknown as KVNamespace;
 }
-export async function makeEnv(): Promise<ResolverEnv> {
+/** serverTokenTtl = サーバーの書き込みの鍵が切れるまで (秒)。1 時間より先を試すときに延ばす。 */
+export async function makeEnv(serverTokenTtl = 3600): Promise<ResolverEnv> {
   const kv = mockKv();
-  await writeServerTokens(kv, { did: SERVER_DID, accessToken: 'AT', refreshToken: 'RT', tokenType: 'DPoP', expiresAt: NOW + 3600, pdsUrl: SERVER_PDS, authServer: 'https://bsky.social', updatedAt: NOW });
+  await writeServerTokens(kv, { did: SERVER_DID, accessToken: 'AT', refreshToken: 'RT', tokenType: 'DPoP', expiresAt: NOW + serverTokenTtl, pdsUrl: SERVER_PDS, authServer: 'https://bsky.social', updatedAt: NOW });
   return { OAUTH_CLIENT_PRIVATE_JWK: jwkJson(3), OAUTH_DPOP_PRIVATE_JWK: jwkJson(5), SERVER_DID, WORKER_DID: 'did:web:edge.aozoraquest.app', OAUTH_TOKENS: kv };
 }
 
