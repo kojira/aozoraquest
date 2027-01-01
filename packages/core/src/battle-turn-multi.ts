@@ -3,6 +3,7 @@
  * (battle.ts から責務ごとに分割。公開 API は battle.ts から再エクスポート)
  */
 
+import { fxFirst } from './battle-fx.js';
 import { SKILLS, runSkillMulti } from './skills.js';
 import { downed, resolveTargets, type CombatSides } from './combat-target.js';
 import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
@@ -76,6 +77,7 @@ function multiEnemyAct(enemy: Combatant, allies: Combatant[], enemies: Combatant
     const before = enemy.hp;
     enemy.hp = Math.min(enemy.maxHp, enemy.hp + healed);
     events.push({ actor: 'monster', text: `${enemy.name}は${def?.healName ?? 'きずをいやす'}! HPが${enemy.hp - before}回復。` });
+    fxFirst(events, events.length - 1, { kind: 'heal' }, enemy, enemy);
     return;
   }
   if (action === 'cast' && def?.spell) {
@@ -112,6 +114,7 @@ function partyMemberAct(actor: Combatant, index: number, state: BattleState, sid
     if (def.parry) {
       actor.parrying = true;
       events.push({ actor: 'player', text: `${actor.name}は${skill.name}の構え!` });
+      fxFirst(events, events.length - 1, { kind: 'stance', skill: skill.kind }, actor, actor);
       return;
     }
     runSkillMulti(
@@ -201,6 +204,7 @@ export function resolveTurnMulti(
   if (cmd === 'skill' && SKILLS[selectedSkill.kind]?.parry) {
     player.parrying = true;
     events.push({ actor: 'player', text: `${player.name}は${selectedSkill.name}の構え!` });
+    fxFirst(events, events.length - 1, { kind: 'stance', skill: selectedSkill.kind }, player, player);
   }
 
   // にげる (味方全員で離脱)
@@ -288,6 +292,7 @@ export function resolveTurnMulti(
         state.herbsUsed += 1;
         const whose = to === player ? '' : `${to.name}の`;
         events.push({ actor: 'player', text: `${player.name}はやくそうを使った! ${whose}HPが${heal}回復。` });
+        fxFirst(events, events.length - 1, { kind: 'heal' }, to, player);
       } else if (cmd === 'tonic') {
         const to = heroAlly();
         const gain = Math.round(to.maxMp * t.tonicMpRatio);
@@ -296,6 +301,7 @@ export function resolveTurnMulti(
         state.tonicsUsed += 1;
         const text = to === player ? `${player.name}はそらのしずくを飲んだ! MPが${gain}回復。` : `${player.name}は${to.name}に そらのしずくを飲ませた! MPが${gain}回復。`;
         events.push({ actor: 'player', text });
+        fxFirst(events, events.length - 1, { kind: 'mp' }, to, player);
       } else if (cmd === 'item') {
         useBattleItem(state, itemId!, sides, heroTargetIndex(), rng, events, heroPickIndex());
       }

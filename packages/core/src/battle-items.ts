@@ -4,6 +4,7 @@
  * とくぎと同じものを使う。1v1 (resolveTurn) と群れ (resolveTurnMulti) の両方がここを呼ぶ。
  */
 
+import { fxEffect } from './battle-fx.js';
 import { EFFECT_HANDLERS, SKILLS, effectTarget, type SkillEffect } from './skills.js';
 import { downed, resolveTargets, type CombatSides, type SkillTarget } from './combat-target.js';
 import { itemTargetsDownAlly } from './revive.js';
@@ -99,6 +100,7 @@ export function useBattleItem(
       EFFECT_HANDLERS[effect.kind](effect, {
         attacker: player, defender: target, rng, events, skillName: name, actorSide: 'player', engine: ITEM_ENGINE,
       });
+      fxEffect(events, before, effect, target, player);
       // 状態付与が確率で外れると statusHandler は何も出さない。相手に効かなかったことを伝える。
       if (effect.kind === 'status' && effect.target !== 'self' && events.length === before && target.hp > 0) {
         events.push({ actor: 'player', text: `しかし ${target.name}には きかなかった!` });

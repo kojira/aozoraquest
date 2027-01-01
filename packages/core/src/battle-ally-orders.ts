@@ -5,6 +5,7 @@
  * - MP 不足・どうぐ切れ は主人公と同じく「たたかう」に落とす。どうぐ・やくそう・しずく は共有の在庫から行動順に減らす
  * (公開 API は battle.ts から再エクスポート)
  */
+import { fxFirst } from './battle-fx.js';
 import { SKILLS, runSkillMulti } from './skills.js';
 import { downed, resolveTargets, type CombatSides } from './combat-target.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
@@ -78,6 +79,7 @@ export function runAllyOrder(actor: Combatant, pinned: PinnedOrder, state: Battl
     if (def.parry) {
       actor.parrying = true;
       events.push({ actor: 'player', text: `${actor.name}は${skill!.name}の構え!` });
+      fxFirst(events, events.length - 1, { kind: 'stance', skill: skill!.kind }, actor, actor);
       return;
     }
     runSkillMulti(def, actor, sides, (defender) => ({ attacker: actor, defender, rng, events, skillName: skill!.name, actorSide: 'player', engine: { doAttack, doMagic } }),
@@ -88,12 +90,14 @@ export function runAllyOrder(actor: Combatant, pinned: PinnedOrder, state: Battl
     state.herbs -= 1;
     state.herbsUsed += 1;
     events.push({ actor: 'player', text: `${actor.name}はやくそうを使った! ${mate === actor ? '' : `${mate.name}の`}HPが${heal}回復。` });
+    fxFirst(events, events.length - 1, { kind: 'heal' }, mate, actor);
   } else if (cmd === 'tonic') {
     const gain = Math.round(mate.maxMp * BATTLE_TUNING.tonicMpRatio);
     mate.mp = Math.min(mate.maxMp, mate.mp + gain);
     state.tonics -= 1;
     state.tonicsUsed += 1;
     events.push({ actor: 'player', text: `${actor.name}は${mate === actor ? '' : `${mate.name}に `}そらのしずくを${mate === actor ? '飲んだ' : '飲ませた'}! MPが${gain}回復。` });
+    fxFirst(events, events.length - 1, { kind: 'mp' }, mate, actor);
   } else if (cmd === 'item') {
     useBattleItem(state, order.itemId!, sides, foeIndex, rng, events, mateIndex, actor);
   }

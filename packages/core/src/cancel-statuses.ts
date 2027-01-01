@@ -6,6 +6,7 @@
  * - 弱体を消す: 味方は今までの浄化 (cleanse。めざましのすず・浄化・払串)、敵は「みぶるい」(MonsterDebuff.cancel 'ailments')。
  * 消えたら 1 行「〜の 守りの光が かき消された!」(補助の じゅもん は とくぎ名、ほかは状態の名前)。
  */
+import { fxCast, fxFirst } from './battle-fx.js';
 import { type Combatant } from './battle-combatant.js';
 import { type TurnEvent } from './battle-state.js';
 import { AILMENT_IDS, STATUS_REGISTRY, type StatusId, type StatusInstance } from './statuses.js';
@@ -63,7 +64,13 @@ export function pickMonsterCancel(def: MonsterDef | undefined, self: Combatant, 
 export function useMonsterCancel(enemy: Combatant, c: MonsterCancel, allies: readonly Combatant[], events: TurnEvent[], group?: readonly Combatant[], pay = true): void {
   if (pay) enemy.mp = Math.max(0, enemy.mp - BATTLE_TUNING.monsterDebuffMpCost);
   events.push({ actor: 'monster', text: `${enemy.name}の ${c.name}!` });
+  fxCast(events, { kind: c.kind === 'ailments' ? 'cleanse' : 'dispel' }, c.kind === 'ailments' ? enemy : allies.find((a) => a.hp > 0), enemy);
   let n = 0;
-  for (const k of kindsOf(c.kind)) for (const t of cancelTargets(k, enemy, allies, group)) n += cancelStatuses(t, k, events, 'monster');
+  for (const k of kindsOf(c.kind)) for (const t of cancelTargets(k, enemy, allies, group)) {
+    const from = events.length;
+    const gone = cancelStatuses(t, k, events, 'monster');
+    if (gone) fxFirst(events, from, { kind: k === 'buffs' ? 'dispel' : 'cleanse' }, t, enemy);
+    n += gone;
+  }
   if (n === 0) events.push({ actor: 'monster', text: 'しかし なにも おこらなかった!' });
 }

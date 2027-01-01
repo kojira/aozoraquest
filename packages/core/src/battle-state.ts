@@ -3,6 +3,7 @@
  * (battle.ts から責務ごとに分割。公開 API は battle.ts から再エクスポート)
  */
 
+import { trackFxSides, type TurnFx } from './battle-fx.js';
 import { type Archetype, type StatArray } from './types.js';
 import { type GearSelection } from './equipment.js';
 import { type CombatSides } from './combat-target.js';
@@ -54,6 +55,8 @@ export interface TurnEvent {
   nextPhase?: true;
   /** 変身の場面の行 (D-FINALE-FORM-001): quiet 静まる → rise 前ぶれ → change 姿が変わる → done 変わった後。 */
   transform?: TransformStage;
+  /** この行の技が、だれに当たったか (D-SKILLFX-001)。画面のエフェクト用。ふつうのこうげきには無い。 */
+  fx?: TurnFx;
 }
 
 export interface BattleState {
@@ -144,6 +147,7 @@ export function hpRecordingEvents(sides: () => CombatSides): TurnEvent[] {
     return events.length;
   };
   Object.defineProperty(events, 'push', { value: push });
+  trackFxSides(events, sides);
   return events;
 }
 
