@@ -7,7 +7,7 @@
  */
 import type { Agent } from '@atproto/api';
 import { allNpcs, GEAR_SLOTS, gameQuestById, LXM, npcTown } from '@aozoraquest/core';
-import { getRecord, putRecord } from './atproto';
+import { getRecord, getRecordWithCid, putRecord } from './atproto';
 import { COL } from './collections';
 import type { GearRefs } from './gear';
 import { callEdge, serverState, type ServerGameState } from './world-server';
@@ -27,10 +27,11 @@ const call = <T>(agent: Agent, lxm: string, op: string, body: unknown = {}) => c
 export const listBookmarks = async (agent: Agent): Promise<BookmarkSummary[]> => (await call<{ bookmarks: BookmarkSummary[] }>(agent, LXM.bookmarkList, 'list')).bookmarks;
 export const bookmarkStatus = (agent: Agent) => call<BookmarkStatus>(agent, LXM.bookmarkStatus, 'status');
 
-const readCopy = (agent: Agent, did: string) => getRecord<LocalCopy>(agent, did, COL.world, COPY_RKEY);
+const readCopy = (agent: Agent, did: string) => getRecordWithCid<LocalCopy>(agent, did, COL.world, COPY_RKEY);
+const OVERLAPPED = 'ほかのタブの操作と重なりました。もう一度押してください';
 
-/** 本人の記録を控える。もう節目にいるなら、ある控えをそのまま使う。 */
-async function keepLocal(agent: Agent, did: string): Promise<void> {
+/** 本人の記録を控えて、控えの CID を返す。もう節目にいるなら、ある控えをそのまま使う。 */
+async function keepLocal(agent: Agent, did: string): Promise<string> {
   const before = await bookmarkStatus(agent);
   const [world, gear] = await Promise.all([
     getRecord<Record<string, unknown>>(agent, did, COL.world, 'self'),
@@ -38,14 +39,17 @@ async function keepLocal(agent: Agent, did: string): Promise<void> {
   ]);
   // 読んでいる間にほかのタブが移った・戻したなら、読んだものが元の記録とは限らない。
   const after = await bookmarkStatus(agent);
-  if (before.active?.at !== after.active?.at) throw new Error('ほかのタブの操作と重なりました。もう一度押してください');
+  if (before.active?.at !== after.active?.at) throw new Error(OVERLAPPED);
   if (after.active) {
-    if (!(await readCopy(agent, did))) throw new Error('地図のメモと装備の控えが見つかりません。先に「元のデータに戻す」を押してください');
-    return;
+    const kept = await readCopy(agent, did);
+    if (!kept?.cid) throw new Error('地図のメモと装備の控えが見つかりません。先に「元のデータに戻す」を押してください');
+    return kept.cid;
   }
   const savedAt = new Date().toISOString();
   await putRecord(agent, COL.world, COPY_RKEY, { world, gear, savedAt });
-  if ((await readCopy(agent, did))?.savedAt !== savedAt) throw new Error('地図のメモと装備を控えられなかったので、止めました');
+  const saved = await readCopy(agent, did);
+  if (!saved?.cid || saved.value.savedAt !== savedAt) throw new Error('地図のメモと装備を控えられなかったので、止めました');
+  return saved.cid;
 }
 
 /** 節目の地図のメモ: 済んだ依頼の町と最後の町を、訪れたことにする。 */
@@ -73,11 +77,16 @@ export function bookmarkGearRefs(id: string, pieces: ServerGameState['pieces']):
 export async function applyBookmark(agent: Agent, did: string, id: string): Promise<void> {
   announceBookmarkChange();
   await loadAuthoredWorld(); // 読めないなら、何か変える前に止まる
-  await keepLocal(agent, did);
+  const copyCid = await keepLocal(agent, did);
   await call(agent, LXM.bookmarkApply, 'apply', { id });
   const { state } = await serverState(agent);
-  await putRecord(agent, COL.world, 'self', bookmarkWorldRecord(state));
-  await putRecord(agent, COL.gear, 'self', { ...bookmarkGearRefs(id, state.pieces), updatedAt: new Date().toISOString() });
+  // 上書きする直前に、控えが自分の確かめたもののままか見る (ほかのタブが戻した・取り直したなら触らない)。
+  const overwrite = async (collection: string, record: object) => {
+    if ((await readCopy(agent, did))?.cid !== copyCid) throw new Error(OVERLAPPED);
+    await putRecord(agent, collection, 'self', record);
+  };
+  await overwrite(COL.world, bookmarkWorldRecord(state));
+  await overwrite(COL.gear, { ...bookmarkGearRefs(id, state.pieces), updatedAt: new Date().toISOString() });
   announceBookmarkChange();
 }
 
@@ -91,12 +100,12 @@ export async function restoreBookmark(agent: Agent, did: string): Promise<{ loca
   // サーバーの控えが無ければサーバーが断る。本人の記録だけ先に戻さない。
   const copy = active && hasBackup ? await readCopy(agent, did) : null;
   if (copy) {
-    await putBack(agent, did, COL.world, copy.world);
-    await putBack(agent, did, COL.gear, copy.gear);
+    await putBack(agent, did, COL.world, copy.value.world);
+    await putBack(agent, did, COL.gear, copy.value.gear);
   }
   await call(agent, LXM.bookmarkRestore, 'restore');
-  // 残っても、次に節目へ移るときに取り直すので、消せなくても失敗にしない。
-  await agent.com.atproto.repo.deleteRecord({ repo: did, collection: COL.world, rkey: COPY_RKEY }).catch((e: unknown) => console.warn('[bookmark] copy cleanup failed', e));
+  // 読んだときのままの控えだけを消す (ほかのタブが取り直した控えは残す)。残っても次に移るときに取り直すので、失敗にしない。
+  if (copy?.cid) await agent.com.atproto.repo.deleteRecord({ repo: did, collection: COL.world, rkey: COPY_RKEY, swapRecord: copy.cid }).catch((e: unknown) => console.warn('[bookmark] copy cleanup failed', e));
   announceBookmarkChange();
   return { localRestored: !active || copy !== null };
 }
