@@ -19,7 +19,7 @@ const town = worldOverlay().towns[0]!;
 const OLD = { mapId: 'test-cave', x: 4, y: 7 };
 const bm: BookmarkDef = {
   id: 'test-a', name: 'テスト', description: 'ためし', level: 3, gearGrade: 1, allies: [], flags: [], questsDone: [], activeQuests: [], keyItems: {}, openedSpots: [],
-  position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y }, adventurerRank: 1, battleWins: 0, power: 0, items: {},
+  position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y }, adventurerRank: 1, bond: 0, battleWins: 0, power: 0, items: {},
 };
 /** 移る前は条件がすべてそろっていた人。 */
 const before = GS({ ...OLD, flags: ['heard'], materials: { 'sky-dew': 1 }, activeQuests: [{ id: 'q-talk', progress: 0 }] });

@@ -1,7 +1,7 @@
 /** 節目 (D-BOOKMARK-001)。データはすべて作り物。 */
 import { describe, expect, it } from 'vitest';
 import {
-  bookmarkProgress, bookmarkWorldIssue, canEquip, EQUIPMENT_BY_ID, isGeneratedRecruitId, jobGradeSet, jobLevelFromXp, MAX_FLAGS, MAX_OPENED_SPOTS,
+  BOND_TUNING, bookmarkProgress, bookmarkWorldIssue, canEquip, EQUIPMENT_BY_ID, isGeneratedRecruitId, jobGradeSet, jobLevelFromXp, MAX_FLAGS, MAX_OPENED_SPOTS,
   partyDefsOf, validateBookmarks, worldOverlay, type BookmarkDef,
 } from '../index.js';
 
@@ -11,7 +11,7 @@ const bm = (over: Partial<BookmarkDef> = {}): BookmarkDef => ({
   allies: [{ name: 'アル', archetype: 'warrior', line: 'いこう。' }, { name: 'ベル', archetype: 'mage', line: 'はい。' }],
   flags: ['test_a', 'test_b'], questsDone: [], activeQuests: [], keyItems: {}, openedSpots: ['spot-a'],
   position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y },
-  adventurerRank: 3, battleWins: 40, power: 200, items: { herb: 3 }, ...over,
+  adventurerRank: 3, bond: 60, battleWins: 40, power: 200, items: { herb: 3 }, ...over,
 });
 const many = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
 
@@ -28,6 +28,8 @@ describe('節目の検証', () => {
     ['ランクで連れていけない人数', { adventurerRank: 2 }, /人数/],
     ['無い職', { allies: [{ name: 'x', archetype: 'nobody' as never, line: 'x' }] }, /職/],
     ['同じフラグの重なり', { flags: ['test_a', 'test_a'] }, /重複/],
+    ['上限を超えるきずな', { bond: BOND_TUNING.max + 1 }, /きずな/],
+    ['きずなの欄が無い', { bond: undefined as never }, /きずな/],
     ['小数のパワー (PDS が拒む)', { power: 1.5 }, /パワー/],
   ])('%s は断る', (_n, over, msg) => {
     expect(() => validateBookmarks([bm(over)])).toThrow(msg);
@@ -58,6 +60,12 @@ describe('節目から進み具合を作る', () => {
     expect(p.pieces.map((x) => x.itemId).sort()).toEqual([...worn].sort());
     expect(new Set(p.pieces.map((x) => x.rkey)).size).toBe(p.pieces.length);
     expect(Object.values(p.gearSel).map((v) => v.id).sort()).toEqual(jobGradeSet('warrior', 2).sort());
+  });
+
+  it('きずなを連れている全員に入れる。0 なら欄を作らない (きずなの付いていない仲間と同じ形)', () => {
+    const p = bookmarkProgress(bm(), 'warrior').party!;
+    expect(p.bond).toEqual(Object.fromEntries(p.ids.map((id) => [id, 60])));
+    expect(bookmarkProgress(bm({ bond: 0 }), 'warrior').party).not.toHaveProperty('bond');
   });
 
   it('診断の無い人は見習いのまま、見習いが着られる品だけを着る', () => {

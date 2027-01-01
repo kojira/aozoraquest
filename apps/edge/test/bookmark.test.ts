@@ -1,6 +1,6 @@
 /** 節目の適用・控え・戻す (D-BOOKMARK-001)。データはすべて作り物。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LXM, MAX_FLAGS, worldOverlay, type BookmarkDef, type StoryBattleDef } from '@aozoraquest/core';
+import { BOND_TUNING, LXM, MAX_FLAGS, worldOverlay, type BookmarkDef, type StoryBattleDef } from '@aozoraquest/core';
 import { applyBookmark, bookmarkStatus, restoreBookmark } from '../src/bookmark';
 import { handleReset, handleTurn, sealEncounter } from '../src/battle-resolver';
 import { readGuard } from '../src/battle-guard';
@@ -8,6 +8,7 @@ import { resetGuardCache } from '../src/battle-guard-cache';
 import { normalizeState, readModifyWrite, readModifyWriteInPlace, readState, rkeyForDid, type GameState } from '../src/game-state';
 import { marketBuy } from '../src/market-buy';
 import { marketList } from '../src/market';
+import { handlePartyMode } from '../src/party-orders-route';
 import { handleRequest, type Env } from '../src/router';
 import { encodeRecordNumbers } from '../src/record-numbers';
 import { resetAuthoredWorldCache } from '../src/world-authoring';
@@ -20,7 +21,7 @@ const KEY = `${BACKUP}/${rkeyForDid(DID)}`;
 const town = worldOverlay().towns[0]!;
 const bm = (over: Partial<BookmarkDef> = {}): BookmarkDef => ({
   id: 'test-a', name: 'テスト', description: 'ためし', level: 11, gearGrade: 2, allies: [], flags: ['test_a'], questsDone: [], activeQuests: [],
-  keyItems: {}, openedSpots: ['spot-a'], position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y }, adventurerRank: 1, battleWins: 4, power: 200, items: { herb: 3 }, ...over,
+  keyItems: {}, openedSpots: ['spot-a'], position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y }, adventurerRank: 1, bond: 0, battleWins: 4, power: 200, items: { herb: 3 }, ...over,
 });
 /** PDS にある元の状態 ($type が付き、小数は ~n: の文字列)。知らない欄・パーティも含む。 */
 const ORIGINAL = encodeRecordNumbers(GS({ power: 77, jobXp: { warrior: 12.5 }, materials: { herb: 1, 'kotodama-pen': 1 }, flags: ['own'], carryHp: 5, party: { ids: [] }, ...({ unknownField: { a: 1 }, $type: GS_COL } as object) }));
@@ -295,6 +296,15 @@ describe('節目 (D-BOOKMARK-001)', () => {
     pds.store.delete(KEY);
     await expect(apply(bm({ id: 'test-b' }))).rejects.toMatchObject({ code: 'bookmark_backup_missing' });
     expect((await readGuard(env, DID))?.guard.battleId).toBe(marked.battleId);
+  });
+
+  it('きずなが上限の節目では、仲間に「めいれい」を選べる。0 なら選べない', async () => {
+    const ally = { adventurerRank: 2, allies: [{ name: 'アル', archetype: 'warrior' as const, line: 'いこう。' }] };
+    const command = async () => handlePartyMode(env, DID, (await current()).party!.ids[0], 'manual', NOW + 1, 'app.aozoraquest.dev');
+    await apply(bm({ ...ally, bond: 0 }));
+    await expect(command()).rejects.toMatchObject({ code: 'bond_too_low' });
+    await apply(bm({ ...ally, bond: BOND_TUNING.max }));
+    expect(Object.values((await command()).party.mode!)).toEqual(['manual']);
   });
 
   it('節目の間は「はじめから」を断り、戻した後はできる', async () => {

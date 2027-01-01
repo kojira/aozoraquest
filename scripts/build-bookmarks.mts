@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  ARCHETYPES, bookmarkProgress, bookmarkWorldIssue, ITEMS, jobLevelFromXp, loadAdminWorld, NOVICE_ID, npcTown, pendingScenario, regionOf, tierForRegion, tierRecommend, validateBookmarks,
+  ARCHETYPES, BOND_TUNING, bookmarkProgress, bookmarkWorldIssue, ITEMS, jobLevelFromXp, loadAdminWorld, NOVICE_ID, npcTown, pendingScenario, questBondPoints, regionOf, tierForRegion, tierRecommend, validateBookmarks,
   type BookmarkAlly, type BookmarkDef,
 } from '../packages/core/src/index.js';
 import { besidePlace, canWalkToTown, settle, startWalk, targetNpc, targetOpen, Walker, type Place, type Target } from './bookmark-walk.mjs';
@@ -20,6 +20,8 @@ interface Stop {
   adventurerRank: number; battleWins: number; power: number; items: Record<string, number>;
   /** 連れていく人数 (設定の allies の先頭から)。 */
   allies: number;
+  /** 省略したら bondEstimate で見積もる。 */
+  bond?: number;
   /** 省略したら町の帯から。 */
   tier?: number;
   /** 省略したら相手の隣・相手のいる町。 */
@@ -43,6 +45,15 @@ const rows: string[] = [];
 const problems: string[] = [];
 const bookmarks: BookmarkDef[] = [];
 let tier = 1;
+/** 仲間ごとの、加わったとき (その人がはじめて入った節目) の勝った回数と済んだ依頼。 */
+const joined: Array<{ battleWins: number; questsDone: string[] }> = [];
+/** きずなの見積もり。加わってから勝った回数 × 1 + 済んだ依頼の点 (1 人ずつ上限で止める) を、連れている人数で平均する。 */
+function bondEstimate(allies: number, battleWins: number, questsDone: string[]): number {
+  while (joined.length < allies) joined.push({ battleWins, questsDone });
+  const each = joined.slice(0, allies).map((j) => Math.min(BOND_TUNING.max,
+    (battleWins - j.battleWins) * BOND_TUNING.battle + questsDone.filter((id) => !j.questsDone.includes(id)).reduce((sum, id) => sum + questBondPoints(id), 0)));
+  return each.length ? Math.floor(each.reduce((a, n) => a + n, 0) / each.length) : 0;
+}
 for (const stop of config.stops) {
   const fail = (why: string) => { problems.push(`${stop.id}: ${why}`); };
   const reached = new Walker().reach(startWalk(), stop.target);
@@ -59,10 +70,11 @@ for (const stop of config.stops) {
   for (const [id, n] of Object.entries(stop.items)) items[id] = Math.max(items[id] ?? 0, n);
   const walk = settle({ ...reached, items }, Object.fromEntries(ARCHETYPES.map((j) => [j, level])));
   const pick = (key: boolean) => Object.fromEntries(Object.entries(items).filter(([id]) => (ITEMS[id]?.key === true) === key));
+  const estimated = bondEstimate(stop.allies, stop.battleWins, walk.questsDone);
   const b: BookmarkDef = {
     id: stop.id, name: stop.name, description: stop.description, level, gearGrade: grade, allies: config.allies.slice(0, stop.allies),
     flags: walk.flags, questsDone: walk.questsDone, activeQuests: [], keyItems: pick(true), openedSpots: walk.openedSpots,
-    position: { ...position }, lastTown: { x: lastTown.x, y: lastTown.y }, adventurerRank: stop.adventurerRank, battleWins: stop.battleWins, power: stop.power, items: pick(false),
+    position: { ...position }, lastTown: { x: lastTown.x, y: lastTown.y }, adventurerRank: stop.adventurerRank, bond: stop.bond ?? estimated, battleWins: stop.battleWins, power: stop.power, items: pick(false),
   };
   bookmarks.push(b);
 
@@ -87,14 +99,15 @@ for (const stop of config.stops) {
   if (!beside) fail('相手の隣にいない');
   if (!exit) fail('歩いて町へ出られない');
   const ok = (v: boolean) => (v ? '○' : '×');
-  rows.push(`| ${stop.name} | ${'quest' in stop.target ? `依頼 ${stop.target.quest}` : `戦闘 ${stop.target.battle}`} | ${level} | ${grade} | ${b.adventurerRank} | ${b.allies.length} | ${b.flags.length} | ${b.questsDone.length} | ${position.mapId} (${position.x},${position.y}) | ${ok(open)} | ${ok(beside)} | ${notices} | ${ok(exit)} |`);
+  rows.push(`| ${stop.name} | ${'quest' in stop.target ? `依頼 ${stop.target.quest}` : `戦闘 ${stop.target.battle}`} | ${level} | ${grade} | ${b.adventurerRank} | ${b.allies.length} | ${b.bond} | ${b.flags.length} | ${b.questsDone.length} | ${position.mapId} (${position.x},${position.y}) | ${ok(open)} | ${ok(beside)} | ${notices} | ${ok(exit)} |`);
 }
 validateBookmarks(bookmarks);
 writeFileSync(args.report, [
   '# 節目の一覧の確認', '',
-  '| 節目 | 次に始めるもの | Lv | 装備の段 | ランク | 仲間 | フラグ | 済んだ依頼 | 場所 | 始められる | 相手の隣 | 古いお知らせ | 歩いて町へ出られる |',
-  '|---|---|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
-  '古いお知らせは、16 職と見習いの全部で数えたうちの最大。', '', problems.length ? `## 通らなかったもの\n\n${problems.map((p) => `- ${p}`).join('\n')}` : '全部通った。', '',
+  '| 節目 | 次に始めるもの | Lv | 装備の段 | ランク | 仲間 | きずな | フラグ | 済んだ依頼 | 場所 | 始められる | 相手の隣 | 古いお知らせ | 歩いて町へ出られる |',
+  '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
+  '古いお知らせは、16 職と見習いの全部で数えたうちの最大。', '',
+  `きずなの計算: 仲間ごとに「加わってから勝った回数 × ${BOND_TUNING.battle} + その間に済んだ依頼 (本編 ${BOND_TUNING.mainQuest}・ほか ${BOND_TUNING.sideQuest})」を足し (1 人の上限 ${BOND_TUNING.max})、連れている人数で平均して切り捨てる。加わった時期は、その人がはじめて入った節目とする。負け・にげる・回復で上がるぶんは数えない。設定に bond があればその値を使う (${config.stops.filter((s) => s.bond !== undefined).map((s) => `${s.name}: ${s.bond}`).join('、') || 'なし'})。`, '', problems.length ? `## 通らなかったもの\n\n${problems.map((p) => `- ${p}`).join('\n')}` : '全部通った。', '',
 ].join('\n'));
 if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
 writeFileSync(args.out, `${JSON.stringify({ bookmarks }, null, 2)}\n`);
