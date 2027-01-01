@@ -25,8 +25,8 @@ describe('位置の署名が切れたあとの移動', () => {
   afterEach(() => { globalThis.fetch = orig; setInteriors(null, null); });
 
   /** NOW に (x,y) で署名をもらい、state は savedAt に保存の位置で書かれている。 */
-  async function world(savedAt: number, over: Partial<GameState> = {}) {
-    const env = await makeEnv();
+  async function world(savedAt: number, over: Partial<GameState> = {}, serverTokenTtl?: number) {
+    const env = await makeEnv(serverTokenTtl);
     const m = resolverMock({ diagnosis: DIAG, gameState: GS({ ...SAVED, updatedAt: iso(savedAt), ...over }) });
     globalThis.fetch = m.fn;
     const token = (x: number, y: number, iat = NOW) => signPosition(env, { did: USER, mapId: CAVE, x, y, counter: 1, iat });
@@ -75,9 +75,12 @@ describe('位置の署名が切れたあとの移動', () => {
   });
 
   it('上限の時間を過ぎた署名・署名の合わないトークンは、動かさず保存の位置を返す', async () => {
-    const w = await world(NOW - 60);
+    // 書き込みの鍵はまだ有効。保存に失敗したせいではなく、上限で断っていることを見る。
+    const w = await world(NOW - 60, {}, POSITION_RESUME_MAX_SEC * 2);
+    const saved = w.cid();
     const late = await handleMove(w.env, USER, -1, 0, w.token(5, 3), NOW + POSITION_RESUME_MAX_SEC + 1);
     expect(late).toMatchObject({ ...SAVED, resynced: true });
+    expect(w.cid()).toBe(saved);
     const forged = await handleMove(w.env, USER, -1, 0, `${w.token(5, 3)}x`, NOW + 1);
     expect(forged).toMatchObject({ ...SAVED, resynced: true });
   });
