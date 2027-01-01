@@ -100,7 +100,7 @@ describe('WorldBattleControls 行ごとの HP (#764)', () => {
   it('ダメージの 行で 自分の HP と 敵の HP が その時点の 値に なり、そこで 揺れる', () => {
     render(<WorldBattleControls state={hpState()} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
     const step = () => { finishTyping(); fireEvent.click(layer()!); finishTyping(); };
-    const sprite = () => document.querySelector('svg')!.parentElement!;
+    const sprite = () => document.querySelector('[data-foe-art]')!;
     finishTyping();
     // 1 行目「ゆうしゃのこうげき!」: まだ 前の HP
     expect(enemyHp()).toBe('30 / 30');
