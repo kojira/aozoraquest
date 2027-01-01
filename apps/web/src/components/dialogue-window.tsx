@@ -46,6 +46,11 @@ function choicesShown(lines: readonly DialogueLine[], st: DialogueState, choices
   return !!choices && choices.length > 0 && !st.done && st.index === lines.length - 1 && lineComplete(lines, st);
 }
 
+/** 窓の下に、まだ見えていない続きがあるか。 */
+function hasMoreBelow(body: HTMLElement): boolean {
+  return body.scrollTop + body.clientHeight < body.scrollHeight - 1;
+}
+
 /** 段ごとに一過性演出の鍵を変える (同じ index でも段が変われば再生し直す)。 */
 const stepIds = new WeakMap<object, number>();
 let nextStepId = 0;
@@ -133,25 +138,26 @@ export function DialogueWindow({
   const onMap = anchor === 'map';
 
   useEffect(() => {
-    if (onMap && bodyRef.current) bodyRef.current.scrollTop = 0;
-  }, [onMap, st.index, step]);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [st.index, step]);
 
-  // 選択肢が窓に収まらず下に隠れているか (ぼかし + ▼ を出す)。スクロール・窓の大きさ・選択肢が変わるたびに測り直す。
+  // 全文を出したセリフ (M-S4) や選択肢が窓に収まらず下に隠れているか (ぼかし + ▼ を出す)。スクロール・窓の大きさ・選択肢が変わるたびに測り直す。
   // 中身の段 (選択肢の並び) の大きさも見る。Web フォントが後から読み込まれると窓の大きさは同じまま中身の高さだけ
   // 変わり、いちばん下まで見ているのに ▼ が残っていた (D-E2E-FLAKY-003)。
   const [moreBelow, setMoreBelow] = useState(false);
   const choicesAsked = choicesShown(lines, st, choices);
+  const textShown = !st.done && lineComplete(lines, st);
   useEffect(() => {
     const body = bodyRef.current;
-    if (!body || !choicesAsked) { setMoreBelow(false); return; }
-    const measure = () => setMoreBelow(body.scrollTop + body.clientHeight < body.scrollHeight - 1);
+    if (!body || !textShown) { setMoreBelow(false); return; }
+    const measure = () => setMoreBelow(hasMoreBelow(body));
     measure();
     body.addEventListener('scroll', measure, { passive: true });
     const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     resize?.observe(body);
     for (const child of Array.from(body.children)) resize?.observe(child);
     return () => { body.removeEventListener('scroll', measure); resize?.disconnect(); };
-  }, [choicesAsked, choices]);
+  }, [textShown, st.index, step, choicesAsked, choices]);
 
   // 会話中にTabで背後のもちもの/移動UIへ抜けない。
   useEffect(() => {
@@ -214,6 +220,13 @@ export function DialogueWindow({
     e?.stopPropagation();
     if (busy || (choosingRef.current && Object.is(choosingRef.current.step, step))) return;
     if (choicesShown(lines, st, choices)) return;
+    // 長いセリフの続きが窓の下に残っていれば、次の行より先にそこを見せる (M-S4)。1 行ぶん重ねて送る。
+    const body = bodyRef.current;
+    if (body && lineComplete(lines, st) && hasMoreBelow(body)) {
+      const lineHeight = parseFloat(getComputedStyle(body).lineHeight) || 0;
+      body.scrollTop += Math.max(body.clientHeight - lineHeight * 2, body.clientHeight / 2);
+      return;
+    }
     const next = advanceDialogue(lines, st);
     setSt(() => next);
     // 最後の送りは同じイベントで通知する: 呼出側の「閉じる/次の段」と同じ描画にまとまり、
@@ -400,6 +413,14 @@ export function DialogueWindow({
             <span aria-hidden className="aq-dialogue-next" style={{ float: 'right', marginTop: '0.6em' }}>
               ▼
             </span>
+          )}
+          {moreBelow && !asking && (
+            <div aria-hidden data-text-more style={{ position: 'sticky', bottom: '-0.8em', height: 0, clear: 'both', pointerEvents: 'none' }}>
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, textAlign: 'right', lineHeight: '1.6em',
+                background: 'linear-gradient(to bottom, transparent, var(--color-window-solid))' }}>
+                <span className="aq-dialogue-next">▼</span>
+              </div>
+            </div>
           )}
           {asking && (
             <>
