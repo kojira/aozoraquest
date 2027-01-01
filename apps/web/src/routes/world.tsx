@@ -501,7 +501,7 @@ function WorldScreen() {
               filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.4))',
             }}
           >
-            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={novice ? null : archetype} />
+            <Avatar src={avatarUrl ?? undefined} size={avatarSize} archetype={archetype} />
           </div>
           {/* 仮想スティック: マップ全面がタッチ領域。十字キーの置き換え
               (十字キーはスマホで非常に操作しづらい) */}
