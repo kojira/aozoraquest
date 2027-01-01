@@ -25,7 +25,7 @@ import {
   setTownOverrides, setWorldMap, worldMapTiles, worldParts, worldTownOverrides, WORLD_SIZE, type TownOverride, type WorldPart,
   casinoTablesIssue, type CasinoTables,
   type AdminWorldRecordName, type GameQuestDef, type Gate, type InteriorMap, type NpcDef, type ScenarioEvent, type ShopOverride,
-  gearPriceDrift, preciousIssue,
+  gearPriceDrift, preciousIssue, bookmarkWorldIssue, validateBookmarks, type AdminOnDemandRecordName,
 } from '@aozoraquest/core';
 import { getRecord, PdsError } from './pds';
 import { readServerTokens } from './oauth-store';
@@ -41,8 +41,8 @@ export interface AdminDataEnv extends ServerPdsEnv, WorldAuthoringEnv {
 
 const PATH_PREFIX = '/api/admin/data/';
 const RKEY = 'self';
-/** API で読み書きできる world.* レコード (core の ADMIN_WORLD_RECORDS の部分集合。CLI の NAMES と一致を検査)。 */
-export const ADMIN_DATA_NAMES = ['characters', 'map', 'monsters', 'monsterArt', 'items', 'casino', 'npcs', 'shops', 'quests', 'scenario', 'story', 'interiors', 'dialogue'] as const satisfies readonly AdminWorldRecordName[];
+/** API で読み書きできる world.* レコード (core の ADMIN_WORLD_RECORDS と ADMIN_ON_DEMAND_RECORDS の部分集合。CLI の NAMES と一致を検査)。 */
+export const ADMIN_DATA_NAMES = ['characters', 'map', 'monsters', 'monsterArt', 'items', 'casino', 'npcs', 'shops', 'quests', 'scenario', 'story', 'interiors', 'dialogue', 'bookmarks'] as const satisfies readonly (AdminWorldRecordName | AdminOnDemandRecordName)[];
 type AdminDataName = (typeof ADMIN_DATA_NAMES)[number];
 
 const collectionOf = (env: AdminDataEnv, name: AdminDataName) => `${adminNsidRoot(env)}.world.${name}`;
@@ -161,6 +161,11 @@ async function validateMapCandidate(value: unknown): Promise<string | null> {
 /** 候補値を管理画面と同じ検証にかける。壊れていれば理由の文字列を返す。
  *  差し替えて検証する shops / interiors は、終わったら保存済みの値へ戻す。 */
 async function validateCandidate(name: AdminDataName, value: unknown, saved: unknown): Promise<string | null> {
+  if (name === 'bookmarks') {
+    const list = (value as Record<string, unknown>).bookmarks;
+    validateBookmarks(list);
+    return list.map(bookmarkWorldIssue).find((issue) => issue !== null) ?? null;
+  }
   // 人物の名前 {c:id} (D-CHAR-001): 使われている人物は消させない。他のレコードは保存済みの人物だけを指せる。
   if (name === 'characters') {
     const list = listOf<CharacterDef>(value, 'characters');
