@@ -8,7 +8,7 @@ import { downed, resolveTargets, type CombatSides } from './combat-target.js';
 import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { createRng, turnRng } from './battle-rng.js';
-import { skillMpCostOf, skillsForJob, mpTraitFires } from './battle-job-skills.js';
+import { skillBlockedText, skillMpCostOf, skillsForJob, mpTraitFires } from './battle-job-skills.js';
 import { type Combatant } from './battle-combatant.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
 import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
@@ -173,7 +173,7 @@ export function resolveTurnMulti(
   if (command === 'skill' && skills.length === 0) {
     cmd = 'attack'; // とくぎを持たない (見習い。D-DIAG-GATE-001)。署名の欄 playerSkill は使わない
   } else if (command === 'skill' && player.mp < skillCost) {
-    events.push({ actor: 'player', text: `MPが足りない! (${player.mp}/${skillCost})` });
+    events.push({ actor: 'player', text: skillBlockedText(player) });
     cmd = 'attack';
   } else if (command === 'herb' && state.herbs <= 0) {
     events.push({ actor: 'player', text: 'やくそうを持っていない!' });

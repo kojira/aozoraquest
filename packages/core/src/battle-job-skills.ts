@@ -6,7 +6,7 @@
 import { type Archetype } from './types.js';
 import { JOBS_BY_ID } from './jobs.js';
 import { isNovice, type HeroClass } from './novice.js';
-import { mpCostFactorOf } from './statuses.js';
+import { isSkillSealed, mpCostFactorOf } from './statuses.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
 import { SKILL_MP_FACTOR } from './revive.js';
@@ -292,9 +292,16 @@ export function jobPassives(archetype: HeroClass, jobLevel: number): string[] {
 }
 
 /** c のとくぎ MP コスト (発明家/巫女の直感の割引を反映)。最低 1。
- *  kind を渡すと、そのとくぎの倍率 (SKILL_MP_FACTOR。生き返らせる・全回復は高い。D-REVIVE-001。補助の じゅもんは安い D-SUPPORT-001) を掛ける。 */
+ *  kind を渡すと、そのとくぎの倍率 (SKILL_MP_FACTOR。生き返らせる・全回復は高い。D-REVIVE-001。補助の じゅもんは安い D-SUPPORT-001) を掛ける。
+ *  とくぎを封じられている間は Infinity = どの MP でも足りない (おまかせ・めいれい・画面が同じ判定で使えなくなる。D-FINALE-FB-001)。 */
 export function skillMpCostOf(c: Combatant, kind?: string): number {
+  if (isSkillSealed(c)) return Infinity;
   return Math.max(1, Math.round(BATTLE_TUNING.skillMpCost * (kind ? SKILL_MP_FACTOR[kind] ?? SUPPORT_MP_FACTOR[kind] ?? 1 : 1) * mpCostFactorOf(c)));
+}
+
+/** とくぎが使えないわけの 1 行 (封じられている / MP が足りない)。仲間は名前をつける。 */
+export function skillBlockedText(c: Combatant, named = false): string {
+  return isSkillSealed(c) ? `${c.name}は とくぎを ふうじられている!` : `${named ? `${c.name}は ` : ''}MPが足りない!`;
 }
 
 /** MP 回復のジョブ特性。

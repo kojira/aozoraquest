@@ -1,4 +1,4 @@
-import type { BattleState } from '@aozoraquest/core';
+import { isSkillSealed, type BattleState } from '@aozoraquest/core';
 import { SOUND_MUTE_BUTTON_SIZE } from './sound/sound-mute-button';
 import { PartyVitals } from './party-vitals';
 
@@ -32,7 +32,7 @@ export function BattleAllyRow({ state, hps, mpState = state, hitKeys, clear = fa
         const hitKey = hitKeys?.[i];
         return (
           <div key={hitKey ? `${i}:${hitKey}` : i} data-ally data-hit={hitKey} className={hitKey ? 'trial-hit' : undefined} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto auto', alignItems: 'center', gap: '0.6em', opacity: hp <= 0 ? 0.4 : 1 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}{hp <= 0 && i > 0 ? <span data-down style={{ fontSize: '0.85em' }}> たおれている</span> : null}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}{hp <= 0 && i > 0 ? <span data-down style={{ fontSize: '0.85em' }}> たおれている</span> : isSkillSealed(mpAllies[i] ?? a) ? <span data-sealed style={{ fontSize: '0.85em', color: '#d9a7ff' }}> とくぎ封じ</span> : null}</span>
             <PartyVitals hp={hp} maxHp={a.maxHp} mp={mp} maxMp={a.maxMp} hpColor={ratio > 0.5 ? '#fff' : ratio > 0.25 ? '#f5c542' : '#e8566a'} hpBar={ratio > 0.5 ? '#5fc37e' : ratio > 0.25 ? '#f5c542' : '#e8566a'} mpBar="#8ab6f0" />
           </div>
         );

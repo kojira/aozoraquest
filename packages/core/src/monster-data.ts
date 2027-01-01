@@ -29,8 +29,8 @@ export class MonsterDataError extends Error {}
 
 /** ability として受け付ける id (#537 論点 1: 列挙にとどめる。実装は core に残す)。 */
 const ABILITIES = ['charger', 'healer', 'fleer', 'caster', 'debuffer', 'selfDestruct', 'canceller'] as const;
-/** debuffs の数の上限 (D-PARTY-002 §12a: 弱体 1 つと自分への強化 1 つまで)。 */
-const MAX_DEBUFFS = 2;
+/** debuffs の数の上限 (ボスの型は番号で選ぶ: 弱体・自分への強化・とくぎ封じ。D-FINALE-FB-001)。 */
+const MAX_DEBUFFS = 3;
 const MOVE_TARGETS = ['one', 'all'];
 
 /**

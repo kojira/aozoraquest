@@ -30,6 +30,7 @@ export type StatusId =
   | 'thorns' // とげの盾: 物理被弾時に攻撃者へ magnitude 割合を反射
   | 'ironWall' // 仁王立ち: 被ダメをほぼ 0 に (incomingCalc ×magnitude、既定 0.05)
   | 'magicReflect' // 魔法反射: 呪文を術者へはね返す (magnitude=反射割合、既定 1=全反射。D-PARTY-002 §12a)
+  | 'skillSeal' // とくぎ封じ: とくぎが使えない (skillMpCostOf が見る。たたかう・ぼうぎょ・どうぐは使える。D-FINALE-FB-001)
   | 'accDown'; // 命中低下 (煙玉/かく乱/幻惑): 保持者の攻撃が当たりにくくなる (modifyHit)
 
 /** 付与時に turns 未指定なら使う既定持続 (毒手/デバフ等の共通デフォルト)。 */
@@ -237,6 +238,8 @@ export const STATUS_REGISTRY: Record<StatusId, StatusDef> = {
   },
   // 命中低下 (煙玉/かく乱/幻惑): 保持者が攻撃する際 hitBonus を下げて当てにくく (magnitude=低下量、既定 0.2)。
   accDown: { id: 'accDown', name: '命中低下', restack: 'refresh', modifyHit: (hb, _c, ctx) => hb - (ctx.status?.magnitude ?? 0.2) },
+  // とくぎ封じ: 使えないことは isSkillSealed (battle-job-skills の skillMpCostOf) が見る。フックは無い。
+  skillSeal: { id: 'skillSeal', name: 'とくぎ封じ', restack: 'refresh' },
   doomMark: {
     id: 'doomMark',
     name: '破滅の予言',
@@ -284,6 +287,7 @@ export const AILMENT_IDS: ReadonlySet<StatusId> = new Set<StatusId>([
   'agiDown',
   'doomMark',
   'accDown',
+  'skillSeal',
 ]);
 /** c が何らかの状態異常 (ailment) を負っているか (審美眼の「状態異常の敵」判定)。 */
 function hasAilment(c: Combatant): boolean {
@@ -461,6 +465,7 @@ const STATUS_APPLY_TEXT: Record<StatusId, string> = {
   thorns: 'はとげの盾を構えた!',
   ironWall: 'は仁王立ちした!',
   accDown: 'の命中が下がった!',
+  skillSeal: 'は とくぎを ふうじられた!',
   magicReflect: 'は 魔法を はね返す かべを はった!',
 };
 
@@ -634,6 +639,11 @@ export function tickStatuses(c: Combatant, ctx: HookCtx): void {
 export function clearActedStatuses(c: Combatant): void {
   if (!c.statuses || c.statuses.length === 0) return;
   c.statuses = c.statuses.filter((s) => !STATUS_REGISTRY[s.id]?.clearOnAct);
+}
+
+/** とくぎを封じられているか。付いたターン (fresh) はまだ使える = 行動順で損得が出ない。 */
+export function isSkillSealed(c: Combatant): boolean {
+  return (c.statuses ?? []).some((s) => s.id === 'skillSeal' && !s.fresh);
 }
 
 /** 被弾したときに clearOnHit / wakeOnHit 状態を除去 (かくれみ解除・眠り起床)。 */
