@@ -10,6 +10,7 @@ import { BattleEnemyRow } from './battle-enemy-row';
 import { BattleAllyRow } from './battle-ally-row';
 import { BattleTargetPicker, downedAllies, livingAllies, needsAllyTarget, needsTarget } from './battle-target-picker';
 import { soundPlayer } from '@/lib/sound/sound-player';
+import { hidesHp } from '@/lib/world-view';
 import { battleLineSe } from '@/lib/sound/battle-line-se';
 import type { SeId } from '@/lib/sound/se';
 
@@ -313,7 +314,7 @@ function BattleFieldEnemy({ state, monsterHp, hitKey, showEnemyVitals, defeated 
       )}
       {showEnemyVitals && !defeated && (
         <>
-          <HpBar name={state.monster.name} hp={monsterHp} maxHp={state.monster.maxHp} labelColor="#fff" />
+          <HpBar name={state.monster.name} hp={monsterHp} maxHp={state.monster.maxHp} labelColor="#fff" secret={hidesHp(state.monsterId)} />
           {/* ため/回復を使う敵は生の MP を「バー」で見せる (「あと何回」の答えは出さず、
               残量から尽きるタイミングを予想させる)。通常攻撃だけの敵は MP を使わないので
               出さない (混乱防止)。数値は出してよい (maxMp は遭遇ごとに分散 + 発動は確率

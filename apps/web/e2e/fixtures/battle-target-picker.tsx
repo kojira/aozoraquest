@@ -8,7 +8,9 @@ import { WorldBattleControls } from '../../src/components/world-battle-controls'
 import '../../src/styles.css';
 
 const mate = (archetype: Archetype, level: number, name: string, over: Partial<Combatant> = {}): Combatant => ({ ...playerCombatant(archetype, level, 1, name), job: { archetype, level }, ...over });
-setMonsterOverrides(TEST_MONSTERS);
+/** ?boss=1 で全部の敵をストーリー専用にする (ボスの HP は「？」。D-BOSSHP-001)。 */
+const BOSS_IDS = ['test-boss-1', 'test-boss-2', 'test-boss-3', 'test-boss-4', 'test-boss-5'];
+setMonsterOverrides([...TEST_MONSTERS, ...BOSS_IDS.map((id) => ({ ...TEST_MONSTERS[0]!, id, storyOnly: true }))]);
 const params = new URLSearchParams(location.search);
 const enemyCount = Number(params.get('enemies') ?? '2');
 const allyCount = Number(params.get('allies') ?? '1');
@@ -19,11 +21,11 @@ const vitals = params.get('vitals') === '1';
 function Battle() {
   const base = startBattle(job, jobLevel, 5, 'ゆうしゃ', 1, 3, 2);
   const enemyNames = ['そらいろスライム', 'すなウサギ', 'もりのコウモリ', 'こけむしゴーレム', 'よぞらカラス'];
-  const ids = ['sky-slime', 'grass-slime', 'cave-bat', 'pale-shroom', 'gale-raven'];
+  const ids = params.get('boss') === '1' ? BOSS_IDS : ['sky-slime', 'grass-slime', 'cave-bat', 'pale-shroom', 'gale-raven'];
   const enemies = enemyNames.slice(0, enemyCount).map((name, i) => ({ ...base.monster, name, monsterId: ids[i]! }));
   const mates = [mate('warrior', 5, 'カイト', { hp: 6 }), mate('mage', 5, 'ソラ', { hp: 8 }), mate('miko', 5, 'ミオ', { hp: 9 })];
   const allies = [{ ...base.player, hp: 14 }, ...mates.slice(0, allyCount - 1)];
-  const s: BattleState = { ...base, player: { ...allies[0]!, mp: 99 }, monster: enemies[0]!, allies: [{ ...allies[0]!, mp: 99 }, ...allies.slice(1)], enemies, turn: 1, lastEvents: [],
+  const s: BattleState = { ...base, player: { ...allies[0]!, mp: 99 }, monster: enemies[0]!, monsterId: ids[0]!, allies: [{ ...allies[0]!, mp: 99 }, ...allies.slice(1)], enemies, turn: 1, lastEvents: [],
     playerSkills: skillsForJob(job, jobLevel) };
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '0.6em 0.5em', background: '#000', minHeight: '100svh', boxSizing: 'border-box' }}>

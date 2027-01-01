@@ -1,4 +1,4 @@
-import { canSeeFieldDanger, partyDefsOf, recruitById, type BattleState } from '@aozoraquest/core';
+import { canSeeFieldDanger, MONSTERS_BY_ID, partyDefsOf, recruitById, type BattleState } from '@aozoraquest/core';
 import type { StickDir } from '@/components/virtual-stick';
 import type { ServerBattleState, ServerParty } from '@/lib/world-server';
 
@@ -65,3 +65,6 @@ export interface Vitals {
  *  コマンドもタップ起動) なので、オンボーディングを読み飛ばしても実際にマップへ
  *  立ったとき 1 回だけ操作を思い出させる。一度メニューを開くと消える。 */
 export const MENU_HINT_DONE_KEY = 'aq-world-menu-hint-done';
+
+/** ボスなどストーリー専用の敵は、体力を見抜ける職にも残り HP を「？」にする (D-BOSSHP-001)。 */
+export const hidesHp = (monsterId: string): boolean => !!MONSTERS_BY_ID[monsterId]?.storyOnly;

@@ -7,7 +7,11 @@ import { type CSSProperties, type MutableRefObject, useEffect, useMemo, useRef, 
  * TypedLines だけを残した。
  */
 
-export function HpBar({ name, hp, maxHp, mine = false, labelColor }: { name: string; hp: number; maxHp: number; mine?: boolean; labelColor?: string }) {
+export function HpBar({ name, hp, maxHp, mine = false, labelColor, secret = false }: {
+  name: string; hp: number; maxHp: number; mine?: boolean; labelColor?: string;
+  /** 残りを教えない敵 (ボス)。数字は「？」にし、割合が分かるバーも出さない。 */
+  secret?: boolean;
+}) {
   const ratio = maxHp > 0 ? hp / maxHp : 0;
   const color = ratio > 0.5 ? '#5fc37e' : ratio > 0.25 ? '#f5c542' : '#e8566a';
   const textShadow = labelColor ? '0 1px 2px rgba(0,0,0,0.9)' : undefined;
@@ -15,11 +19,11 @@ export function HpBar({ name, hp, maxHp, mine = false, labelColor }: { name: str
     <div style={{ maxWidth: 340, margin: '0.3em auto 0', textAlign: 'left' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78em', color: labelColor, textShadow }}>
         <span>{mine ? `▶ ${name}` : name}</span>
-        <span style={{ fontFamily: 'ui-monospace, monospace' }}>{hp} / {maxHp}</span>
+        <span style={{ fontFamily: 'ui-monospace, monospace' }}>{secret ? 'HP ？' : `${hp} / ${maxHp}`}</span>
       </div>
-      <div style={{ height: 8, background: 'var(--color-track-bg)', borderRadius: 4, overflow: 'hidden' }}>
+      {!secret && <div data-hp-bar style={{ height: 8, background: 'var(--color-track-bg)', borderRadius: 4, overflow: 'hidden' }}>
         <div style={{ width: `${ratio * 100}%`, height: '100%', background: color, transition: 'width 300ms ease' }} />
-      </div>
+      </div>}
     </div>
   );
 }
