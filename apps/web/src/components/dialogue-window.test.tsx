@@ -160,6 +160,26 @@ describe('DialogueWindow: 選択肢の ▼', () => {
   });
 });
 
+describe('DialogueWindow: 窓に収まらない長いセリフ (D-DEVPLAY-BUGS-004 M-S4)', () => {
+  it('まだ下に続きがあれば印を出し、送るとまず続きを見せ、読み切ってから次の行へ進む', () => {
+    const { container } = render(<DialogueWindow lines={[{ text: 'ながい地の文' }, { text: 'つぎの行' }]} onDone={() => {}} anchor="map" />);
+    const surface = screen.getAllByRole('dialog')[0]!;
+    const body = container.querySelector<HTMLElement>('.aq-dialogue-pane')!;
+    Object.defineProperty(body, 'clientHeight', { configurable: true, get: () => 120 });
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => 147 });
+    fireEvent.click(surface); // 全文
+    expect(container.querySelector('[data-text-more]')).not.toBeNull();
+    fireEvent.click(surface); // 続きを見せる
+    expect(body.scrollTop).toBeGreaterThanOrEqual(27);
+    expect(screen.queryByText('つぎの行')).toBeNull();
+    fireEvent.scroll(body);
+    expect(container.querySelector('[data-text-more]')).toBeNull();
+    fireEvent.click(surface);
+    expect(screen.getAllByText('つぎの行').length).toBeGreaterThan(0);
+    expect(body.scrollTop).toBe(0);
+  });
+});
+
 describe('DialogueWindow: 送信中と失敗', () => {
   it('選択の二重送信を防ぎ、失敗時は閉じずに再試行できる', async () => {
     let reject!: (error: Error) => void;

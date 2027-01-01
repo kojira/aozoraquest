@@ -75,6 +75,8 @@ for (const width of [320, 390, 1280]) {
     await expect(body).toContainText('【説明のおわり】');
     expect(await body.boundingBox()).toEqual(frame);
     if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/long-scroll-${width}.png` }); }
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight; }); // Read to the end; unread text would be shown first.
+    await expect(page.locator('[data-text-more]')).toHaveCount(0);
     await next(); await next(); // Narration, completed.
     expect(await body.boundingBox()).toEqual(frame);
     expect(await body.evaluate(el => el.scrollTop)).toBe(0);
@@ -100,6 +102,35 @@ for (const width of [320, 390, 1280]) {
       await last.tap();
     } else await page.keyboard.press('Enter');
     await expect(page.getByText('会話終了')).toBeVisible();
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`DialogueWindow long narration can be read to its end by tapping at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/dialogue-window.html?narration`);
+    const body = page.locator('.aq-dialogue-pane').last();
+    const tap = () => page.locator('.aq-dialogue-backdrop').click({ position: { x: 2, y: 2 } });
+    const more = page.locator('[data-text-more] .aq-dialogue-next');
+    await expect(body).toContainText('数えきれない。）');
+    await expect(more).toBeVisible();
+    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/narration-top-${width}.png` }); }
+    // Every line must have been on screen at some point: a tap never skips past unseen text.
+    for (let i = 0; i < 6 && await more.count(); i++) {
+      const before = await body.evaluate(el => el.scrollTop + el.clientHeight);
+      await tap();
+      await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      expect(await body.evaluate(el => el.scrollTop)).toBeLessThan(before);
+      await expect(body).toContainText('数えきれない。）');
+      await page.waitForTimeout(100);
+    }
+    await expect(more).toHaveCount(0);
+    expect(await body.evaluate(el => el.scrollTop + el.clientHeight >= el.scrollHeight - 1)).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/narration-end-${width}.png` });
+    await tap();
+    await expect(body).toContainText('……こんなにいたのか。');
+    expect(await body.evaluate(el => el.scrollTop)).toBe(0);
   });
 }
 
