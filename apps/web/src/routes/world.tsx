@@ -29,6 +29,7 @@ import {
 import { useSession } from '@/lib/session';
 import { setJobXpFromServer, useJobXp, xpOfJob } from '@/lib/use-job-xp';
 import { saveWorldState } from '@/lib/world-state';
+import { useLeaveWorldOnBookmark } from '@/lib/bookmark-tabs';
 import { serverGear, serverPartyGear, serverPartyMode, worldServerEnabled, type ScenarioMessage, type ServerEncounter, type ServerOwnedPiece } from '@/lib/world-server';
 import { ShopModal } from '@/components/shop-modal';
 import { CasinoModal } from '@/components/casino-modal';
@@ -202,6 +203,7 @@ function WorldScreen() {
   /** 街の出入りの演出 (#626)。戦闘の渦巻きとは別の、白い光のフェード。 */
   const [doorFade, setDoorFade] = useState<DoorFadePhase | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLeaveWorldOnBookmark();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapSvgRef = useRef<SVGSVGElement>(null);
   const [tilePx, setTilePx] = useState(24);

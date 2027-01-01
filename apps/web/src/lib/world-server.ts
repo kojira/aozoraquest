@@ -92,7 +92,7 @@ async function requestServiceToken(agent: Agent, lxm: string): Promise<string> {
   return data.token;
 }
 
-export async function callEdge<T>(agent: Agent, lxm: string, path: string, body: unknown): Promise<T> {
+export async function callEdge<T>(agent: Agent, lxm: string, path: string, body: unknown, timeoutMs = EDGE_TIMEOUT_MS): Promise<T> {
   if (!EDGE_URL || !EDGE_DID) throw new WorldServerError('サーバー権威 API 未設定', 0, 'not_configured');
   const token = await serviceToken(agent, lxm);
   let res: Response;
@@ -101,7 +101,7 @@ export async function callEdge<T>(agent: Agent, lxm: string, path: string, body:
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(EDGE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     // タイムアウト/通信断 = fail-closed (報酬なし)。status 0 で catch 側が busy を必ず解除できるようにする。
@@ -143,7 +143,7 @@ export interface ServerParty { ids: string[]; hp?: Record<string, number>; mp?: 
 export interface ServerBondUp { id: string; name: string; hearts: number }
 /** ギルドの今日の候補 (D-PARTY-002)。入れた人は含まない。 */
 export interface ServerPartyCandidates { day: string; candidates: RecruitCandidate[]; power: number; rerollPower: number }
-export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; battleWins?: number; adventurerRank?: number; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; version: number; updatedAt: string }
+export interface ServerGameState { party?: ServerParty; did: string; power: number; playerXp: number; jobXp: Record<string, number>; materials: Record<string, number>; gear: string[]; pieces?: ServerOwnedPiece[]; x: number; y: number; carryHp?: number; carryMp?: number; herbs?: number; tonics?: number; mapId?: string; flags?: string[]; activeQuests: Array<{ id: string; progress: number }>; questsDone?: string[]; battleWins?: number; adventurerRank?: number; openedSpots?: string[]; casinoCoins?: number; casinoHL?: { first: number; stake: number; step: number }; lastTown?: { x: number; y: number }; /** 節目に移っている間だけ付く印 (D-BOOKMARK-001)。 */ bookmark?: { id: string; at: string }; version: number; updatedAt: string }
 export interface ServerStateResult { state: ServerGameState; initialized: boolean; token?: string }
 export interface ServerAward {
   /** パワー不足で報酬対象外だった (勝っても逃げても XP・素材が入らない)。 */
