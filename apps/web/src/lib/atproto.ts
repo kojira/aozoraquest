@@ -276,9 +276,14 @@ export async function putRecord(agent: Agent, collection: string, rkey: string, 
 }
 
 export async function getRecord<T = unknown>(agent: Agent, repo: string, collection: string, rkey: string): Promise<T | null> {
+  return (await getRecordWithCid<T>(agent, repo, collection, rkey))?.value ?? null;
+}
+
+/** CID も返す (あとで swapRecord に付けて、読んだときのままのものだけを消すため)。 */
+export async function getRecordWithCid<T = unknown>(agent: Agent, repo: string, collection: string, rkey: string): Promise<{ value: T; cid: string | undefined } | null> {
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo, collection, rkey });
-    return res.data.value as T;
+    return { value: res.data.value as T, cid: res.data.cid };
   } catch (e) {
     const err = e as { name?: string; message?: string };
     if (err?.name === 'RecordNotFoundError') return null;
