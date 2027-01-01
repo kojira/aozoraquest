@@ -18,12 +18,12 @@ export function battleLineFx(events: readonly TurnEvent[]): Array<LineFx | null>
     const n = splitBattleLine(e.text).length;
     const fx = e.fx;
     const first = !!fx && !sameCast(prev, fx);
-    prev = fx ?? (e.damage === undefined ? prev : undefined); // 「弱点を突いた!」などの間の行では切らない
+    prev = fx ?? prev; // 「弱点を突いた!」・とげ・反撃など、間の行では切らない
     if (!fx) return Array<null>(n).fill(null);
-    // 会心は 1 段はでに。
+    // 会心は、当たるところだけ 1 段はでに (出すところで先に分からないように)。
     const base = fxLookOf(fx);
-    const look: FxLook = e.text.includes('会心の一撃') && base.tier < 3 ? { ...base, tier: (base.tier + 1) as 2 | 3 } : base;
-    const at = (stage: LineFx['stage']): LineFx => ({ stage, look, to: fx.to, ...(fx.by ? { by: fx.by } : {}), magic: fx.kind !== 'damage' && fx.kind !== 'recoil' });
+    const crit: FxLook = e.text.includes('会心の一撃') && base.tier < 3 ? { ...base, tier: (base.tier + 1) as 2 | 3 } : base;
+    const at = (stage: LineFx['stage']): LineFx => ({ stage, look: stage === 'hit' ? crit : base, to: fx.to, ...(fx.by ? { by: fx.by } : {}), magic: fx.kind !== 'damage' && fx.kind !== 'recoil' });
     const hit = fx.miss ? null : at('hit');
     if (n === 1) return [fx.cast ? at('cast') : hit];
     return [first ? at('cast') : null, hit];
