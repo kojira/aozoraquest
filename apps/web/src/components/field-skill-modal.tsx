@@ -6,7 +6,8 @@ import { bondUpLines } from '@/lib/bond-view';
 import { PartyVitalsLine } from './party-vitals';
 
 /** フィールドの回復に出てくる 1 人 (主人公は id 'hero')。c は持ちこしの HP/MP つき。 */
-export interface FieldMember { id: string; c: Combatant }
+/** faceName は顔の絵を決める名前 (改名した仲間の元の名前)。 */
+export interface FieldMember { id: string; c: Combatant; faceName?: string | undefined }
 
 /** その人が覚えている、フィールドで使える回復のとくぎ (回復だけのとくぎ。D-PARTY-003)。 */
 export function fieldHealSkills(m: FieldMember): JobSkill[] {

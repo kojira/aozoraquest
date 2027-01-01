@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type AdventurerProgress, partyDefsOf, partyMemberCombatant, partyMemberGear, playerCombatant, recruitById, type AllyMode, type Archetype, type HeroClass, type JobGuideId, type Combatant, type GearSelection, type PartyAlly, type RecruitStar } from '@aozoraquest/core';
 import { StatusSheet } from './status-sheet';
 import { WhosePicker } from './whose-picker';
+import { allyFaceName } from '@/lib/ally-face-name';
 import { AllyTacticSelect } from './ally-tactic-select';
 import { JobGuideModal } from './job-guide';
 import { AdventurerRankPanel } from './adventurer-rank-panel';
@@ -35,6 +36,8 @@ export interface AllyStatusTarget {
   xp?: number | undefined;
   /** 着ている装備 (D-PARTY-004)。戦闘では からだが空なら ぬののふく を着る (partyMemberGear)。 */
   gear?: GearSelection | undefined;
+  /** 顔の絵を決める名前 (改名した仲間の元の名前)。無ければ name。 */
+  faceName?: string | undefined;
   /** 持ちこしの HP/MP (無い＝全快)。 */
   hp?: number | undefined;
   mp?: number | undefined;
@@ -48,7 +51,7 @@ export interface AllyStatusTarget {
 export function partyStatusTarget(a: PartyAlly, party: ServerParty): AllyStatusTarget {
   // 仲間が自分で持っている経験値 (生成の仲間は members、なじみは party.xp)。§11 より前に入れたなじみには無い。
   const xp = party.members?.find((m) => m.id === a.id)?.xp ?? party.xp?.[a.id];
-  return { ...a, xp, bond: party.bond?.[a.id] ?? 0, mode: party.mode?.[a.id], hp: party.hp?.[a.id], mp: party.mp?.[a.id] };
+  return { ...a, faceName: allyFaceName(a.id, party), xp, bond: party.bond?.[a.id] ?? 0, mode: party.mode?.[a.id], hp: party.hp?.[a.id], mp: party.mp?.[a.id] };
 }
 
 /** パーティの仲間全員 (入れている順)。jobLevel は経験値の無いなじみの Lv。 */
@@ -88,7 +91,7 @@ export function StatusModal({ hero, allies, initial, over = false, onMode, rank,
     return () => window.removeEventListener('keydown', onKey, over);
   }, [onClose, over, guide]);
   const ally = allies.find((a) => a.id === who);
-  const options = [...(hero ? [{ who: 'hero', name: hero.name || 'ぼうけんしゃ', archetype: hero.archetype, avatarUrl: hero.avatarUrl }] : []), ...allies.map((a) => ({ who: a.id, name: a.name, archetype: a.archetype }))];
+  const options = [...(hero ? [{ who: 'hero', name: hero.name || 'ぼうけんしゃ', archetype: hero.archetype, avatarUrl: hero.avatarUrl }] : []), ...allies.map((a) => ({ who: a.id, name: a.name, faceName: a.faceName, archetype: a.archetype }))];
   const whose = hero && allies.length ? { options, current: ally?.id ?? 'hero', onChange: setWho } : undefined;
   return (
     <div role="dialog" aria-modal="true" aria-label={ally ? `${ally.name}の つよさ` : 'つよさ'} onClick={onClose}
@@ -117,7 +120,7 @@ function AllySheet({ ally, onMode, onGuide }: { ally: AllyStatusTarget; onMode?:
   const combatBase = playerCombatant(ally.archetype, ally.level, 1, ally.name);
   const tactic = onMode && ally.bond !== undefined ? <AllyTacticSelect bond={ally.bond} mode={ally.mode} onChange={(m) => onMode(ally.id, m)} /> : undefined;
   return (
-    <StatusSheet name={ally.name} archetype={ally.archetype} jobLv={ally.level} jobXp={ally.xp} combat={combat} combatBase={combatBase}
+    <StatusSheet name={ally.name} faceName={ally.faceName ?? ally.name} archetype={ally.archetype} jobLv={ally.level} jobXp={ally.xp} combat={combat} combatBase={combatBase}
       hp={ally.hp ?? null} mp={ally.mp ?? null} gear={partyMemberGear(ally.gear, ally.level)} trait={false} star={ally.star ?? 1} bond={ally.bond} tactic={tactic} onGuide={onGuide} />
   );
 }
