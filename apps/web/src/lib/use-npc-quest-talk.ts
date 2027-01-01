@@ -223,7 +223,8 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
     // talk の報告先は相手の NPC (reportTalkQuest)。依頼主には進み具合だけ話す。
     if (active && q.objective.kind === 'talk') setNpcTalk({ npc, lines: [...lead, ...(q.progress ?? ['たのんだよ。']), questProgressLine(q, active.progress, materialsRef.current)], ...at });
     else if (active) return reportQuest(npc, q, guild, directList);
-    else setNpcTalk({ npc, lines: [...lead, ...questOfferLines(q)], acceptQuestId: q.id, ...at });
+    // 先に話したセリフと同じ文は、依頼の出だしで繰り返さない (D-DEVPLAY-BUGS-004 M-S5)。
+    else setNpcTalk({ npc, lines: [...lead, ...questOfferLines(q).filter((l) => !lead.includes(l))], acceptQuestId: q.id, ...at });
   };
   const directQuestList = (npc: NpcDef) => showQuestChoices(npc, npcQuests(npc), q => selectDirectQuest(npc, q, true), false);
   /** 受けている話しかけクエストの相手なら、いつものセリフの代わりに達成へ進む (D-STORY-009)。受付の「話す」も同じ。 */
