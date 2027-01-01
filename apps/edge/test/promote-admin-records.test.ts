@@ -14,10 +14,10 @@ import { ADMIN_DID, assertAdminDid, assertProdTarget, blobCid, blobRefs, markPro
 import { NAMES } from '../../../scripts/admin-data.mjs';
 
 describe('scripts/promote-admin-records.mjs', () => {
-  it('対象は admin-data.mjs の NAMES から map を除いた 12 種 (map / tileArt / jobs は含めない。characters が先頭 D-CHAR-001)', () => {
-    expect([...PROMOTE_NAMES].sort()).toEqual([...NAMES].filter((n: string) => n !== 'map').sort());
+  it('対象は admin-data.mjs の NAMES から map と bookmarks (dev だけの節目 D-BOOKMARK-001) を除いた 12 種 (tileArt / jobs も含めない。characters が先頭 D-CHAR-001)', () => {
+    expect([...PROMOTE_NAMES].sort()).toEqual([...NAMES].filter((n: string) => n !== 'map' && n !== 'bookmarks').sort());
     expect(PROMOTE_NAMES[0]).toBe('characters');
-    for (const n of ['map', 'tileArt', 'jobs']) expect(PROMOTE_NAMES).not.toContain(n);
+    for (const n of ['map', 'tileArt', 'jobs', 'bookmarks']) expect(PROMOTE_NAMES).not.toContain(n);
   });
 
   it('書き先は app.aozoraquest.world.(対象の名前) だけ', () => {
