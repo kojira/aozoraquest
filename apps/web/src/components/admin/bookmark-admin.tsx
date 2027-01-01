@@ -64,7 +64,8 @@ export function BookmarkAdmin({ agent, did, reload = () => window.location.reloa
   const activeName = status?.active ? list?.find((b) => b.id === status.active!.id)?.name ?? status.active.id : null;
 
   return (
-    <section style={{ marginTop: '2em' }}>
+    // 下の余白: いちばん下の「移る」が、右下の投稿ボタンに隠れないように
+    <section style={{ marginTop: '2em', paddingBottom: '5em' }}>
       <h3 style={{ fontSize: '0.95em' }}>節目に移る (テスト)</h3>
       <p style={{ fontSize: '0.8em', color: 'var(--color-muted)', marginBottom: '0.5em' }}>
         自分のデータを、物語の途中の進み具合に置きかえる。元のデータは控えておき、いつでも戻せる。
