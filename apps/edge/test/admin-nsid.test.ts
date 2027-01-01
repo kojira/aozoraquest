@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ADMIN_CONFIG_RECORDS, ADMIN_WORLD_RECORDS, adminNsidPrefix, adminWorldCollection, allNpcs, AQ_NSID_ROOT, directoryCollection, setNpcs } from '@aozoraquest/core';
+import { ADMIN_CONFIG_RECORDS, ADMIN_ON_DEMAND_RECORDS, ADMIN_WORLD_RECORDS, adminNsidPrefix, adminWorldCollection, allNpcs, AQ_NSID_ROOT, directoryCollection, setNpcs } from '@aozoraquest/core';
 import { adminNsidRoot, ensureAuthoredWorld, resetAuthoredWorldCache } from '../src/world-authoring';
 import { handleNpcImage } from '../src/npc-image';
 import { ADMIN_DATA_NAMES } from '../src/admin-data';
@@ -122,7 +122,16 @@ describe('scripts/*.mjs の NSID は core の唯一の定義と一致する (Ref
     expect(NAMES).toEqual([...ADMIN_DATA_NAMES]);
     expect(NAMES).toContain('items');
     expect(NAMES).toContain('monsterArt'); // D-MONSTER-001 PR2
-    for (const n of NAMES) expect(ADMIN_WORLD_RECORDS).toContain(n);
+    expect(NAMES).toContain('bookmarks'); // D-BOOKMARK-001
+    for (const n of NAMES) expect([...ADMIN_WORLD_RECORDS, ...ADMIN_ON_DEMAND_RECORDS]).toContain(n);
+  });
+
+  it('使うときだけ読む名前は、ふだんの読み込み・本番への昇格に入らない (D-BOOKMARK-001)', async () => {
+    const promote = readFileSync(new URL('../../../scripts/promote-admin-records.mjs', import.meta.url), 'utf8');
+    for (const n of ADMIN_ON_DEMAND_RECORDS) {
+      expect(ADMIN_WORLD_RECORDS).not.toContain(n);
+      expect(promote).not.toContain(n);
+    }
   });
 
   it('copy-admin-data-to-dev.mjs の SOURCE_COLLECTIONS = core の本番 world.* + config.*', async () => {

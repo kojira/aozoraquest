@@ -15,6 +15,10 @@ export const AQ_NSID_ROOT = 'app.aozoraquest';
 export const ADMIN_WORLD_RECORDS = ['characters', 'map', 'tileArt', 'monsters', 'monsterArt', 'items', 'casino', 'shops', 'npcs', 'jobs', 'interiors', 'quests', 'scenario', 'story', 'dialogue'] as const;
 export type AdminWorldRecordName = (typeof ADMIN_WORLD_RECORDS)[number];
 
+/** ふだんの読み込み (loadAdminWorld) に入れない world.* レコード名。使う道だけが読む (bookmarks = 節目。dev 専用。D-BOOKMARK-001)。 */
+export const ADMIN_ON_DEMAND_RECORDS = ['bookmarks'] as const;
+export type AdminOnDemandRecordName = (typeof ADMIN_ON_DEMAND_RECORDS)[number];
+
 /** 管理者 PDS の config.* レコード名。 */
 export const ADMIN_CONFIG_RECORDS = ['flags', 'maintenance', 'bans', 'prompts'] as const;
 
@@ -30,7 +34,7 @@ export function directoryCollection(root: string, env: string | undefined): stri
 }
 
 /** `<prefix>.world.<name>`。 */
-export function adminWorldCollection(prefix: string, name: AdminWorldRecordName): string {
+export function adminWorldCollection(prefix: string, name: AdminWorldRecordName | AdminOnDemandRecordName): string {
   return `${prefix}.world.${name}`;
 }
 
@@ -79,6 +83,10 @@ export const LXM = {
   marketMine: `${AQ_NSID_ROOT}.market.mine`,
   marketBuy: `${AQ_NSID_ROOT}.market.buy`,
   marketAdminHide: `${AQ_NSID_ROOT}.market.adminHide`,
+  bookmarkList: `${AQ_NSID_ROOT}.bookmark.list`,
+  bookmarkApply: `${AQ_NSID_ROOT}.bookmark.apply`,
+  bookmarkRestore: `${AQ_NSID_ROOT}.bookmark.restore`,
+  bookmarkStatus: `${AQ_NSID_ROOT}.bookmark.status`,
   oauthStart: `${AQ_NSID_ROOT}.oauth.start`,
   oauthStatus: `${AQ_NSID_ROOT}.oauth.status`,
 } as const;
