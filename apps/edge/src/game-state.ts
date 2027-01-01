@@ -48,8 +48,7 @@ export const GAME_STATE_VERSION = 1;
  */
 export const XP_EPOCH = 1;
 
-/** openedSpots の上限。置きアイテムの上限 (400) より大きいので、普段は溢れない。 */
-export const MAX_OPENED_SPOTS = 600;
+export { MAX_OPENED_SPOTS } from '@aozoraquest/core';
 
 /** 権威 state の読み書きに必要な env (OAuth トークン KV + collection を決める ADMIN_NSID_ENV)。
  *  読み書きとも repo はトークン由来で一致。 */
