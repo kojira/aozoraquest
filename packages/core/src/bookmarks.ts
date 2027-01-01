@@ -5,6 +5,7 @@
  * (loadAdminWorld) には入れず、節目の道 (edge の bookmark-route) が使うときだけ読む。
  */
 import { partyCapacityOfRank, ADVENTURER_RANKS } from './adventurer-rank.js';
+import { BOND_TUNING } from './bond.js';
 import { EQUIPMENT_BY_ID, type EquipSlot } from './equipment.js';
 import { GEAR_GRADES } from './gear-ladder.js';
 import { interiorById, walkableIn } from './interior.js';
@@ -44,6 +45,8 @@ export interface BookmarkDef {
   position: { mapId?: string; x: number; y: number };
   lastTown: { x: number; y: number };
   adventurerRank: number;
+  /** 仲間とのきずな (全員同じ)。0 だと「さくせん」「めいれい」が使えない (D-PARTY-004)。 */
+  bond: number;
   battleWins: number;
   power: number;
   /** どうぐ (id → 個数)。 */
@@ -90,6 +93,7 @@ function bookmarkIssue(b: BookmarkDef): string | null {
   if (!isCounts(b.keyItems) || !isCounts(b.items)) return '大事なもの・どうぐの個数は 1 以上の整数';
   if (!isPoint(b.position) || (b.position.mapId !== undefined && typeof b.position.mapId !== 'string')) return '位置が不正';
   if (!isPoint(b.lastTown)) return '最後の町が不正';
+  if (!isCount(b.bond) || b.bond > BOND_TUNING.max) return `きずなは 0〜${BOND_TUNING.max} の整数`;
   if (!isCount(b.battleWins)) return '勝った回数は 0 以上の整数';
   if (!isCount(b.power)) return 'パワーは 0 以上の整数';
   return null;
@@ -130,7 +134,7 @@ export interface BookmarkProgress {
   materials: Record<string, number>;
   gearSel: WornGear;
   pieces: Array<{ rkey: string; itemId: string; level: number }>;
-  party?: { ids: string[]; members: PartyRecruit[]; gear: Record<string, WornGear> };
+  party?: { ids: string[]; members: PartyRecruit[]; gear: Record<string, WornGear>; bond?: Record<string, number> };
   x: number;
   y: number;
   mapId?: string;
@@ -168,7 +172,7 @@ export function bookmarkProgress(b: BookmarkDef, hero: HeroClass): BookmarkProgr
     power: b.power,
     jobXp: { [hero]: xpForAllyLevel(hero as Archetype, b.level) },
     materials, gearSel, pieces,
-    ...(members.length ? { party: { ids: members.map((m) => m.id), members, gear } } : {}),
+    ...(members.length ? { party: { ids: members.map((m) => m.id), members, gear, ...(b.bond > 0 ? { bond: Object.fromEntries(members.map((m) => [m.id, b.bond])) } : {}) } } : {}),
     x: b.position.x, y: b.position.y,
     ...(b.position.mapId && b.position.mapId !== WORLD_MAP_ID ? { mapId: b.position.mapId } : {}),
     lastTown: { x: b.lastTown.x, y: b.lastTown.y },
