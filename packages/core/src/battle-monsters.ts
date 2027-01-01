@@ -86,6 +86,8 @@ export interface MonsterDef {
    *  「あかいスライム」等の強い版/レッサーを安価に作る。
    *  hue-rotate は輝度保存で狙った色にならない事故があるため明示色を持たせる。 */
   tint?: string;
+  /** 戦闘での絵の大きさ (1〜1.4 倍。既定 1)。見た目だけで強さは変わらない (D-FINALE-FORM-001)。 */
+  artScale?: number;
   /** 勝利時に得る XP の**個別上書き**。省略時は `strengthXp(def)` が戦闘での実際の強さから出す (D-XP-001)。
    *  ストーリーの敵と、低 HP なのに高 XP のはぐれメタル型ジャックポットだけがここを持つ。 */
   xp?: number;

@@ -10,7 +10,7 @@ import type { MonsterDef } from './battle.js';
 import { MonsterDataError } from './monster-data.js';
 
 /** 文字列で保存する `MonsterDef` 直下の欄。 */
-const TOP_FIELDS = ['spawnWeight', 'healRatio', 'critChance'] as const;
+const TOP_FIELDS = ['spawnWeight', 'healRatio', 'critChance', 'artScale'] as const;
 /** 文字列で保存する `abilityParams` の欄。 */
 const ABILITY_PARAM_FIELDS = ['chargeChance', 'healChance', 'lowHpRatio', 'castChance', 'fleeBase', 'debuffChance'] as const;
 

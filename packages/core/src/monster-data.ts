@@ -120,6 +120,9 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
         throw new MonsterDataError(`${where}: gearDrop は {equipment, permille 1〜1000 の整数}`);
       }
     }
+    if (m.artScale !== undefined && !(typeof m.artScale === 'number' && m.artScale >= 1 && m.artScale <= 1.4)) {
+      throw new MonsterDataError(`${where}: artScale は 1〜1.4 (${m.artScale})`);
+    }
     if (m.critChance !== undefined && !(typeof m.critChance === 'number' && m.critChance > 0 && m.critChance <= 1)) {
       throw new MonsterDataError(`${where}: critChance は 0 より大きく 1 まで (${m.critChance})`);
     }
