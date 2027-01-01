@@ -36,6 +36,8 @@ export function pushStoryBattleLines(state: Pick<BattleState, 'story' | 'turn' |
   for (const l of state.story?.lines ?? []) if (l.turn === state.turn) events.push({ actor: 'monster', text: names(l.text) });
 }
 
+export type TransformStage = 'quiet' | 'rise' | 'change' | 'done';
+
 export interface TurnEvent {
   /** 誰の行動か */
   actor: 'player' | 'monster';
@@ -50,6 +52,8 @@ export interface TurnEvent {
   hp?: { player: number; monsters: number[]; allies?: number[] };
   /** この行から敵が次の姿になる (D-FINALE-LENGTH-001)。UI はここまで前の姿を見せる。 */
   nextPhase?: true;
+  /** 変身の場面の行 (D-FINALE-FORM-001): quiet 静まる → rise 前ぶれ → change 姿が変わる → done 変わった後。 */
+  transform?: TransformStage;
 }
 
 export interface BattleState {
