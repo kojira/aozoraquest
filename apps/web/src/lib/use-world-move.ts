@@ -20,6 +20,9 @@ import { leavingTownPowerHint } from '@/lib/power-hint';
 /** 遭遇を始められなかったときの画面の一言 (サーバーが封印に失敗したときも同じ。#998)。 */
 export const ENCOUNTER_FAILED_NOTICE = 'モンスターの気配がしたが、戦いを始められなかった。';
 
+/** 長く止まっていて、サーバーの保存の位置に画面を合わせたときの一言 (黙って飛ばさない。D-DEVPLAY-BUGS-004)。 */
+export const POSITION_RESYNCED_NOTICE = '長く止まっていたので、前に記録した場所から再開した。';
+
 /** 始められなかった遭遇を console.error と画面の一言で知らせる (黙って何も起きない、を作らない)。 */
 export function noticeEncounterFailed(reason: string, detail: unknown, setNotice: Dispatch<SetStateAction<string | null>>): void {
   console.error(`[world] battle start failed: ${reason}`, detail);
@@ -207,6 +210,18 @@ export function useWorldMove(d: WorldMoveDeps) {
           const guildAbove = res.mapId ? npcAt(res.mapId, res.x, res.y - 1) : undefined;
           if (!guildAbove || !isFutabaGuild(guildAbove)) guildExitBlockedRef.current = false;
           const cur = wsRef.current ?? optimistic;
+          // 位置の合わせ直しは歩いた結果ではない: 店や扉を開かず、場所と地図だけ合わせて知らせる。
+          if (res.resynced) {
+            pendingNpcBumpRef.current = null;
+            const { mapId: _m, ...rest } = cur;
+            const back: Vitals = { ...rest, x: res.x, y: res.y, ...(res.mapId ? { mapId: res.mapId } : {}) };
+            wsRef.current = back;
+            setScrollStep(null);
+            setWs(back);
+            setNotice(POSITION_RESYNCED_NOTICE);
+            scheduleSave();
+            return;
+          }
           const landedAsDrawn = res.x === cur.x && res.y === cur.y && (res.mapId ?? undefined) === (cur.mapId ?? undefined);
           // A correction/door/encounter stop is not another walking step. Discard the old map offset.
           if (!landedAsDrawn) setScrollStep(null);

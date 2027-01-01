@@ -8,7 +8,7 @@
  * 位置はトークンが権威なので歩行では PDS を触らない (街/エンカウント/戦闘の時だけ書く)。
  *
  * **チート対策**: トークンは HMAC 署名済み = client は改竄できない (座標偽造・tier 偽造不可)。DID を署名対象に
- * 含めるので他人のトークンは使えない。TTL で古いトークンの無限リプレイを抑える (失効したら gameState から再発行)。
+ * 含めるので他人のトークンは使えない。TTL で古いトークンの無限リプレイを抑える (失効したときの扱いは position-resume.ts)。
  * **エンカウントは `encounterSeed` (サーバー秘密 + 30分枠) から決定的** = client は「どこに敵が出るか」を予測・
  * 参照できない (見えないランダムエンカウント)。30 分枠で配置が入れ替わる (定期リポップ)。
  */
@@ -16,8 +16,11 @@ import { base64urlnopad } from '@scure/base';
 import { hmac } from '@noble/hashes/hmac';
 import { sha256 } from '@noble/hashes/sha256';
 
-/** 位置トークンの寿命 (秒)。失効したら move 側が gameState から再発行する (稀な PDS 読み)。 */
+/** 位置トークンの寿命 (秒)。失効したときの扱いは position-resume.ts。 */
 export const POSITION_TOKEN_TTL_SEC = 600;
+
+/** 切れた署名を「止まっていた人の続き」に使える上限 (発行からの秒)。条件は position-resume.ts。 */
+export const POSITION_RESUME_MAX_SEC = 3600;
 
 /** エンカウント配置が入れ替わる周期 (秒) = 30 分。 */
 export const ENEMY_WINDOW_SEC = 1800;
@@ -65,6 +68,20 @@ export function signPosition(env: WorldTokenEnv, claim: PositionClaim): string {
 
 /** トークンを検証してクレームを返す。署名不一致 / DID 不一致 / 失効は throw。 */
 export function verifyPosition(env: WorldTokenEnv, token: string, expectedDid: string, now: number): PositionClaim {
+  return verifyWithin(env, token, expectedDid, now, POSITION_TOKEN_TTL_SEC);
+}
+
+/** 切れているが上限の時間以内の、署名の正しいクレーム。無ければ null。**これだけで位置を認めない** (position-resume.ts)。 */
+export function expiredPosition(env: WorldTokenEnv, token: string, expectedDid: string, now: number): PositionClaim | null {
+  try {
+    const claim = verifyWithin(env, token, expectedDid, now, POSITION_RESUME_MAX_SEC);
+    return now - claim.iat > POSITION_TOKEN_TTL_SEC ? claim : null;
+  } catch {
+    return null;
+  }
+}
+
+function verifyWithin(env: WorldTokenEnv, token: string, expectedDid: string, now: number, maxAgeSec: number): PositionClaim {
   const dot = token.indexOf('.');
   if (dot < 0) throw new WorldTokenError('不正なトークン形式');
   const body = token.slice(0, dot);
@@ -78,7 +95,7 @@ export function verifyPosition(env: WorldTokenEnv, token: string, expectedDid: s
     throw new WorldTokenError('トークン本体が壊れている');
   }
   if (claim.did !== expectedDid) throw new WorldTokenError('トークンの DID 不一致');
-  if (!Number.isFinite(claim.iat) || now - claim.iat > POSITION_TOKEN_TTL_SEC) throw new WorldTokenError('トークン失効');
+  if (!Number.isFinite(claim.iat) || now - claim.iat > maxAgeSec) throw new WorldTokenError('トークン失効');
   if (!Number.isFinite(claim.x) || !Number.isFinite(claim.y)) throw new WorldTokenError('座標が壊れている');
   return claim;
 }

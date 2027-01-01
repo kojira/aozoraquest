@@ -37,7 +37,8 @@ import { sanitizeGear } from './game-state';
 export { sanitizeGear };
 import type { OwnedPiece } from './game-state';
 import { serverDeleteRecord } from './server-pds';
-import { signPosition, verifyPosition, enemyWindow, tileEncounter } from './world-token';
+import { signPosition, enemyWindow, tileEncounter } from './world-token';
+import { currentPosition } from './position-resume';
 import { applyBattleOutcome, type AwardBreakdown, type BattleDecision } from './battle-reward';
 import { partyWithBattleBond } from './party-bond';
 import { allyOrdersOf } from './battle-ally-orders';
@@ -228,12 +229,14 @@ export interface MoveResult {
   encounter?: EncounterInfo;
   /** 遭遇したが封印 (戦いの記録の書き込みなど) に失敗した (#998)。移動は通し、画面で知らせる。 */
   encounterFailed?: true;
+  /** 動かさずに保存の位置を返した (署名が切れて続きから始められない。M-R7)。画面はここへ合わせて知らせる。 */
+  resynced?: true;
 }
 
 /**
  * move: **位置トークン (署名済み) を検証 → 隣接検証 → 決定的エンカウント判定 → 新トークン発行**。
  * 歩行では PDS を触らない (街/エンカウントの時だけ書く) = 高速。座標・遭遇・tier は署名/秘密で偽造不可。
- * token 未指定/失効時は gameState から位置を再同期する (稀な PDS 読み)。
+ * token 未指定なら gameState の位置から。失効時は position-resume.ts (稀な PDS 読み)。
  */
 /**
  * 内部マップの範囲外に立ってしまったときの逃げ先を決める (#644 レビュー ★★★)。
@@ -263,19 +266,10 @@ async function escapeFromOutOfRange(
 export async function handleMove(env: ResolverEnv, userDid: string, dx: number, dy: number, token: string | undefined, now: number, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<MoveResult> {
   if (![-1, 0, 1].includes(dx) || ![-1, 0, 1].includes(dy) || (dx === 0 && dy === 0)) throw new ResolverError('不正な移動 (隣接1マスのみ)', 400);
 
-  // 現在位置: 署名トークンが権威。無効/失効なら gameState から再同期 (位置偽造は署名で不可)。
-  let cx: number, cy: number, counter = 0;
-  // mapId (#424) はトークン → state の順に引く。**どちらにも無ければフィールド** —
-  // 旧トークン・旧 state をそのまま通すため (移行なし)。
-  let mapId: string = WORLD_MAP_ID;
-  try {
-    const claim = verifyPosition(env, token ?? '', userDid, now);
-    cx = claim.x; cy = claim.y; counter = claim.counter; mapId = claim.mapId ?? WORLD_MAP_ID;
-  } catch {
-    const rec = await readState(env, userDid);
-    const s = rec?.state ?? (await migrateInitState(userDid, new Date(now * 1000).toISOString(), ns, fetchImpl));
-    cx = s.x; cy = s.y; mapId = s.mapId ?? WORLD_MAP_ID;
-  }
+  // 現在位置: 署名トークンが権威 (位置偽造は署名で不可)。切れた署名の扱いは position-resume.ts。
+  const at = await currentPosition(env, userDid, token, now, (d, iso) => migrateInitState(d, iso, ns, fetchImpl));
+  let { mapId, x: cx, y: cy } = at;
+  const counter = at.counter;
   // 定義が消えた内部マップに取り残されない (エディタで削除された場合)。フィールドへ戻す。
   if (mapId !== WORLD_MAP_ID && !isInterior(mapId)) mapId = WORLD_MAP_ID;
   // **範囲外に立っている state の保険** (#424 レビュー ★★★)。過去のバグや手編集、
@@ -291,6 +285,15 @@ export async function handleMove(env: ResolverEnv, userDid: string, dx: number, 
       const back = await escapeFromOutOfRange(env, userDid, here);
       mapId = back.mapId; cx = back.x; cy = back.y;
     }
+  }
+
+  // 画面の見ている場所から続けられない: 1 歩も動かさず保存の位置を返す (黙って飛ばさない。M-R7)。
+  if (at.resynced) {
+    const map = isInterior(mapId) ? interiorById(mapId)! : null;
+    return {
+      ...(map ? { mapId } : {}), x: cx, y: cy, terrain: map ? interiorTerrainAt(map, cx, cy) : terrainAt(cx, cy),
+      token: signPosition(env, { did: userDid, mapId, x: cx, y: cy, counter: counter + 1, iat: now }), resynced: true,
+    };
   }
 
   // 内部マップ (#424) は端で折り返さない (外に出るのはゲートからだけ)。

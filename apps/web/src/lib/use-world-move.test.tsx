@@ -15,7 +15,7 @@ const serverMove = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/world-server', async (orig) => ({ ...(await orig<typeof import('@/lib/world-server')>()), serverMove, worldServerEnabled: true }));
 vi.mock('@/lib/world-state', async (orig) => ({ ...(await orig<typeof import('@/lib/world-state')>()), saveWorldState: vi.fn() }));
 
-import { useWorldMove } from './use-world-move';
+import { POSITION_RESYNCED_NOTICE, useWorldMove } from './use-world-move';
 import { WorldServerError } from './world-server';
 
 const START = { x: 100, y: 100 };
@@ -118,6 +118,31 @@ describe('useWorldMove: 返事を待たずに歩く (D-MOVE-PERF-001)', () => {
     expect(ws.current!.x).toBe(START.x + 1);
     expect(notices).toContain('サーバーが応答しない。少し待ってからもう一度。');
     expect(moveBusyRef.current).toBe(false);
+  });
+});
+
+describe('useWorldMove: 長く止まったあと、サーバーの保存の位置に合わせる (D-DEVPLAY-BUGS-004 M-R7)', () => {
+  it('resynced が返ったら、画面の場所と地図を返事に合わせ、一言出す (後ろの歩きは送らない)', async () => {
+    const at = { mapId: 'cave', x: 5, y: 9 };
+    serverMove.mockResolvedValue({ ...at, terrain: 'plains', token: 't2', resynced: true });
+    const { tap, ws, notices, moveBusyRef } = setup();
+    tap('right');
+    tap('right');
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(ws.current).toMatchObject(at);
+    expect(notices.at(-1)).toBe(POSITION_RESYNCED_NOTICE);
+    expect(serverMove).toHaveBeenCalledTimes(1);
+    expect(moveBusyRef.current).toBe(false);
+  });
+
+  it('画面で進めた先と保存の位置がたまたま同じでも、止めて一言出す', async () => {
+    serverMove.mockResolvedValue({ x: START.x + 1, y: START.y, terrain: 'plains', token: 't2', resynced: true });
+    const { tap, notices } = setup();
+    tap('right');
+    tap('right');
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(serverMove).toHaveBeenCalledTimes(1);
+    expect(notices.at(-1)).toBe(POSITION_RESYNCED_NOTICE);
   });
 });
 
