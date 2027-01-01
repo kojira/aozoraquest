@@ -228,6 +228,23 @@
 }
 .trial-hit { animation: trial-shake 0.35s ease; }
 
+/* 敵が次の姿になる行 (D-FINALE-FORM-001): 1 回だけ光り、白い影から新しい姿が現れる。点滅はさせない。 */
+@keyframes foe-transform-in {
+  0% { transform: scale(0.72); filter: brightness(6) saturate(0); }
+  45% { transform: scale(1.14); filter: brightness(3) saturate(0.4); }
+  100% { transform: scale(1); filter: none; }
+}
+@keyframes foe-transform-flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+.foe-transform { animation: foe-transform-in 0.9s ease-out; }
+.foe-transform-flash {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 60%, #fff 0%, #bfe6ff 45%, #2f6bff 100%);
+  animation: foe-transform-flash 0.9s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .foe-transform, .foe-transform-flash { animation: none; }
+}
+
 /* エンカウント演出 (encounter-wipe.tsx): DQ1 風に黒い四角が回転しながら画面を
    埋め、覆い切ったところでバトル画面に切り替えて逆再生で開く。
    タイルは中心からの距離で delay を散らす (--d)。GPU 合成のみ (transform)

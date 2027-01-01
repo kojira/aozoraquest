@@ -31,7 +31,7 @@ describe('曲と効果音のデータ (D-SOUND-001)', () => {
     expect(p.pcm.length / p.sampleRate).toBeLessThan(1.2);
   });
   it('効果音は 15 種そろっている', () => {
-    expect(Object.keys(SE)).toEqual(['cursor', 'select', 'confirm', 'cancel', 'hit', 'critical', 'spell', 'heal', 'damage', 'defeat', 'item', 'chest', 'door', 'blocked', 'coin']);
+    expect(Object.keys(SE)).toEqual(['cursor', 'select', 'confirm', 'cancel', 'hit', 'critical', 'spell', 'heal', 'damage', 'defeat', 'transform', 'item', 'chest', 'door', 'blocked', 'coin']);
   });
   it('戦闘の行: ダメージは hit、回復は heal、ほかは鳴らさない', () => {
     expect(battleLineSe('スライムに5のダメージ')).toBe('hit');

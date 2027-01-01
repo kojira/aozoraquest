@@ -142,7 +142,9 @@ describe('WorldBattleControls 行ごとの HP (#764)', () => {
     next();
     expect(enemyHp()).toBe('0 / 30');
     expect(screen.queryByText('つぎのすがた')).toBeNull();
+    expect(document.querySelector('[data-foe-transform]')).toBeNull();
     next();
+    expect(document.querySelector('[data-foe-transform]')).toBeTruthy();
     expect(screen.getByText('90 / 90')).toBeTruthy();
     expect(screen.getByText('つぎのすがた')).toBeTruthy();
   });

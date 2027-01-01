@@ -151,6 +151,7 @@ export function WorldBattleControls({
   const monsterHit = enemyHit.some(Boolean);
   // 敵が次の姿になる行 (D-FINALE-LENGTH-001) までは、前の姿を見せる。
   const turnsAt = phase === 'message' ? state.lastEvents.flatMap((e) => splitBattleLine(e.text).map((_, i) => !!e.nextPhase && i === 0)).indexOf(true) : -1;
+  const transforming = turnsAt >= 0 && lineIndex === turnsAt; // 変身の行 (D-FINALE-FORM-001)
   const foeState = prevState && lineIndex < turnsAt ? { ...state, monster: prevState.monster, monsterId: prevState.monsterId } : state;
   // 味方の段 (1 人戦は主人公だけ)。主人公の HP/MP はここだけに出す (上枠 HUD は戦闘中は出さない。D-BATTLE-HUD-001)。
   const allyHps = lineHp.allies ?? [lineHp.player];
@@ -160,7 +161,7 @@ export function WorldBattleControls({
   const shownLine = phase === 'message' ? messageLines[lineIndex] ?? '' : '';
   const shownActor = phase === 'message' && state.turn > 0 ? state.lastEvents.flatMap((e) => splitBattleLine(e.text).map(() => e.actor))[lineIndex] : undefined;
   useEffect(() => {
-    const se = battleLineSe(shownLine, shownActor);
+    const se = transforming ? 'transform' : battleLineSe(shownLine, shownActor);
     if (se) soundPlayer.playSe(se);
   }, [typingKey, shownLine]); // eslint-disable-line react-hooks/exhaustive-deps -- 行が変わったときだけ
   /** 送り (窓・全画面送り面の共通): タイプ中→全文 / 次の行あり→1 行出す / 最後→onAdvance。 */
@@ -192,8 +193,9 @@ export function WorldBattleControls({
         {(state.enemies?.length ?? 1) > 1 ? (
           <BattleEnemyRow state={state} hps={lineHp.monsters} hitKeys={enemyHit.map((hit) => (hit ? `${state.turn}:${lineIndex}` : undefined))} showEnemyVitals={showEnemyVitals} />
         ) : (
-          <BattleFieldEnemy state={foeState} monsterHp={lineHp.monsters[0] ?? foeState.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} />
+          <BattleFieldEnemy state={foeState} monsterHp={lineHp.monsters[0] ?? foeState.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} transforming={transforming} />
         )}
+        {transforming && <div data-foe-transform aria-hidden className="foe-transform-flash" />}
         {/* 決着の画面: 戦ったあとのパワーの残り (フィールドの上枠の P と同じ見せ方)。敵の位置を動かさないよう枠の右下に重ねる。 */}
         {phase === 'result' && power !== null && power !== undefined && (
           <div data-hud-power style={{ position: 'absolute', right: '0.3em', bottom: '0.2em', fontSize: '0.8em', color: '#fff', textShadow: TEXT_SHADOW }}>
@@ -285,8 +287,11 @@ export function WorldBattleControls({
   );
 }
 
+/** 敵の絵の大きさ (px)。大きい敵 (artScale) も場所はこの高さのまま取り、上の味方の欄を押し出さない。 */
+const ENEMY_ART = 84;
+
 /** 敵スプライト + 見抜ける職業のみ体力 (名前・数は右ペインなのでここには出さない)。 */
-function BattleFieldEnemy({ state, monsterHp, hitKey, showEnemyVitals, defeated }: {
+function BattleFieldEnemy({ state, monsterHp, hitKey, showEnemyVitals, defeated, transforming }: {
   state: BattleState;
   /** 表示中の行の 敵の体力 (ダメージの行で その時点の値。#764)。 */
   monsterHp: number;
@@ -294,16 +299,19 @@ function BattleFieldEnemy({ state, monsterHp, hitKey, showEnemyVitals, defeated 
   hitKey: string | undefined;
   showEnemyVitals: boolean;
   defeated: boolean;
+  /** 次の姿になった行か。 */
+  transforming: boolean;
 }) {
   const monsterDef = MONSTERS_BY_ID[state.monsterId];
+  const artSize = ENEMY_ART * (monsterDef?.artScale ?? 1);
   return (
     <div style={{ textAlign: 'center' }}>
       <div
         key={hitKey ?? state.turn}
-        style={{ display: 'inline-block', opacity: defeated ? 0.35 : 1, transform: defeated ? 'rotate(180deg)' : 'none', transition: 'opacity 300ms ease' }}
-        className={!defeated && hitKey ? 'trial-hit' : ''}
+        style={{ display: 'inline-block', marginBlock: (ENEMY_ART - artSize) / 2, opacity: defeated ? 0.35 : 1, transform: defeated ? 'rotate(180deg)' : 'none', transition: 'opacity 300ms ease' }}
+        className={transforming ? 'foe-transform' : !defeated && hitKey ? 'trial-hit' : ''}
       >
-        <MonsterSvg species={monsterDef?.species ?? ''} tint={monsterDef?.tint} size={84} monsterId={state.monsterId} />
+        <MonsterSvg species={monsterDef?.species ?? ''} tint={monsterDef?.tint} size={artSize} monsterId={state.monsterId} />
       </div>
       {/* **名前はどの職でも出す。** 以前は右ペインに出していたが、そこをとくぎ一覧にしたので
           消えてしまい、体力を見抜ける 5 職 (sage/seer/miko/mage/ninja) 以外の 11 職では
