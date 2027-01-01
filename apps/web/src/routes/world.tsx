@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { AllyMode, DiagnosisResult, HeroClass } from '@aozoraquest/core';
+import type { AllyMode, DiagnosisResult, HeroClass, TransformStage } from '@aozoraquest/core';
 import {
   tierForRegion,
   withCharacterNames,
@@ -317,9 +317,10 @@ function WorldScreen() {
     if (typeof e.jobXp === 'number' && did && archetypeRef.current) setJobXpFromServer(did, archetypeRef.current, e.jobXp);
   }, [did]);
   startEncounterRef.current = (encounter) => beginEncounter(encounter, battleRef, setBattle, setWipe, setNotice, onEncounterSync);
+  const [transformStage, setTransformStage] = useState<TransformStage | null>(null); // 変身の場面の段 (曲を合わせる)
   // BGM (D-SOUND-001): 場面 (外の地方・街と建物の中・導入・カジノ・戦闘・ボス・決着) から曲を決める。
   useWorldSound(worldSound({
-    loaded: !!ws, battle, indoors: !!ws && (!!ws.mapId || !!townAt(ws.x, ws.y)), tier: ws ? tierForRegion(regionOf(ws.x, ws.y)) : 1,
+    loaded: !!ws, battle: battle && { ...battle, stage: transformStage }, indoors: !!ws && (!!ws.mapId || !!townAt(ws.x, ws.y)), tier: ws ? tierForRegion(regionOf(ws.x, ws.y)) : 1,
     opening: !!onboarding, casino: !!casino.casinoSpot,
   }));
 
@@ -571,6 +572,7 @@ function WorldScreen() {
                 onAdvance={() => void onMessageAdvance()}
                 prevState={battle.prevState}
                 power={serverPower}
+                onTransformStage={setTransformStage}
               />
               {/* コマンド送信失敗 (fail-closed = 報酬なし) を戦闘画面内に表示。notice はここには出ない。 */}
               {battle.errorText && (

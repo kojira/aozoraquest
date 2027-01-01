@@ -440,6 +440,7 @@ export function AdminMonsters() {
               </span>
             ))}
             {field('ひとこと', <input value={current.intro} onChange={(e) => update(current.id, { intro: e.target.value })} style={{ width: '100%' }} />)}
+            {field('変身の文 (次の姿として出るとき。1 行ずつ 3〜8 行)', <textarea rows={5} value={(current.transformLines ?? []).join('\n')} onChange={(e) => update(current.id, { transformLines: e.target.value === '' ? undefined : e.target.value.split('\n') })} style={{ width: '100%' }} />)}
             {drawing && (
               <TileArtEditor
                 subjects={[{
