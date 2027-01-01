@@ -166,7 +166,7 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
       if (!Array.isArray(m.cancels) || m.cancels.length === 0 || m.cancels.length > 2) throw new MonsterDataError(`${where}: cancels は 1〜2 個`);
       for (const c of m.cancels) {
         if (!c || typeof c.name !== 'string' || c.name.trim() === '') throw new MonsterDataError(`${where}: cancels の name が空`);
-        if (c.kind !== 'buffs' && c.kind !== 'ailments') throw new MonsterDataError(`${where}: cancels の kind は buffs か ailments`);
+        if (c.kind !== 'buffs' && c.kind !== 'ailments' && c.kind !== 'both') throw new MonsterDataError(`${where}: cancels の kind は buffs か ailments か both`);
       }
     }
     const hasSelfDestruct = m.ability === 'selfDestruct' || (m.abilities ?? []).includes('selfDestruct');
