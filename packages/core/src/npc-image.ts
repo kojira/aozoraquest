@@ -11,6 +11,18 @@ export interface NpcImage {
 export const NPC_IMAGE_BYTES = { sprite: 100 * 1024, portrait: 1024 * 1024 } as const;
 // PDS uploadBlob uses CIDv1/raw/sha256, encoded as lower-case base32.
 export const NPC_IMAGE_CID = /^bafkre[a-z2-7]{53}$/;
+/** The CID a PDS gives these bytes (the form matched by NPC_IMAGE_CID). */
+export async function npcImageCid(bytes: Uint8Array): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice().buffer));
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+  let bits = 0, value = 0, out = 'b';
+  for (const byte of [1, 0x55, 0x12, 0x20, ...hash]) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { bits -= 5; out += alphabet[(value >>> bits) & 31]; }
+  }
+  if (bits) out += alphabet[(value << (5 - bits)) & 31];
+  return out;
+}
 export function assertNpcImageDimensions(width: number, height: number, kind: NpcImageKind): void {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
     (kind === 'sprite' ? !([16, 32].includes(height) && (width === height || width === height * 2)) : width > 1024 || height > 1024)) {

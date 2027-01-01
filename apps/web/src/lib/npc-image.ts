@@ -1,5 +1,5 @@
 import type { Agent } from '@atproto/api';
-import { assertNpcImage, assertNpcImageDimensions, inspectNpcImage, isNarrationLine, npcExpressionImage, NPC_IMAGE_BYTES, parseNpcLine, type NpcDef, type NpcImage, type NpcImageKind } from '@aozoraquest/core';
+import { assertNpcImage, assertNpcImageDimensions, inspectNpcImage, isNarrationLine, npcExpressionImage, NPC_IMAGE_BYTES, npcImageCid, parseNpcLine, type NpcDef, type NpcImage, type NpcImageKind } from '@aozoraquest/core';
 import type { DialogueLine } from './dialogue';
 import { getPrimaryAdminDid } from './runtime-config';
 import { npcVoice } from './tts/tts-voice';
@@ -40,18 +40,6 @@ export function npcDialogueLines(npc: Pick<NpcDef, 'id' | 'name' | 'expressionIm
       ...(effects ? { effects } : {}), ...(voice ? { voice: { voice, ...(expression ? { expression } : {}) } } : {}) };
   });
 }
-async function rawCid(blob: Blob): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-  const bytes = new Uint8Array([1, 0x55, 0x12, 0x20, ...hash]);
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
-  let bits = 0, value = 0, out = 'b';
-  for (const byte of bytes) {
-    value = (value << 8) | byte; bits += 8;
-    while (bits >= 5) { bits -= 5; out += alphabet[(value >>> bits) & 31]; }
-  }
-  if (bits) out += alphabet[(value << (5 - bits)) & 31];
-  return out;
-}
 export async function prepareNpcImage(file: File, kind: NpcImageKind): Promise<PreparedNpcImage> {
   if (!file.size || file.size > NPC_IMAGE_BYTES[kind]) throw new Error(`画像は${kind === 'sprite' ? '100KiB' : '1MiB'}以下にしてください`);
   const info = inspectNpcImage(new Uint8Array(await file.arrayBuffer()), kind);
@@ -77,7 +65,7 @@ export async function prepareNpcImage(file: File, kind: NpcImageKind): Promise<P
     const blob = info.mimeType === 'image/webp' && source.size <= converted.size && width === info.width && height === info.height ? source : converted;
     const output = inspectNpcImage(new Uint8Array(await blob.arrayBuffer()), kind);
     if (output.mimeType !== 'image/webp' || output.width !== width || output.height !== height) throw new Error('WebPへの変換結果が不正です');
-    const image: NpcImage = { width, height, blob: { $type: 'blob', ref: { $link: await rawCid(blob) }, mimeType: 'image/webp', size: blob.size } };
+    const image: NpcImage = { width, height, blob: { $type: 'blob', ref: { $link: await npcImageCid(new Uint8Array(await blob.arrayBuffer())) }, mimeType: 'image/webp', size: blob.size } };
     assertNpcImage(image, kind);
     return { image, blob, url: URL.createObjectURL(blob) };
   } finally { URL.revokeObjectURL(input); }
