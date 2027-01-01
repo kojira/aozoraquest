@@ -250,8 +250,8 @@ export interface GameState {
   casinoBonusDay?: string;
   /** 途中のハイロー (1 枚目と、いま賭けているコイン、続けた回数)。 */
   casinoHL?: { first: number; stake: number; step: number };
-  /** 節目の状態に居る印 (dev 専用。D-BOOKMARK-001)。元のデータは `bookmarkBackup` にあり、`backup` はその控えの元の CID。ふつうの書き込みでは消えない。 */
-  bookmark?: { id: string; at: string; backup: string };
+  /** 節目の状態に居る印 (dev 専用。D-BOOKMARK-001)。元のデータは `bookmarkBackup` にあり、`backup` はその控えの元の CID、`nonce` は適用ごとに変わる値 (前の戦いの決着を見分ける)。ふつうの書き込みでは消えない。 */
+  bookmark?: { id: string; at: string; backup: string; nonce: string };
   version: number;
   updatedAt: string;
   /** 位置を最後に書いた時刻 (ISO)。切れた位置の署名がまだ新しいかを見る (position-resume.ts)。刻むのは readModifyWrite だけ。
