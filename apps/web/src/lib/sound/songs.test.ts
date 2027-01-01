@@ -13,13 +13,20 @@ describe('曲と効果音のデータ (D-SOUND-001)', () => {
     expect(peak).toBeLessThan(1);
   });
   it('場面の曲はループし、ループの終わり = PCM の終わり (継ぎ目がずれない)。ジングルはループしない', () => {
-    for (const song of [SONGS.field, SONGS.field2, SONGS.field3, SONGS.town, SONGS.title, SONGS.battle, SONGS.boss, SONGS.final, SONGS.victory, SONGS.casino]) {
+    for (const song of [SONGS.field, SONGS.field2, SONGS.field3, SONGS.town, SONGS.title, SONGS.battle, SONGS.boss, SONGS.final, SONGS.omen, SONGS.final2, SONGS.victory, SONGS.casino]) {
       const p = renderSong(song);
       expect(p.loopStart).toBeGreaterThanOrEqual(0);
       expect(p.loopStart!).toBeLessThan(p.loopEnd!);
       expect(p.loopEnd).toBe(p.pcm.length);
     }
     for (const id of JINGLES) expect(renderSong(SONGS[id]).loopStart).toBeNull();
+  });
+  it('変身後の曲は一周およそ 3 分。途中のテンポの変化どおりの長さになる', () => {
+    const p = renderSong(SONGS.final2);
+    expect((p.loopEnd! - p.loopStart!) / p.sampleRate).toBeGreaterThan(175);
+    expect((p.loopEnd! - p.loopStart!) / p.sampleRate).toBeLessThan(215);
+    const t = renderSong({ id: 't', tempo: 60, tempos: [[2, 120]], pulse1: '$ c1' });
+    expect(t.pcm.length / t.sampleRate).toBeCloseTo(3, 3); // 2 拍 × 1 秒 + 2 拍 × 0.5 秒
   });
   it('チャンネルの長さや $ の位置がずれた曲はエラーにする', () => {
     expect(() => renderSong({ id: 'bad', tempo: 120, pulse1: 'c4 $ c4 c4', triangle: 'c4 c4 $ c4' })).toThrow(/\$ の位置/);
@@ -30,7 +37,7 @@ describe('曲と効果音のデータ (D-SOUND-001)', () => {
     expect(p.loopStart).toBeNull();
     expect(p.pcm.length / p.sampleRate).toBeLessThan(1.2);
   });
-  it('効果音は 15 種そろっている', () => {
+  it('効果音は 16 種そろっている', () => {
     expect(Object.keys(SE)).toEqual(['cursor', 'select', 'confirm', 'cancel', 'hit', 'critical', 'spell', 'heal', 'damage', 'defeat', 'transform', 'item', 'chest', 'door', 'blocked', 'coin']);
   });
   it('戦闘の行: ダメージは hit、回復は heal、ほかは鳴らさない', () => {

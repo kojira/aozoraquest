@@ -1,8 +1,9 @@
 /**
  * あおぞらワールドの曲 (D-SOUND-001)。すべてオリジナル。1 小節 = 4 拍。$ から最後までがループ。
- * 場面の曲は field (地方で field2・field3)・town・title・battle・boss・final・victory・casino、ジングルは levelup・inn・defeat。
+ * 場面の曲は field (地方で field2・field3)・town・title・battle・boss・final・omen (変身の前ぶれ)・final2 (変身後)・victory・casino、ジングルは levelup・inn・defeat。
  */
 import type { ChipSong } from './chip-synth';
+import { FINAL2 } from './song-final2';
 
 /** フィールド「あおぞらの道」: ハ長調、はずむ 2 小節の前奏 + 8 小節のループ。 */
 export const FIELD: ChipSong = {
@@ -182,6 +183,20 @@ export const FINAL: ChipSong = {
     [k h s k k s s h]7 | k s16 s16 s s s16 s16 s16 s16 s s |`,
 };
 
+/** 変身の前ぶれ「ひびのおと」: 心臓の音のような低い鼓動と、半音ずつせりあがる音。4 小節のループ。 */
+export const OMEN: ChipSong = {
+  id: 'omen',
+  tempo: 72,
+  pulse1: `@3 v7 q8 l2 $
+    o3 e f | e f+ | g g+ | a a+ |`,
+  pulse2: `@1 v4 q7 l16 $
+    [o4 e b e a+]4 | [o4 f b f a+]4 | [o4 g o5 c o4 g b]4 | [o4 a o5 d+ o4 a o5 d]4 |`,
+  triangle: `v15 q8 l1 $
+    o2 e | e | e | o1 b |`,
+  noise: `v9 l8 $
+    [k16 k16 r r4]6 | [k16 k16 r k16 k16 r]2 |`,
+};
+
 /** カジノ「きらきらコイン」: ヘ長調、はねるリズムでにぎやか。8 小節のループ。 */
 export const CASINO: ChipSong = {
   id: 'casino',
@@ -238,7 +253,7 @@ export const LEVELUP: ChipSong = {
 };
 
 export const SONGS = {
-  field: FIELD, field2: FIELD2, field3: FIELD3, town: TOWN, title: TITLE, battle: BATTLE, boss: BOSS, final: FINAL, victory: VICTORY, casino: CASINO,
+  field: FIELD, field2: FIELD2, field3: FIELD3, town: TOWN, title: TITLE, battle: BATTLE, boss: BOSS, final: FINAL, omen: OMEN, final2: FINAL2, victory: VICTORY, casino: CASINO,
   levelup: LEVELUP, inn: INN, defeat: DEFEAT,
 } as const;
 /** ジングル (ループしない短い曲)。BGM を止めずに下げて鳴らす。 */

@@ -27,6 +27,11 @@ describe('場面の曲 (D-SOUND-001)', () => {
     expect(worldSound(true, b({ monsterId: base[0]!.id }), false).scene).toBe('battle');
     setMonsterOverrides(base);
   });
+  it('変身の場面: 前の曲 → 曲なし → omen → 変身後の曲。変身のあとは final2 のまま', () => {
+    const at = (stage?: 'quiet' | 'rise' | 'change' | 'done', phase: 'message' | 'input' = 'message') => worldSound(true, { battleId: 'b1', phase, stage, state: { monsterId: 'mask-2', outcome: 'ongoing', lastEvents: [{ actor: 'monster', text: 'x', transform: 'quiet' }] } }, false).scene;
+    expect([at(), at('quiet'), at('rise'), at('change'), at('done'), at(undefined, 'input')]).toEqual(['final', null, 'omen', 'omen', 'final2', 'final2']);
+    expect(worldSound(true, b({ monsterId: 'mask-1' }), false).scene).toBe('final');
+  });
   it('勝ったら victory (レベルが上がったら levelup も)、負けたら曲を止めて defeat', () => {
     expect(worldSound(true, b({ phase: 'result', outcome: 'win' }), false)).toEqual({ scene: 'victory', jingle: null });
     expect(worldSound(true, b({ phase: 'result', outcome: 'win', awarded: { leveledUp: { to: 2 } } }), false).jingle).toEqual({ id: 'levelup', key: 'b1:levelup' });
@@ -55,9 +60,9 @@ describe('地方・タイトル・イービル・マスク・カジノ (D-SOUND-
     expect(at({ opening: true, indoors: true })).toBe('title');
     expect(at({ casino: true, indoors: true })).toBe('casino');
   });
-  it('イービル・マスク (2 つめの姿も) は final。勝てば victory', () => {
+  it('イービル・マスクは final、2 つめの姿は final2。勝てば victory', () => {
     expect(at({ battle: b({ monsterId: 'mask-1', story: { canFlee: false } }) })).toBe('final');
-    expect(at({ battle: b({ monsterId: 'mask-2', story: { canFlee: false } }) })).toBe('final');
+    expect(at({ battle: b({ monsterId: 'mask-2', story: { canFlee: false } }) })).toBe('final2');
     expect(at({ battle: b({ monsterId: 'mask-2', phase: 'result', outcome: 'win' }) })).toBe('victory');
   });
 });
