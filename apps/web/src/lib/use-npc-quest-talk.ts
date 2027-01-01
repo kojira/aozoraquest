@@ -220,17 +220,20 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
   const selectDirectQuest = (npc: NpcDef, q: GameQuestDef, directList: boolean, guild = false, lead: readonly string[] = []) => {
     const active = questRef.current.activeQuests.find(a => a.id === q.id);
     const at = guild ? { guild: 'message' as const } : { directList };
-    // talk の報告先は相手の NPC (openDirectNpc)。依頼主には進み具合だけ話す。
+    // talk の報告先は相手の NPC (reportTalkQuest)。依頼主には進み具合だけ話す。
     if (active && q.objective.kind === 'talk') setNpcTalk({ npc, lines: [...lead, ...(q.progress ?? ['たのんだよ。']), questProgressLine(q, active.progress, materialsRef.current)], ...at });
     else if (active) return reportQuest(npc, q, guild, directList);
     else setNpcTalk({ npc, lines: [...lead, ...questOfferLines(q)], acceptQuestId: q.id, ...at });
   };
   const directQuestList = (npc: NpcDef) => showQuestChoices(npc, npcQuests(npc), q => selectDirectQuest(npc, q, true), false);
-  const openDirectNpc = (npc: NpcDef) => {
-    // 受けている話しかけクエストの相手なら、いつものセリフの代わりに達成へ進む (D-STORY-009)。
+  /** 受けている話しかけクエストの相手なら、いつものセリフの代わりに達成へ進む (D-STORY-009)。受付の「話す」も同じ。 */
+  const reportTalkQuest = (npc: NpcDef, guild: boolean): Promise<void> | undefined => {
     const talkQuest = questRef.current.activeQuests.map(a => gameQuestById(a.id))
       .find(q => q?.objective.kind === 'talk' && q.objective.npcId === npc.id);
-    if (talkQuest) { void reportQuest(npc, talkQuest, false); return; }
+    return talkQuest && reportQuest(npc, talkQuest, guild);
+  };
+  const openDirectNpc = (npc: NpcDef) => {
+    if (reportTalkQuest(npc, false)) return;
     const candidates = npcQuests(npc);
     if (candidates.length > 1) directQuestList(npc);
     else if (candidates.length === 1) selectDirectQuest(npc, candidates[0]!, false);
@@ -274,7 +277,9 @@ export function useNpcQuestTalk({ agent, moveBusyRef, tokenRef, flagsRef, materi
 
   /** 受付の「話す」。倒れた仲間がいれば宿屋をすすめる (D-PARTY-001 §8)。続けて受付の人の個人の頼みごと
    *  (personal) を、直接話す NPC と同じ流れで頼む (話の続きなので「依頼を見る」には出さない)。 */
-  const guildTalk = (npc: NpcDef) => {
+  const guildTalk = (npc: NpcDef): Promise<void> | void => {
+    const reporting = reportTalkQuest(npc, true);
+    if (reporting) return reporting;
     const said = npcLinesFor(npc, flagsRef.current, materialsRef.current);
     const hurt = Object.values(party.hp ?? {}).some((hp) => hp <= 0);
     // 見習いには、いつもの話の前に診断をすすめる (会話データ guild.novice。D-DIAG-GATE-001)。
