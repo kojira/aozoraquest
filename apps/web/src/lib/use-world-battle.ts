@@ -163,7 +163,12 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
       // 台本負け (scripted) は街へ運ばれない。その場で HP/MP 1 のまま続く。
       const scripted = next.story?.scripted === true;
       if (next.outcome === 'lose' && !scripted) {
-        setWs((s) => (s ? { ...s, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y, lastTown: resultPos } : {}) } : s));
+        // 帰還先はフィールドの街。内部マップで負けたときは mapId も外す (残すと街の座標を内部マップとして描く。D-DEVPLAY-BUGS-004 M-R8)。
+        setWs((s) => {
+          if (!s) return s;
+          const { mapId, ...rest } = s;
+          return { ...rest, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y, lastTown: resultPos } : mapId ? { mapId } : {}) };
+        });
         if (resultPos) { const t = townAt(resultPos.x, resultPos.y); setNotice(t ? `気がつくと「${t.name}」に運ばれていた…` : '気がつくと街に運ばれていた…'); }
       } else {
         setWs((s) => (s ? { ...s, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y } : {}) } : s));
