@@ -3,7 +3,8 @@
  *
  * - 置きかえる前の gameState をそのまま `bookmarkBackup` に控え、読み直して確かめてから置きかえる。
  * - 置きかえた gameState には印 (`bookmark`) を付ける。**印がある間は控えを上書きしない** (控えは必ず印の無い状態から作る)。
- * - 印が無いのに残っている控えは、途中で止まった跡。適用では取り直し、戻すでは消すだけにする。
+ * - 印が無いのに残っている控えは、途中で止まった跡か、いま適用している途中のもの。戻すでは触らない (消すと、
+ *   すぐ後に印が付いたとき元のデータを失う)。次の適用で取り直すので、残っていても害は無い。
  * - 控えは gameState より**先に**読む。逆順だと、別のリクエストが作ったばかりの控えを、古い状態で上書きできてしまう。
  *
  * 位置の署名は古いものも 10 分有効なまま (#368)。控えには触れられないが、署名の場所で動くことはできる。
@@ -110,7 +111,6 @@ export async function applyBookmark(env: ResolverEnv, did: string, def: Bookmark
     // まだ一度も保存していない人は、はじめの状態を先に作る (戻す先が要る)。
     if (!(await readRaw<GameState>(env, did, gameStateCollection(env)))) await readModifyWriteInPlace(env, did, (cur) => cur, { now, init });
     await clearBattle(env, did, now);
-    let saved: BackupRecord | null = null;
     let mark: NonNullable<GameState['bookmark']> | null = null;
     const written = await casRecordLoop<GameState>(env, {
       collection: gameStateCollection(env), rkey: rkeyForDid(did), now, retries: 5, writeWhenCreated: false,
@@ -119,7 +119,7 @@ export async function applyBookmark(env: ResolverEnv, did: string, def: Bookmark
         if (!state) throw new ResolverError('進み具合が見つかりません', 409, 'bookmark_no_state');
         const cur = normalizeState(decodeRecordNumbers(state.value));
         if (cur.listings?.length || cur.marketHolds?.length) throw new ResolverError('街に出品中か、買いものの途中です。終わらせてから使ってください', 409, 'bookmark_market_busy');
-        saved = cur.bookmark ? backupOf(did, cur.bookmark, backup) : await saveBackup(env, did, now, state, backup?.cid ?? null);
+        const saved = cur.bookmark ? backupOf(did, cur.bookmark, backup) : await saveBackup(env, did, now, state, backup?.cid ?? null);
         mark = { id: def.id, at: new Date(now * 1000).toISOString(), backup: saved.source };
         return { value: cur, cid: state.cid };
       },
@@ -127,8 +127,6 @@ export async function applyBookmark(env: ResolverEnv, did: string, def: Bookmark
       mutate: (cur) => milestoneState(cur, def, hero, mark!),
       stamp: stampState(did, now),
     });
-    // 同時に押された「元に戻す」の片付けが、印を付ける直前に控えを消していたら、手元の控えを書き戻す。
-    if (!(await readRaw(env, did, bookmarkBackupCollection(env)))) await serverPutRecord(env, now, bookmarkBackupCollection(env), rkeyForDid(did), saved!, null);
     await clearBattle(env, did, now);
     return { active: { id: written.bookmark!.id, at: written.bookmark!.at }, hasBackup: true };
   });
@@ -150,15 +148,13 @@ export async function restoreBookmark(env: ResolverEnv, did: string, now: number
       mutate: (cur) => original ?? cur, // 印が無ければ何も書かない
       stamp: stampState(did, now),
     });
-    const restored = original !== null;
-    if (restored) {
-      await clearBattle(env, did, now);
-      // 戻ったことを読み直して確かめてから、控えを消す。
-      const after = await readRaw<GameState>(env, did, gameStateCollection(env));
-      if (!after || after.value.bookmark) throw new ResolverError('元に戻せたか確かめられませんでした。控えは残してあります', 409, 'bookmark_restore_unconfirmed');
-    }
+    if (original === null) return { active: null, hasBackup: backupCid !== null, restored: false };
+    await clearBattle(env, did, now);
+    // 戻ったことを読み直して確かめてから、控えを消す。
+    const after = await readRaw<GameState>(env, did, gameStateCollection(env));
+    if (!after || after.value.bookmark) throw new ResolverError('元に戻せたか確かめられませんでした。控えは残してあります', 409, 'bookmark_restore_unconfirmed');
     if (backupCid) await serverDeleteRecord(env, now, bookmarkBackupCollection(env), rkeyForDid(did), backupCid, { goneOk: true });
-    return { active: null, hasBackup: false, restored };
+    return { active: null, hasBackup: false, restored: true };
   });
 }
 

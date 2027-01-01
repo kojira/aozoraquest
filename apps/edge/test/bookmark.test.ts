@@ -98,15 +98,42 @@ describe('節目 (D-BOOKMARK-001)', () => {
     expect((await current()).power).toBe(90);
   });
 
-  it('戻した後に控えを消せなくても、押し直すと片付けだけをし、その後に遊んだぶんを巻き戻さない', async () => {
+  it('「移る」が控えてから印を付けるまでの間に「戻す」が読んでも、印を付けた後に控えは消えない', async () => {
+    const real = pds.fn;
+    let release = () => {};
+    const released = new Promise<void>((r) => { release = r; });
+    let restoring: Promise<unknown> | undefined;
+    pds.setBeforePut(async (c) => {
+      if (c !== GS_COL || restoring) return;
+      // 「戻す」は新しい控えと、まだ印の無い state を読む。控えを消しに来たら、印が付くまで待たせる。
+      await new Promise<void>((reached) => {
+        globalThis.fetch = (async (u: string, i?: RequestInit) => {
+          if (String(u).includes('deleteRecord') && String(i?.body).includes(BACKUP)) { reached(); await released; }
+          return real(u, i);
+        }) as typeof fetch;
+        restoring = restoreBookmark(env, DID, NOW).finally(reached);
+      });
+    });
+    await apply();
+    release();
+    expect(await restoring).toMatchObject({ restored: false });
+    expect(await bookmarkStatus(env, DID)).toMatchObject({ active: { id: 'test-a' }, hasBackup: true });
+    await restoreBookmark(env, DID, NOW + 1);
+    expect((await current()).power).toBe(77);
+  });
+
+  it('戻した後に控えを消せなくても、節目にいるとは見せず、押し直してもその後に遊んだぶんを巻き戻さない。残った控えは次の適用で取り直す', async () => {
     await apply();
     pds.setFailDelete((c) => c === BACKUP);
     await expect(restoreBookmark(env, DID, NOW + 1)).rejects.toThrow();
     pds.setFailDelete(() => false);
     await readModifyWrite(env, DID, (c) => ({ ...c, power: 91 }), { now: NOW + 2 });
-    expect(await restoreBookmark(env, DID, NOW + 3)).toMatchObject({ restored: false, hasBackup: false });
+    expect(await restoreBookmark(env, DID, NOW + 3)).toMatchObject({ active: null, restored: false, hasBackup: true });
+    expect(await bookmarkStatus(env, DID)).toEqual({ active: null, hasBackup: true });
     expect((await current()).power).toBe(91);
-    expect(pds.store.has(KEY)).toBe(false);
+    await apply(bm(), NOW + 4);
+    await restoreBookmark(env, DID, NOW + 5);
+    expect((await current()).power).toBe(91);
   });
 
   it('適用の途中に別の書き込みが割り込んでも、置きかえられる直前の状態を控える', async () => {
