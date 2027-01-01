@@ -11,7 +11,7 @@
  */
 import { allNpcs, gameQuestById, isGuildQuest, itemsSatisfied, MAX_QUEST_REWARD_POWER, rankAfterGuildReport, WORLD_MAP_ID, WORLD_SIZE, type HeroClass, type NpcDef } from '@aozoraquest/core';
 import { questEquipmentReward } from './quest-equipment';
-import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
+import { readModifyWriteInPlace, type GameState, type GameStateEnv } from './game-state';
 import { verifyPosition, type PositionClaim } from './world-token';
 import { advanceScenario, type ScenarioMessage, type ScenarioResult } from './scenario-progress';
 import { partyWithQuestBond, type AllyBondUp } from './party-bond';
@@ -61,7 +61,7 @@ export async function handleQuestAccept(
   if (!def) throw new GameQuestError('そのクエストは無い', 404, 'unknown_quest');
   // 今回の呼び出しで新しく受けたか (受注で始まる戦闘を、受注済みの再送で何度も起こさない。D-STORY-009)。
   let newlyAccepted = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -117,7 +117,7 @@ export async function handleQuestComplete(
   let rewarded: QuestStateResult['rewarded'];
   const scenarioBox: { v: ScenarioResult | null } = { v: null };
   let bondUp: AllyBondUp[] = [];
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {

@@ -5,7 +5,7 @@
  * - 名前は party.names[id]。partyDefsOf が戦闘と画面の名前に使う。はずすと消える (party-route の keep)
  */
 import { allyNameIssue, partyDefsOf, recruitById } from '@aozoraquest/core';
-import { readModifyWrite, type PartyState } from './game-state';
+import { readModifyWriteInPlace, type PartyState } from './game-state';
 import { ResolverError, migrateInitState, type ResolverEnv } from './battle-resolver';
 import { MAX_SHOP_OPS } from './shop';
 
@@ -17,7 +17,7 @@ export async function handlePartyRename(env: ResolverEnv, did: string, id: unkno
   if (typeof id !== 'string' || typeof rkey !== 'string' || !rkey || rkey.length > 128) throw new ResolverError('入力が不正', 400, 'bad_request');
   const op = `rename:${rkey}`;
   let duplicate = false;
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) { duplicate = true; return cur; }
     duplicate = false;
     const party = cur.party;

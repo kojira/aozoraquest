@@ -4,7 +4,7 @@
  */
 import { jobLevelFromXp, playerLevelFromXp, playerCombatant, rollSearch, regionOf, tierForRegion, interiorById, WORLD_MAP_ID, MAX_FLAGS, placedItemAt, placedItemOpen, placedItemTaken, placedKind, placedRewards, placedSearchOutcome, type PlacedItemDef, type PlacedKind, type PlacedReward } from '@aozoraquest/core';
 import { entropyU32 } from './kuda';
-import { readState, readModifyWrite, MAX_OPENED_SPOTS, type GameState, type OwnedPiece } from './game-state';
+import { readState, readModifyWriteInPlace, MAX_OPENED_SPOTS, type GameState, type OwnedPiece } from './game-state';
 import { advanceScenario, type ScenarioMessage, type ScenarioResult } from './scenario-progress';
 import { SEARCH_POWER_COST, MAX_SHOP_OPS, MAX_OWNED_PIECES, heldPieceCount } from './shop';
 import { currentPosition } from './position-resume';
@@ -78,14 +78,14 @@ function placedResponse(item: PlacedItemDef): NonNullable<SearchResult['placed']
 }
 
 /**
- * 置きアイテムを取る。条件 (requireFlags がそろい、まだ取っていない) を readModifyWrite の中で
+ * 置きアイテムを取る。条件 (requireFlags がそろい、まだ取っていない) を readModifyWriteInPlace の中で
  * 確かめ直してから、報酬・openedSpots・flag を一度に付与する。取れなければ result は null。
  * 同じ opKey の再送は、取った結果をもう一度返す (二重には付与しない)。
  */
 async function takePlacedItem(env: ResolverEnv, userDid: string, item: PlacedItemDef, now: number, init: (d: string, iso: string) => Promise<GameState>, key: string | null): Promise<{ result: SearchResult | null; state: GameState }> {
   let took = false;
   const scenarioBox: { v: ScenarioResult | null } = { v: null };
-  const written = await readModifyWrite(env, userDid, (cur) => {
+  const written = await readModifyWriteInPlace(env, userDid, (cur) => {
     took = false;
     scenarioBox.v = null;
     const done = !!key && (cur.shopOps ?? []).includes(key);
@@ -149,7 +149,7 @@ export async function handleSearch(env: ResolverEnv, userDid: string, token: str
   const found = rollSearch((await entropyU32({ useKuda: true, apiKey: env.KUDA_API_KEY })).value, luk, tier);
   // **冪等キー** (#551 レビュー指摘)。応答だけ落ちて client が押し直すと、無キーだと
   // 権威側は 2 回引かれるのに画面は 1 回ぶんしか反映されない = 「パワーが勝手に消えた」。
-  const written = await readModifyWrite(env, userDid, (cur) => {
+  const written = await readModifyWriteInPlace(env, userDid, (cur) => {
     if (key && (cur.shopOps ?? []).includes(key)) return cur; // 処理済み: 何も引かない
     // 再読み込み後にも残高を確かめる (CAS リトライで別の消費が割り込みうる)。
     if (cur.power < SEARCH_POWER_COST) throw new ResolverError('あおぞらパワーが たりない', 400, 'no_power');

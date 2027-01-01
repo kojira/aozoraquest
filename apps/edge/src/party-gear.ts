@@ -6,7 +6,7 @@
  * - ギルドの貸し出し (party.issued。D-T2HUB-001) は もちものに無いので数えない。自分の品を着た部位の貸し出しは返す (消える)
  */
 import { adjacentArmorConflict, canEquip, EQUIPMENT_BY_ID, equippedCounts, GEAR_SLOTS, issuedAfterEquip, ownedCounts, partyDefsOf, recruitById, type GearSelection, type GearWearers } from '@aozoraquest/core';
-import { readModifyWrite, sanitizeGear, type GameState, type OwnedPiece, type PartyState } from './game-state';
+import { readModifyWriteInPlace, sanitizeGear, type GameState, type OwnedPiece, type PartyState } from './game-state';
 import { ResolverError, migrateInitState, type ResolverEnv } from './battle-resolver';
 
 /** 主人公 ('hero') と仲間の装備。 */
@@ -31,7 +31,7 @@ export interface PartyGearResult { party: PartyState }
 export async function handlePartyGear(env: ResolverEnv, did: string, id: unknown, gear: unknown, now: number, ns: string): Promise<PartyGearResult> {
   if (typeof id !== 'string' || !gear || typeof gear !== 'object' || Array.isArray(gear)) throw new ResolverError('入力が不正', 400, 'bad_request');
   if (adjacentArmorConflict(gear as GearSelection)) throw new ResolverError('隣り合う属性の防具は一緒に着られない', 400, 'element_conflict');
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     const party = cur.party;
     const ally = partyDefsOf(party, recruitById, 1).find((a) => a.id === id);
     if (!party || !ally) throw new ResolverError('その仲間は パーティに いない', 400, 'bad_request');

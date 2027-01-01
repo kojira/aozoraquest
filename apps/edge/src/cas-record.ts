@@ -23,7 +23,7 @@ export interface CasRecordLoop<T extends object> {
   fresh: () => Promise<T>;
   mutate: (current: T) => T;
   /** 書く直前の値 (version・updatedAt を刻むなど)。 */
-  stamp: (next: T) => T;
+  stamp: (next: T, current: T) => T;
   /** レコードが無いとき、mutate が変更なしでも作るか。 */
   writeWhenCreated: boolean;
 }
@@ -34,7 +34,7 @@ export async function casRecordLoop<T extends object>(env: ServerPdsEnv, loop: C
     const current = existing?.value ?? (await loop.fresh());
     const mutated = loop.mutate(current);
     if (mutated === current && (existing || !loop.writeWhenCreated)) return current; // 変更なし: 書かない
-    const next = loop.stamp(mutated);
+    const next = loop.stamp(mutated, current);
     // 既存があればその CID を期待 (CAS)、無ければ null (新規作成のみ) で二重作成も防ぐ。
     try {
       // 小数は文字列で書く (PDS は整数以外の数値を拒む。#998)。読み側 (read) が戻す。

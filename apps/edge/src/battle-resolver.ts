@@ -29,7 +29,7 @@ import {
 } from '@aozoraquest/core';
 import { entropyU32 } from './kuda';
 import { readGuard, advanceGuard, deleteGuard, settleGuard } from './battle-guard';
-import { readState, readModifyWrite, emptyState, rkeyForDid, healedParty, restedParty, partyWithBattleXp, gameStateCollection, type GameStateEnv, type GameState, type PartyState } from './game-state';
+import { readState, readModifyWrite, readModifyWriteInPlace, emptyState, rkeyForDid, healedParty, restedParty, partyWithBattleXp, gameStateCollection, type GameStateEnv, type GameState, type PartyState } from './game-state';
 import { advanceScenario, type ScenarioMessage } from './scenario-progress';
 import { sanitizeGear } from './game-state';
 // sanitizeGear は game-state へ移した (shop からも使うため。shop → battle-resolver は循環)。
@@ -502,7 +502,7 @@ export async function playerLukAndJob(env: ResolverEnv, userDid: string, ns: str
 export async function handleGear(env: ResolverEnv, userDid: string, gear: GearSelection, now: number, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch): Promise<{ ok: true }> {
   // 隣り合う属性の防具は同時に着られない (D-ELEM-001 §13a。画面でも選べないが、直 POST もここで止める)。
   if (adjacentArmorConflict(gear)) throw new ResolverError('隣り合う属性の防具は一緒に着られない', 400, 'element_conflict');
-  await readModifyWrite(env, userDid, (cur) => { const next = { ...cur, gearSel: sanitizeGear(gear, cur.pieces ?? []) }; assertNotOverWorn(cur, next, cur.pieces ?? []); return next; }, // 仲間が着ている品は着られない (D-PARTY-004)
+  await readModifyWriteInPlace(env, userDid, (cur) => { const next = { ...cur, gearSel: sanitizeGear(gear, cur.pieces ?? []) }; assertNotOverWorn(cur, next, cur.pieces ?? []); return next; }, // 仲間が着ている品は着られない (D-PARTY-004)
     { now, init: (d, iso) => migrateInitState(d, iso, ns, fetchImpl) });
   return { ok: true };
 }

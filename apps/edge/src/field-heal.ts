@@ -11,7 +11,7 @@ import {
   BATTLE_TUNING, SKILLS, createRng, itemHealAmount, effectTarget, isPureHealSkill, rolledHeal, jobLevelFromXp, partyDefsOf, partyMemberCombatant, playerCombatant, playerLevelFromXp, recruitById, skillMpCostOf, skillsForJob,
   type Combatant,
 } from '@aozoraquest/core';
-import { readModifyWrite, readState, type GameState } from './game-state';
+import { readModifyWriteInPlace, readState, type GameState } from './game-state';
 import { DEFAULT_NS, ResolverError, jobXpOf, migrateInitState, readDiagnosis, type ResolverEnv } from './battle-resolver';
 import { MAX_SHOP_OPS } from './shop';
 import { partyWithBond, type AllyBondUp } from './party-bond';
@@ -88,7 +88,7 @@ export async function handleItem(env: ResolverEnv, userDid: string, item: 'herb'
   const seed = await fieldHealSeed(env);
   let healed = 0;
   let bondUp: AllyBondUp[] = [];
-  const written = await readModifyWrite(env, userDid, (cur) => {
+  const written = await readModifyWriteInPlace(env, userDid, (cur) => {
     const have = cur.materials[matId] ?? 0;
     if (have <= 0) throw new ResolverError('在庫切れ', 400);
     const to = pick(membersOf(cur, hero, jobLevel), target, 'つかう相手');
@@ -141,7 +141,7 @@ export async function handleFieldSkill(
   const op = `skill:${rkey}`;
   const seed = await fieldHealSeed(env);
   let result: Omit<SkillResult, 'carryHp' | 'carryMp' | 'party'> = { healed: [], casterName: '', skillName: '' };
-  const written = await readModifyWrite(env, userDid, (cur) => {
+  const written = await readModifyWriteInPlace(env, userDid, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) { result = { ...result, duplicate: true }; return cur; }
     const members = membersOf(cur, hero, jobLevel);
     const from = pick(members, caster, 'となえる人');

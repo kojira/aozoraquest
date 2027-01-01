@@ -5,7 +5,7 @@
  * router.ts からは handleShopSellGearRoute を 1 行で呼ぶ。
  */
 import { EQUIPMENT_BY_ID, LXM, gearKey, gearSellable, overWorn } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
+import { readModifyWriteInPlace, type GameState, type GameStateEnv } from './game-state';
 import { ShopError, alreadyDone, assertRkey, shopAt, withOp, type ShopResult } from './shop';
 import { wearersOf } from './party-gear';
 import { verifyServiceAuth, ServiceAuthError } from './service-auth';
@@ -32,7 +32,7 @@ export async function shopSellGear(
   const opKey = `sellGear:${input.rkey}`;
   let powerGained = 0;
   let duplicate = false;
-  const next = await readModifyWrite(env, did, (cur) => {
+  const next = await readModifyWriteInPlace(env, did, (cur) => {
     if (alreadyDone(cur, opKey)) { duplicate = true; return cur; }
     duplicate = false;
     shopAt(cur, input.pos); // 街の外では ひきとってもらえない

@@ -6,7 +6,7 @@
  * どちらもサーバーが確かめて権威 state を書く。同じ rkey は 1 回だけ (shopOps)。
  */
 import { ITEMS, LXM, createRng, itemHealAmount, SHRINE_REVIVE_RATIO, WORLD_MAP_ID, effectTarget, partyDefsOf, partyMemberCombatant, recruitById, shrineAt } from '@aozoraquest/core';
-import { downedIds, readModifyWrite, readState, type GameState } from './game-state';
+import { downedIds, readModifyWriteInPlace, readState, type GameState } from './game-state';
 import { ResolverError, migrateInitState, type ResolverEnv } from './battle-resolver';
 import { HERO_TARGET, fieldHealSeed, heroOf, membersOf, pick, withHealBond, withVitals } from './field-heal';
 import { MAX_SHOP_OPS } from './shop';
@@ -52,7 +52,7 @@ export async function handleFieldUse(env: ResolverEnv, did: string, input: { ite
   const op = `use:${rkey}`;
   const seed = await fieldHealSeed(env);
   let out: Omit<FieldUseResult, 'materials' | 'carryHp' | 'party'> = { itemId, target, name: '', amount: 0, revived: revive };
-  const written = await readModifyWrite(env, did, (cur) => {
+  const written = await readModifyWriteInPlace(env, did, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) { out = { ...out, duplicate: true }; return cur; }
     const have = cur.materials[itemId] ?? 0;
     if (have <= 0) throw new ResolverError(`${ITEMS[itemId]!.name}を もっていない`, 400, 'no_item');
@@ -97,7 +97,7 @@ export async function handleShrinePray(env: ResolverEnv, did: string, input: { r
   const op = `shrine:${rkey}`;
   let revived: ShrineResult['revived'] = [];
   let duplicate = false;
-  const written = await readModifyWrite(env, did, (cur) => {
+  const written = await readModifyWriteInPlace(env, did, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) { duplicate = true; return cur; }
     const down = downedIds(cur.party);
     if (down.length === 0) { revived = []; return cur; }

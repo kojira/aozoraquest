@@ -9,7 +9,7 @@
  * 読み取りは public getRecord (SERVER_PDS_URL/SERVER_DID、認証不要)。**書き込みは M2.5 の OAuth
  * (DPoP) トークン経由** (server-pds)。ユーザー由来のリクエストは書き込みトークンを持てない。
  */
-import { dropShieldIfHandsExceeded, KOTODAMA_PEN_ID, EQUIPMENT_BY_ID, GEAR_SLOTS, isGeneratedRecruitId, partyDefsOf, recruitById, withoutLegacyMaterials, worldOverlay, type AllyMode, type GearSelection, type PartyRecruit } from '@aozoraquest/core';
+import { dropShieldIfHandsExceeded, KOTODAMA_PEN_ID, EQUIPMENT_BY_ID, GEAR_SLOTS, isGeneratedRecruitId, partyDefsOf, recruitById, withoutLegacyMaterials, WORLD_MAP_ID, worldOverlay, type AllyMode, type GearSelection, type PartyRecruit } from '@aozoraquest/core';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { getRecord } from './pds';
@@ -253,6 +253,9 @@ export interface GameState {
   casinoHL?: { first: number; stake: number; step: number };
   version: number;
   updatedAt: string;
+  /** 位置を最後に書いた時刻 (ISO)。切れた位置の署名がまだ新しいかを見る (position-resume.ts)。刻むのは readModifyWrite だけ。
+   *  無い古い state は updatedAt で見る (`positionWrittenAt`)。 */
+  positionAt?: string;
 }
 
 /** DID → rkey。DID には rkey 非対応文字 (`:` 等) が含まれるので、衝突と長さを避けるため
@@ -318,8 +321,17 @@ export function normalizeState(state: GameState): GameState {
     lastTown: { x: spawn.x, y: spawn.y },
     carryHp: undefined,
     carryMp: undefined,
+    positionAt: '', // 位置をここで変えた。読めない時刻 = 前の署名では続けられない
   };
 }
+
+/** 位置を最後に書いた時刻 (ミリ秒)。読めなければ NaN。 */
+export function positionWrittenAt(state: GameState): number {
+  return Date.parse(state.positionAt ?? state.updatedAt);
+}
+
+const samePosition = (a: GameState, b: GameState): boolean =>
+  a.x === b.x && a.y === b.y && (a.mapId ?? WORLD_MAP_ID) === (b.mapId ?? WORLD_MAP_ID) && a.lastTown?.x === b.lastTown?.x && a.lastTown?.y === b.lastTown?.y;
 
 export interface RmwOptions {
   /** 現在時刻 (epoch 秒)。updatedAt(ISO) と DPoP/token 期限判定に使う。テストで固定可。 */
@@ -329,6 +341,8 @@ export interface RmwOptions {
   /** state が無いときの初期値 (移行値など)。省略時 emptyState。**state が null のときだけ**呼ばれるので、
    *  PDS 読取など非同期の移行 (§6-4) も可 (共通経路にはコストを乗せない)。 */
   init?: (did: string, nowIso: string) => GameState | Promise<GameState>;
+  /** 位置の時刻を now 以外にする (position-resume.ts だけ)。 */
+  positionAt?: string;
 }
 
 /**
@@ -346,12 +360,29 @@ export interface RmwOptions {
  * 直列化される。localStorage が消えた端末が `/me` を開くたびに重複申告が最大 10 件飛ぶと、
  * 中身の変わらないコミットが 10 個積まれていた。
  * state がまだ無いとき (init から作った直後) は「変更なし」でも書く — レコードの作成自体が変更。
+ *
+ * **位置の時刻 (`positionAt`) は書くたびに進める。** 負けて同じ街へ戻るなど、値が変わらない位置の書き込みは比べても分からず、
+ * 1 か所でも進め忘れると、切れた署名で負ける前の場所へ戻れてしまう。位置を決めない書き込みだけが `readModifyWriteInPlace` を使う。
  */
-export async function readModifyWrite(
+export function readModifyWrite(env: GameStateEnv, targetDid: string, mutate: (current: GameState) => GameState, opts: RmwOptions): Promise<GameState> {
+  return writeGameState(env, targetDid, mutate, opts, (_current, _next, nowIso) => opts.positionAt ?? nowIso);
+}
+
+/**
+ * 位置を決めない書き込み (投稿の XP・しらべる・どうぐ・買い物など)。位置の時刻を進めないので、歩いたあとに投稿して
+ * 長く止まっても、見えている場所から続けられる。位置が変わっていたら、ここでも進める。
+ */
+export function readModifyWriteInPlace(env: GameStateEnv, targetDid: string, mutate: (current: GameState) => GameState, opts: RmwOptions): Promise<GameState> {
+  return writeGameState(env, targetDid, mutate, opts, (current, next, nowIso) =>
+    samePosition(current, next) && Number.isFinite(positionWrittenAt(current)) ? current.positionAt ?? current.updatedAt : nowIso);
+}
+
+async function writeGameState(
   env: GameStateEnv,
   targetDid: string,
   mutate: (current: GameState) => GameState,
   opts: RmwOptions,
+  positionAt: (current: GameState, next: GameState, nowIso: string) => string,
 ): Promise<GameState> {
   const init = opts.init ?? emptyState;
   const nowIso = new Date(opts.now * 1000).toISOString();
@@ -366,7 +397,7 @@ export async function readModifyWrite(
     },
     fresh: async () => normalizeState(await init(targetDid, nowIso)),
     mutate,
-    stamp: (next) => ({ ...next, did: targetDid, version: GAME_STATE_VERSION, updatedAt: nowIso }),
+    stamp: (next, current) => ({ ...next, did: targetDid, version: GAME_STATE_VERSION, updatedAt: nowIso, positionAt: positionAt(current, next, nowIso) }),
     writeWhenCreated: true, // state がまだ無いときは「変更なし」でも書く (レコードの作成自体が変更)
   });
 }

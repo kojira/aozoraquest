@@ -19,7 +19,7 @@
  * 現状 (client が自分の PDS に好きな値を書ける) より悪くはならない。真の偽造対策は M4。
  */
 import { XP_REWARDS, JOBS_BY_ID, jobXpCurveFor, JOB_LEVEL_TUNING, heroClassOf, heroJobXpOf } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type GameStateEnv } from './game-state';
+import { readModifyWriteInPlace, type GameState, type GameStateEnv } from './game-state';
 import { adminNsidRoot } from './world-authoring';
 import { getRecord } from './pds';
 import { resolveUserPds } from './battle-resolver';
@@ -147,7 +147,7 @@ export async function claimXp(
 
   let granted = 0;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -253,7 +253,7 @@ export async function adminSetJobXp(
 
   const curve = jobXpCurveFor(archetype);
   const xp = curve.find((e) => e[0] === lv)?.[1] ?? 0;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => ({ ...cur, jobXp: { ...cur.jobXp, [archetype]: xp } }),
@@ -282,7 +282,7 @@ export async function adminGrantPower(
   if (!Number.isFinite(amount)) throw new XpClaimError('amount が不正', 400);
   const delta = Math.trunc(amount);
   if (Math.abs(delta) > MAX_ADMIN_GRANT) throw new XpClaimError(`amount は ±${MAX_ADMIN_GRANT} まで`, 400);
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => ({ ...cur, power: Math.max(0, cur.power + delta) }),
@@ -322,7 +322,7 @@ export async function spendPower(
 
   let spent = 0;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
