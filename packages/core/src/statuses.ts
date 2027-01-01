@@ -666,10 +666,12 @@ export function applyStatus(c: Combatant, inst: StatusInstance): boolean {
     const mode = def.restack ?? 'refresh';
     if (mode === 'ignore') return true;
     if (mode === 'refresh') {
-      existing.turns = Math.max(existing.turns, inst.turns);
+      // とくぎ封じが効いている間の重ねがけは、fresh に戻さない (戻すと、そのターンだけ封じが外れる)。このターンの減りの分を足す。
+      const keep = inst.id === 'skillSeal' && !existing.fresh;
+      existing.turns = Math.max(existing.turns, inst.turns + (keep ? 1 : 0));
       if (inst.magnitude !== undefined) existing.magnitude = inst.magnitude;
       if (inst.lasting) { existing.lasting = true; if (inst.source) existing.source = inst.source; } // 重ねがけは倍率の上書きだけ (強くならない)
-      existing.fresh = true; // 再付与も当ターンは効かせ始めない (直感的な turns 意味を維持)
+      if (!keep) existing.fresh = true; // 再付与も当ターンは効かせ始めない (直感的な turns 意味を維持)
       return true;
     }
     // stack: 別インスタンスとして追加
