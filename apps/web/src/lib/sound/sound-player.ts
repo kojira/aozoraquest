@@ -12,7 +12,7 @@
  */
 import { audioContext, existingAudioContext, isVoiceSpeaking, masterOutput, subscribeAudioState, subscribeVoiceSpeaking, unlockAudio } from '../audio/audio-context';
 import { voicePlayer } from '../tts/voice-player';
-import { renderSong, type ChipPcm, type ChipSong } from './chip-synth';
+import { renderSong, renderSongSteps, type ChipPcm, type ChipSong } from './chip-synth';
 import { JINGLES, SONGS, type JingleId, type SongId } from './songs';
 import { SE, type SeId } from './se';
 import { getSoundSettings, subscribeSoundSettings } from './sound-store';
@@ -35,15 +35,39 @@ const seLastAt = new Map<SeId, number>();
 
 let unlocked = false;
 let scene: SongId | null = null;
+/** 次に曲を替えるときの下げる・上げる秒数 (setScene の fade。変身の場面はゆっくり)。 */
+let fade = { out: FADE_OUT, in: 0 };
 let playing: { id: SongId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 let bgmBus: GainNode | null = null;
 let seBus: GainNode | null = null;
 let jingles = 0;
 
+/** 裏で少しずつ作っている長い曲 (prepare)。 */
+let preparing: { id: string; steps: ReturnType<typeof renderSongSteps> } | null = null;
+const PREPARE_SLICE_MS = 6;
+
+/** 作りかけの曲を最後まで作る (鳴らすときに間に合わなかったぶんだけ、ここで作る)。 */
+function finishPreparing(id: string): ChipPcm | null {
+  if (preparing?.id !== id) return null;
+  const { steps } = preparing;
+  preparing = null;
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+function prepareSlice(job: NonNullable<typeof preparing>): void {
+  if (preparing !== job) return;
+  const until = performance.now() + PREPARE_SLICE_MS;
+  do {
+    const r = job.steps.next();
+    if (r.done) { songCache.set(job.id, r.value); preparing = null; return; }
+  } while (performance.now() < until);
+  setTimeout(() => prepareSlice(job), 10);
+}
+
 function pcmOf(song: ChipSong, keep: 'song' | 'jingle'): ChipPcm {
   const hit = songCache.get(song.id);
   if (hit) { songCache.delete(song.id); songCache.set(song.id, hit); return hit; }
-  const p = renderSong(song);
+  const p = finishPreparing(song.id) ?? renderSong(song);
   songCache.set(song.id, p);
   if (keep === 'song') {
     const songs = [...songCache.keys()].filter((k) => !(JINGLES as readonly string[]).includes(k));
@@ -94,8 +118,8 @@ function stopBgm(): void {
   const t = c.currentTime;
   p.gain.gain.cancelScheduledValues(t);
   p.gain.gain.setValueAtTime(p.gain.gain.value, t);
-  p.gain.gain.linearRampToValueAtTime(0, t + FADE_OUT);
-  try { p.src.stop(t + FADE_OUT); } catch { /* already stopped */ }
+  p.gain.gain.linearRampToValueAtTime(0, t + fade.out);
+  try { p.src.stop(t + fade.out); } catch { /* already stopped */ }
 }
 
 /** いまの場面と設定に合わせて BGM を始める・替える・止める。 */
@@ -110,6 +134,10 @@ function syncBgm(): void {
   const gain = b.c.createGain();
   src.connect(gain);
   gain.connect(b.bgm);
+  if (fade.in > 0) {
+    gain.gain.setValueAtTime(0, b.c.currentTime);
+    gain.gain.linearRampToValueAtTime(1, b.c.currentTime + fade.in);
+  }
   // 止めたのでなく終わった (iOS の割り込みなど) ら、次に合わせるときに始め直す
   src.onended = () => { if (playing?.src === src) playing = null; };
   src.start();
@@ -129,9 +157,17 @@ function duckBgm(): void {
 
 export const soundPlayer = {
   /** 今の場面の曲 (null = 曲なし)。最初の操作の前に決めておけば、最初の操作で始まる。 */
-  setScene(id: SongId | null): void {
+  setScene(id: SongId | null, change: { out: number; in: number } = { out: FADE_OUT, in: 0 }): void {
     scene = id;
+    fade = change;
     syncBgm();
+    fade = { out: FADE_OUT, in: 0 };
+  },
+  /** このあと鳴らす長い曲を、画面を止めずに少しずつ作っておく。 */
+  prepare(id: SongId): void {
+    if (songCache.has(id) || preparing?.id === id) return;
+    preparing = { id, steps: renderSongSteps(SONGS[id]) };
+    prepareSlice(preparing);
   },
   playSe(id: SeId): void {
     if (!canPlay('se')) return;

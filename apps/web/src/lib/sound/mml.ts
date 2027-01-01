@@ -5,6 +5,7 @@
  *   v12           : 音量 0..15      @2 : 矩形波のデューティ (0=12.5% 1=25% 2=50% 3=75%)
  *   q6            : 音の長さの割合 (1..8 / 8。小さいほど歯切れよく)   t140 : テンポ (四分音符/分)
  *   ^-12          : 以後の音を、鳴るあいだに半音 n だけすべらせる (効果音用。^0 で戻す)
+ *   w3            : 以後の音をふるわせる (半音の 1/10 単位。0 で止める)   %30 : 立ち上がりの長さ (1/100 秒)
  *   [ ... ]3      : くり返し        $ : ここからループ (全チャンネル同じ拍に置く)   | : 小節線 (読むだけ)
  *   ノイズのチャンネルだけ: k (キック) s (スネア) h (ハイハット)。ふつうの音名も使え、高いほど明るいノイズ。
  */
@@ -21,6 +22,10 @@ export interface ChipNote {
   gate: number;
   /** 音のあいだに上げ下げする半音の数 (効果音用。0 なら一定)。 */
   slide: number;
+  /** ふるえの深さ (半音)。 */
+  vibrato: number;
+  /** 立ち上がりの秒数 (0 なら既定)。 */
+  attack: number;
 }
 
 export interface ChipTrack {
@@ -58,6 +63,8 @@ export function parseMml(source: string): ChipTrack {
   let duty = 2;
   let gate = 7;
   let slide = 0;
+  let vibrato = 0;
+  let attack = 0;
   let loopBeat: number | null = null;
   let tempo: number | null = null;
 
@@ -82,11 +89,11 @@ export function parseMml(source: string): ChipTrack {
       let semi = SEMITONE[ch]!;
       while (s[i] === '+' || s[i] === '#' || s[i] === '-') { semi += s[i] === '-' ? -1 : 1; i++; }
       const beats = length();
-      notes.push({ beat, beats, midi: 12 * (octave + 1) + semi, volume, duty, gate, slide });
+      notes.push({ beat, beats, midi: 12 * (octave + 1) + semi, volume, duty, gate, slide, vibrato, attack });
       beat += beats;
     } else if (ch in DRUM) {
       const beats = length();
-      notes.push({ beat, beats, midi: DRUM[ch]!, volume, duty, gate, slide });
+      notes.push({ beat, beats, midi: DRUM[ch]!, volume, duty, gate, slide, vibrato, attack });
       beat += beats;
     } else if (ch === 'r') beat += length();
     else if (ch === 'o') octave = num() ?? octave;
@@ -97,6 +104,8 @@ export function parseMml(source: string): ChipTrack {
     else if (ch === '@') duty = Math.min(3, num() ?? duty);
     else if (ch === 'q') gate = Math.min(8, Math.max(1, num() ?? gate));
     else if (ch === 't') tempo = num() ?? tempo;
+    else if (ch === 'w') vibrato = (num() ?? 0) / 10;
+    else if (ch === '%') attack = (num() ?? 0) / 100;
     else if (ch === '$') loopBeat = beat;
     else if (ch === '^') {
       const neg = s[i] === '-';
