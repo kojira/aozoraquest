@@ -81,7 +81,7 @@ describe('モンスターのレコード差し替え (#419)', () => {
     expect(MONSTERS).toHaveLength(beforeCount); // 何も変わっていない
 
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', hp: 0 })])).toThrow(MonsterDataError);
-    for (const artScale of [0.5, 2, '1.2' as never]) expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', artScale })])).toThrow(MonsterDataError);
+    for (const artScale of [0.5, 4, '1.2' as never]) expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', artScale })])).toThrow(MonsterDataError);
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', stats: [1, 2, 3] as never })])).toThrow(MonsterDataError);
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', ability: 'caster' })])).toThrow(MonsterDataError); // spell なし
     expect(() => setMonsterOverrides([...trio(1, 'a'), base({ id: 'x', drops: [{ item: 'stone-water', chance: 2 }] })])).toThrow(MonsterDataError);

@@ -85,6 +85,7 @@ export {
   type Command,
   type BattleOutcome,
   type TurnEvent,
+  type TransformStage,
   type BattleState,
   type AllyMode,
   type AllyOrder,

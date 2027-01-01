@@ -34,6 +34,16 @@ describe('次の姿 (story.next)', () => {
     expect(s.lastEvents[at]!.hp!.monsters).toEqual([s.monster.maxHp]);
   });
 
+  it('変身の文があれば、静まる → 前ぶれ → 変わる → 変わった後 の順に出て、変わる行から次の姿の HP になる', () => {
+    setMonsterOverrides(MONS.map((m) => (m.id === 'second' ? { ...m, transformLines: ['しん', 'ゆれ', 'ひび', 'かわる', 'かわった'] } : m)));
+    const s = until(start(['second']), (x) => x.monsterId === 'second');
+    const ev = s.lastEvents.slice(-5);
+    expect(ev.map((e) => [e.text, e.transform, !!e.nextPhase, e.hp!.monsters[0]! > 0])).toEqual([
+      ['しん', 'quiet', false, false], ['ゆれ', 'rise', false, false], ['ひび', 'rise', false, false], ['かわる', 'change', true, true], ['かわった', 'done', false, true],
+    ]);
+    expect(() => setMonsterOverrides([...MONS, mon('bad', { transformLines: ['a', 'b'] })])).toThrow(/transformLines/);
+  });
+
   it('仲間がいる戦闘: 減った HP も倒れた仲間もそのまま続く', () => {
     setMonsterOverrides(MONS);
     const s = until(party(start(['second'])), (x) => x.monsterId === 'second', true);
