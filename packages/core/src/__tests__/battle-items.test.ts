@@ -46,16 +46,14 @@ function group(items: Record<string, number> = { 'nemuri-kona': 2, 'kemuri-dama'
 }
 
 describe('戦闘のどうぐ (D-ITEM-001)', () => {
-  it('ねむりごなで敵が眠り、「つかった」→眠りの文→「(のこり 1)」の順に出て、殴ると起きる', () => {
+  it('ねむりごなで敵が眠り、「つかった」→眠りの文の順に出て、殴ると起きる', () => {
     const s1 = resolveTurn(solo(), 'item', 1, 0, 'nemuri-kona');
     expect(has(s1.monster, 'sleep')).toBe(true);
     const t = texts(s1);
     const used = t.indexOf('勇者は ねむりごなを つかった!');
     const slept = t.findIndex((x) => x.endsWith('は眠ってしまった!'));
-    const left = t.indexOf('(のこり 1)');
     expect(used).toBeGreaterThanOrEqual(0);
     expect(slept).toBeGreaterThan(used);
-    expect(left).toBeGreaterThan(slept);
     expect(s1.battleItems).toEqual({ 'nemuri-kona': 1 });
     expect(s1.battleItemsUsed).toEqual({ 'nemuri-kona': 1 });
     // 殴ると起きる (wakeOnHit)。当たるまで殴る。
@@ -92,7 +90,6 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
   it('全体のどうぐは敵全員に効く', () => {
     const s1 = resolveTurnMulti(group(), 'item', 1, 0, 0, 'kemuri-dama');
     expect(s1.enemies!.every((e) => has(e, 'accDown'))).toBe(true);
-    expect(texts(s1)).toContain('(のこり 1)');
   });
 
   it('確率で外れたら「しかし 〇〇には きかなかった!」を出す', () => {
@@ -100,7 +97,6 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
     const s1 = resolveTurn(s0, 'item', 1, 0, 'miss-kona');
     expect(has(s1.monster, 'stun')).toBe(false);
     expect(texts(s1)).toContain(`しかし ${s0.monster.name}には きかなかった!`);
-    expect(texts(s1)).toContain('(のこり 0)');
   });
 
   it('決着で使った数を materials から引く (やくそう・しずくもまとめて、0 は消す)', () => {

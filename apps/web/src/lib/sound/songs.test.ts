@@ -42,7 +42,7 @@ describe('曲と効果音のデータ (D-SOUND-001)', () => {
   });
   it('戦闘の行: ダメージは hit、回復は heal、ほかは鳴らさない', () => {
     expect(battleLineSe('スライムに5のダメージ')).toBe('hit');
-    expect(battleLineSe('HPが12回復。(残り2)')).toBe('heal');
+    expect(battleLineSe('HPが12回復。')).toBe('heal');
     expect(battleLineSe('たびびとのこうげき!')).toBeNull();
   });
 });

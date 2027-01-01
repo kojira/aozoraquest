@@ -97,7 +97,7 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
       const env = await makeEnv();
       const enc = await sealEncounter(env, USER, gs, 5, 5, 12345, NOW);
       let last = await handleTurn(env, USER, enc.battleId, 0, 'item', NOW, undefined, 0, 0, 'nemuri-kona');
-      expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 2)');
+      expect(last.state.lastEvents.map((e) => e.text)).toContain('あなたは ねむりごなを つかった!');
       for (let t = 1; t < 60 && last.outcome === 'ongoing'; t++) last = await handleTurn(env, USER, enc.battleId, t, 'attack', NOW);
       expect(last.outcome).not.toBe('ongoing');
       const lost = (last.awarded?.materialsLost ?? []).filter((x) => x === 'nemuri-kona').length;
@@ -114,7 +114,7 @@ describe('戦闘のどうぐ (edge, D-ITEM-001)', () => {
     const env = await makeEnv();
     const enc = await sealEncounter(env, USER, gs, 5, 5, 12345, NOW);
     let last = await handleTurn(env, USER, enc.battleId, 0, 'item', NOW, undefined, 0, 0, 'nemuri-kona');
-    expect(last.state.lastEvents.map((e) => e.text)).toContain('(のこり 1)');
+    expect(last.state.lastEvents.map((e) => e.text)).toContain('あなたは ねむりごなを つかった!');
     for (let t = 1; t < 60 && last.outcome === 'ongoing'; t++) last = await handleTurn(env, USER, enc.battleId, t, 'guard', NOW);
     expect(last.outcome).toBe('lose');
     const lost = (last.awarded?.materialsLost ?? []).filter((x) => x === 'nemuri-kona').length;

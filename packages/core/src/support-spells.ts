@@ -12,7 +12,7 @@
  * - 仲間の おまかせ／さくせん は supportPick で使う (battle-party)。1 戦に 1 回 (消されたら かけなおす)。
  */
 import { EFFECT_HANDLERS, SKILLS, type SkillDef } from './skills.js';
-import { orderAgi, statusApplyText, type StatusId } from './statuses.js';
+import { orderAgi, type StatusId } from './statuses.js';
 import type { Combatant } from './battle-combatant.js';
 import { BUFF_IDS, cancelStatuses, hasCancellable } from './cancel-statuses.js';
 import { MONSTERS_BY_ID } from './battle-monsters.js';
@@ -49,9 +49,6 @@ EFFECT_HANDLERS.status = (effect, ctx) => {
   const inst = (target.statuses ?? []).find((s) => s.id === effect.status);
   if (!inst) return;
   Object.assign(inst, { lasting: true, source: ctx.skillName });
-  // 付いた 1 行に「(ずっと)」= ターンで消えない (画面に状態のしるしは無いので、ここで知らせる)。
-  const line = [...ctx.events].reverse().find((e) => e.text === statusApplyText(effect.status, target.name));
-  if (line) line.text += ' (ずっと)';
 };
 // cleanse: 敵に向けたら強化を消す (うちけし)。味方へは今までどおり弱体を消す。
 const cleanseHandler = EFFECT_HANDLERS.cleanse;

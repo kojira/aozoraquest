@@ -111,7 +111,7 @@ function partyMemberAct(actor: Combatant, index: number, state: BattleState, sid
     actor.mp -= cost;
     if (def.parry) {
       actor.parrying = true;
-      events.push({ actor: 'player', text: `${actor.name}は${skill.name}の構え! (防御しつつ反撃)` });
+      events.push({ actor: 'player', text: `${actor.name}は${skill.name}の構え!` });
       return;
     }
     runSkillMulti(
@@ -193,14 +193,14 @@ export function resolveTurnMulti(
     player.focus = 2;
     if (state.mpGuardGain > 0 && mpTraitFires(state.mpTraitChance, rng)) {
       player.mp = Math.min(player.maxMp, player.mp + state.mpGuardGain);
-      events.push({ actor: 'player', text: `${player.name}はぼうぎょして息を整えた。(MP +${state.mpGuardGain})` });
+      events.push({ actor: 'player', text: `${player.name}はぼうぎょして息を整えた。MPが${state.mpGuardGain}回復。` });
     } else {
       events.push({ actor: 'player', text: `${player.name}はぼうぎょのかまえ!` });
     }
   }
   if (cmd === 'skill' && SKILLS[selectedSkill.kind]?.parry) {
     player.parrying = true;
-    events.push({ actor: 'player', text: `${player.name}は${selectedSkill.name}の構え! (防御しつつ反撃)` });
+    events.push({ actor: 'player', text: `${player.name}は${selectedSkill.name}の構え!` });
   }
 
   // にげる (味方全員で離脱)
@@ -287,7 +287,7 @@ export function resolveTurnMulti(
         state.herbs -= 1;
         state.herbsUsed += 1;
         const whose = to === player ? '' : `${to.name}の`;
-        events.push({ actor: 'player', text: `${player.name}はやくそうを使った! ${whose}HPが${heal}回復。(残り${state.herbs})` });
+        events.push({ actor: 'player', text: `${player.name}はやくそうを使った! ${whose}HPが${heal}回復。` });
       } else if (cmd === 'tonic') {
         const to = heroAlly();
         const gain = Math.round(to.maxMp * t.tonicMpRatio);
@@ -295,7 +295,7 @@ export function resolveTurnMulti(
         state.tonics -= 1;
         state.tonicsUsed += 1;
         const text = to === player ? `${player.name}はそらのしずくを飲んだ! MPが${gain}回復。` : `${player.name}は${to.name}に そらのしずくを飲ませた! MPが${gain}回復。`;
-        events.push({ actor: 'player', text: `${text}(残り${state.tonics})` });
+        events.push({ actor: 'player', text });
       } else if (cmd === 'item') {
         useBattleItem(state, itemId!, sides, heroTargetIndex(), rng, events, heroPickIndex());
       }

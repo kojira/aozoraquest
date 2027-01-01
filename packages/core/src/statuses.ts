@@ -250,7 +250,7 @@ export const STATUS_REGISTRY: Record<StatusId, StatusDef> = {
         c.hp = Math.max(0, c.hp - dmg);
         ctx.events.push({ actor: ctx.actor ?? 'player', text: `${c.name}に破滅が訪れた! ${dmg}のダメージ`, damage: dmg });
       } else {
-        ctx.events.push({ actor: ctx.actor ?? 'player', text: `${c.name}に破滅の刻が近づいている… (あと${remaining - 1})` });
+        ctx.events.push({ actor: ctx.actor ?? 'player', text: `${c.name}に破滅の刻が近づいている…` });
       }
     },
   },
@@ -459,7 +459,7 @@ const STATUS_APPLY_TEXT: Record<StatusId, string> = {
   agiDown: 'の素早さがさがった!',
   doomMark: 'に破滅の刻印が刻まれた…!',
   thorns: 'はとげの盾を構えた!',
-  ironWall: 'は仁王立ちした! (被ダメージ激減)',
+  ironWall: 'は仁王立ちした!',
   accDown: 'の命中が下がった!',
   magicReflect: 'は 魔法を はね返す かべを はった!',
 };
