@@ -270,3 +270,48 @@ describe('useNpcQuestTalk 報酬の装備を選ぶ (D-RARE-GEAR-001)', () => {
   });
 });
 
+
+describe('useNpcQuestTalk 受付が話し相手 (talk) の依頼 (D-DEVPLAY-BUGS-003 M-R1)', () => {
+  const GUILD: NpcDef = { ...DESK, guildReception: true };
+  const TAMER: NpcDef = { id: 'tamer', name: 'むかしの竜使い', x: 5, y: 5, lines: ['うむ'] };
+  const ask = (npcId: string, personal = false): GameQuestDef => ({ id: 'ask', title: '歌をきく', npcId, intro: ['たのむ'], done: ['たすかった'], progress: ['まだかな'], objective: { kind: 'talk', npcId: 'desk', line: '古い歌はね…' }, ...(personal ? { personal: true } : {}) });
+  beforeEach(() => { setNpcs([GUILD, TAMER]); complete.mockReset(); });
+  afterEach(() => { setGameQuests(null); setNpcs(null); });
+  const hook = () => renderHook(() => useNpcQuestTalk({
+    agent: {} as never, moveBusyRef: { current: false }, tokenRef: { current: 'tok' }, flagsRef: { current: [] }, materialsRef: { current: {} },
+    applyServerMaterials: () => {}, setServerPower: () => {}, setNotice: () => {}, waitForFreshDirectionRef: { current: false }, startEncounterRef: { current: () => {} },
+  }));
+  const talk = async (r: { current: ReturnType<typeof useNpcQuestTalk> }) => {
+    act(() => r.current.setNpcTalk(guildReception(GUILD)));
+    await act(async () => { await r.current.npcChoices!.find(c => c.label === '話す')!.onSelect(); });
+  };
+
+  it.each([['ほかの人の依頼', ask('tamer')], ['受付自身の頼みごと', ask('desk', true)]])('%s: 「話す」で達成し、読み終えたら受付へ戻る', async (_name, q) => {
+    setGameQuests([q]);
+    complete.mockResolvedValueOnce({ activeQuests: [], questsDone: ['ask'], power: 1, materials: {} });
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: 'ask', progress: 0 }], done: [] }));
+    await talk(result);
+    expect(complete).toHaveBeenCalledWith(expect.anything(), 'ask', 'tok', undefined);
+    expect(result.current.npcTalk).toMatchObject({ guild: 'message', lines: ['古い歌はね…', '『歌をきく』を達成した！'] });
+  });
+
+  it('受けていない・達成済みなら、いつもの話をするだけ', async () => {
+    setGameQuests([ask('tamer')]);
+    const { result } = hook();
+    await talk(result);
+    expect(result.current.npcTalk).toMatchObject({ guild: 'message', lines: ['やあ'] });
+    act(() => result.current.setQuest({ activeQuests: [], done: ['ask'] }));
+    await talk(result);
+    expect(result.current.npcTalk).toMatchObject({ guild: 'message', lines: ['やあ'] });
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('受けていても、受付のメニューは変わらない (ほかの人の依頼は「報告する」に出ない)', () => {
+    setGameQuests([ask('tamer')]);
+    const { result } = hook();
+    act(() => result.current.setQuest({ activeQuests: [{ id: 'ask', progress: 0 }], done: [] }));
+    act(() => result.current.setNpcTalk(guildReception(GUILD)));
+    expect(result.current.npcChoices!.map(c => c.label)).toEqual(['依頼を見る', '報告する', 'なかまを さがす', '話す', 'やめる']);
+  });
+});
