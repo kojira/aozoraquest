@@ -43,10 +43,10 @@ export interface WalkQueueIo {
  *  ずっと遅いと列は伸びる。上限で、遭遇の 1 歩へ戻されるときの距離を抑える。 */
 export const MAX_UNCONFIRMED_STEPS = 8;
 
-/** 返事が「ふつうの 1 歩」か (思ったマスに着き、遭遇・街・回復・扉が無い)。 */
+/** 返事が「ふつうの 1 歩」か (思ったマスに着き、遭遇・街・回復・扉・位置の合わせ直しが無い)。 */
 export function isPlainStep(res: ServerMoveResult, step: WalkStep): boolean {
   return res.x === step.to.x && res.y === step.to.y && (res.mapId ?? undefined) === (step.to.mapId ?? undefined)
-    && !res.encounter && !res.encounterFailed && !res.townArrival && !res.healed;
+    && !res.encounter && !res.encounterFailed && !res.townArrival && !res.healed && !res.resynced;
 }
 
 /** 返事で何かが起きると分かっているマス (街・置かれた敵・店・宿・ほこら・カジノ)。

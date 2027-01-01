@@ -7,7 +7,7 @@ import { entropyU32 } from './kuda';
 import { readState, readModifyWrite, MAX_OPENED_SPOTS, type GameState, type OwnedPiece } from './game-state';
 import { advanceScenario, type ScenarioMessage, type ScenarioResult } from './scenario-progress';
 import { SEARCH_POWER_COST, MAX_SHOP_OPS, MAX_OWNED_PIECES, heldPieceCount } from './shop';
-import { verifyPosition } from './world-token';
+import { currentPosition } from './position-resume';
 import { DEFAULT_NS, ResolverError, jobXpOf, migrateInitState, readDiagnosis, type ResolverEnv } from './battle-resolver';
 
 export interface SearchResult {
@@ -115,16 +115,9 @@ function freePlacedResult(state: GameState, item: PlacedItemDef, placedState: 'e
  *  これで拾ったアイテムがサーバー在庫の正になる (client のみの幻ではなくなる)。
  *  **パワーの消費も権威側** (#551) — client の台帳だけで引いていた頃は、いくらでも しらべられた。 */
 export async function handleSearch(env: ResolverEnv, userDid: string, token: string | undefined, now: number, ns: string = DEFAULT_NS, fetchImpl?: typeof fetch, opKey?: string): Promise<SearchResult> {
-  let x: number, y: number;
-  let mapId: string = WORLD_MAP_ID;
-  try {
-    const c = verifyPosition(env, token ?? '', userDid, now);
-    x = c.x; y = c.y; mapId = c.mapId ?? WORLD_MAP_ID;
-  } catch {
-    const rec = await readState(env, userDid);
-    const s = rec?.state ?? (await migrateInitState(userDid, new Date(now * 1000).toISOString(), ns, fetchImpl));
-    x = s.x; y = s.y; mapId = s.mapId ?? WORLD_MAP_ID;
-  }
+  const { x, y, mapId, resynced } = await currentPosition(env, userDid, token, now, (d, iso) => migrateInitState(d, iso, ns, fetchImpl));
+  // 画面と違う場所を調べない。1 歩あるけば、移動が画面の場所を合わせる (M-R7)。
+  if (resynced) throw new ResolverError('長く止まっていたので、いる場所が分からなくなった。1歩あるいてから、もう一度しらべよう。', 409, 'position_expired');
   const rec = await readState(env, userDid);
   const state = rec?.state ?? (await migrateInitState(userDid, new Date(now * 1000).toISOString(), ns, fetchImpl));
   const key = opKey ? `search:${opKey}` : null;
