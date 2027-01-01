@@ -23,6 +23,7 @@ import {
 import type { Element } from './elements.js';
 import { resolveTargets, type SkillTarget, type CombatSides } from './combat-target.js';
 import { rolledHeal } from './heal-roll.js';
+import { fxEffect } from './battle-fx.js';
 
 /** ダメージの基準にする支配ステータス。int は魔撃 (必中・防御半減)、agi/luk は物理。 */
 export type DamageStat = 'atk' | 'int' | 'agi' | 'luk' | 'def';
@@ -777,24 +778,23 @@ export function runSkillMulti(
 ): void {
   // **技名を名乗る**。純バフ・純回復の技は doAttack/doMagic を
   // 通らないので、以前は「xの素早さがあがった!」だけが出て、選んだ技が本当に出たのか
-  // 分からなかった。複数のとくぎを持つ職ほど困る。
-  //
-  // **「効果の種類」で名乗るかを決めてはいけない。** 最初はそうしたが、heal / restoreMp /
+  // 分からなかった。**「効果の種類」で名乗るかを決めてはいけない。** 最初はそうしたが、heal / restoreMp /
   // 一部の status ハンドラや parry (resolveTurn がターン頭に「◯◯の構え!」を出す) は
-  // **既に技名入りの文を出している**ので、35 パターンで二重・三重に名乗った
-  // (例: 「xのサボる!」「xはサボる! MP が 5 回復。」「xはサボる! HP が 5 回復。」)。
-  // 代わりに**このターンのログに技名がまだ一度も出ていないときだけ**名乗る。これなら
-  // 新しいとくぎを足しても、ハンドラ側の文言を変えても、自動的に正しい側に倒れる。
+  // **既に技名入りの文を出している**ので、二重・三重に名乗った。
+  // 代わりに**このターンのログに技名がまだ一度も出ていないときだけ**名乗る。
   const at = opts.events?.length ?? 0;
   for (const effect of def.effects) {
     const targets = resolveTargets(attacker, effectTarget(effect), sides, opts);
     for (const target of targets) {
+      const from = opts.events?.length ?? 0;
       EFFECT_HANDLERS[effect.kind](effect, makeCtx(target));
+      if (opts.events) fxEffect(opts.events, from, effect, target, attacker, def.id); // D-SKILLFX-001
     }
   }
   const label = opts.label;
   if (label && opts.events && !opts.events.some((e) => e.text.includes(label))) {
     // 効果の行より前に差し込む (「◯◯の△△!」→ 結果、の順)。
-    opts.events.splice(at, 0, { actor: opts.actor ?? 'player', text: `${attacker.name}の${label}!` });
+    const fx = opts.events[at]?.fx;
+    opts.events.splice(at, 0, { actor: opts.actor ?? 'player', text: `${attacker.name}の${label}!`, ...(fx ? { fx: { ...fx, cast: true } } : {}) });
   }
 }

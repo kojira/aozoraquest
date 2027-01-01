@@ -6,6 +6,7 @@
  * - 段が切りかわったら、その段の say をログに出し、新しい列のはじめから。
  * MP は使わない。1 人戦 (resolveTurn) と群れ (resolveTurnMulti) の両方がここを呼ぶ。
  */
+import { fxCast, fxFirst, fxHits } from './battle-fx.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
 import { type MonsterDef, monsterHealAmount } from './battle-monsters.js';
@@ -93,25 +94,30 @@ export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly C
   else if (st.move === 'strike') {
     const mates = living(allies.slice(1));
     const targets = st.target === 'all' ? living(allies) : st.target === 'mate' && mates.length ? [mates[Math.floor(rng() * mates.length)]!] : [to.one()].filter((c): c is Combatant => !!c);
-    for (const tg of targets) { if (enemy.hp <= 0) break; doAttack(enemy, tg, rng, events, 'monster', { power: st.power ?? BATTLE_TUNING.chargedPower, hitBonus: -0.05, label: st.name ?? 'つよいこうげき' }); }
+    for (const tg of targets) { if (enemy.hp <= 0) break; const from = events.length; doAttack(enemy, tg, rng, events, 'monster', { power: st.power ?? BATTLE_TUNING.chargedPower, hitBonus: -0.05, label: st.name ?? 'つよいこうげき' }); fxHits(events, from, { kind: 'damage', heavy: true }, tg, enemy); }
   } else if (st.move === 'heal') {
     const before = enemy.hp; enemy.hp = Math.min(enemy.maxHp, enemy.hp + monsterHealAmount(def, enemy.maxHp));
     events.push({ actor: 'monster', text: `${enemy.name}は${st.name ?? def.healName ?? 'きずをいやす'}! HPが${enemy.hp - before}回復。` });
+    fxFirst(events, events.length - 1, { kind: 'heal' }, enemy, enemy);
   } else if (st.move === 'smash') {
     // 最大HP の割合で全体。ぼうぎょ・見切りで半分、守備↓・まもりのはが乗る。
     events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'いちげき'}!` });
+    fxCast(events, { kind: 'damage', heavy: true }, living(allies)[0], enemy);
     for (const tg of living(allies)) {
       let dmg = tg.maxHp * (st.power ?? 0.9) * (0.95 + rng() * 0.1);
       if (tg.guarding || tg.parrying) dmg *= BATTLE_TUNING.guardReduction;
       dmg *= applyIncomingCalc(1, tg, { rng, events, actor: 'player' });
       const final = Math.max(1, Math.round(dmg)); tg.hp = Math.max(0, tg.hp - final);
       events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ${tg.hp === 0 ? '。' + tg.name + 'はちからつきた…!' : ''}`, damage: final, ...(tg.hp === 0 ? { fatal: true } : {}) });
+      fxHits(events, events.length - 1, { kind: 'damage', heavy: true }, tg, enemy);
     }
   } else if (st.move === 'drain') {
     events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
-    for (const tg of living(allies)) { const final = Math.max(1, Math.round(tg.maxHp * (st.amount ?? 0.25))); tg.hp = Math.max(0, tg.hp - final); events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ`, damage: final }); }
+    fxCast(events, { kind: 'drain' }, living(allies)[0], enemy);
+    for (const tg of living(allies)) { const final = Math.max(1, Math.round(tg.maxHp * (st.amount ?? 0.25))); tg.hp = Math.max(0, tg.hp - final); events.push({ actor: 'monster', text: `${tg.name}に${final}のダメージ`, damage: final }); fxHits(events, events.length - 1, { kind: 'drain' }, tg, enemy); }
     const before = enemy.hp; enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.round(enemy.maxHp * (st.heal ?? 0)));
     events.push({ actor: 'monster', text: `${enemy.name}のHPが${enemy.hp - before}回復。` });
+    fxFirst(events, events.length - 1, { kind: 'heal' }, enemy, enemy);
   }
   enemy.mp = mp;
   enemy.lastAoe = false;

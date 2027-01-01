@@ -5,6 +5,7 @@
  * - 前ぶれのあと、自爆の前に倒せば何も起きない。眠り・麻痺で動けない手番は待つ。
  * 1 人戦 (resolveTurn) と群れ (resolveTurnMulti) の両方がここを呼ぶ。MP は使わない。
  */
+import { fxHits } from './battle-fx.js';
 import { type Combatant } from './battle-combatant.js';
 import { type MonsterDef } from './battle-monsters.js';
 import { type TurnEvent } from './battle-state.js';
@@ -32,7 +33,9 @@ export function runSelfDestruct(enemy: Combatant, def: MonsterDef | undefined, a
   enemy.fuse = false;
   events.push({ actor: 'monster', text: `${enemy.name}の ${sd.name}!` });
   for (const tg of allies.filter((c) => c.hp > 0)) {
+    const from = events.length;
     doAttack(enemy, tg, rng, events, 'monster', { power: sd.power ?? SELF_DESTRUCT_DEFAULTS.power, hitBonus: 0.2, label: sd.name });
+    fxHits(events, from, { kind: 'magic', element: 'fire', heavy: true }, tg, enemy);
   }
   enemy.hp = 0;
   events.push({ actor: 'monster', text: `${enemy.name}は くだけちった!`, fatal: true });

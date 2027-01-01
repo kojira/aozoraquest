@@ -93,6 +93,7 @@ export {
   combatSides,
   startBattle,
 } from './battle-state.js';
+export { type TurnFx, type TurnFxKind, type FxSpec, fxSpecOf } from './battle-fx.js';
 export {
   type AttackOptions,
   type AttackResult,

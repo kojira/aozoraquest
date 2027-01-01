@@ -3,6 +3,7 @@
  * (battle.ts から責務ごとに分割。公開 API は battle.ts から再エクスポート)
  */
 
+import { fxFirst } from './battle-fx.js';
 import { SKILLS, runSkillMulti } from './skills.js';
 import { type CombatSides } from './combat-target.js';
 import { STATUS_REGISTRY, applyBeforeAct, orderAgi, tickStatuses } from './statuses.js';
@@ -148,6 +149,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   if (cmd === 'skill' && SKILLS[selectedSkill.kind]?.parry) {
     state.player.parrying = true;
     events.push({ actor: 'player', text: `${state.player.name}は${selectedSkill.name}の構え!` });
+    fxFirst(events, events.length - 1, { kind: 'stance', skill: selectedSkill.kind }, state.player, state.player);
   }
   // ため中は防御宣言しない (このターンは必ず解放する。宣言すると「身を固めた直後に
   // ため攻撃」という矛盾イベント + 幻の防御半減が発生する)。
@@ -185,12 +187,14 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
         state.herbs -= 1;
         state.herbsUsed += 1;
         events.push({ actor: 'player', text: `${state.player.name}はやくそうを使った! HPが${heal}回復。` });
+        fxFirst(events, events.length - 1, { kind: 'heal' }, state.player, state.player);
       } else if (cmd === 'tonic') {
         const gain = Math.round(state.player.maxMp * t.tonicMpRatio);
         state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
         state.tonics -= 1;
         state.tonicsUsed += 1;
         events.push({ actor: 'player', text: `${state.player.name}はそらのしずくを飲んだ! MPが${gain}回復。` });
+        fxFirst(events, events.length - 1, { kind: 'mp' }, state.player, state.player);
       } else if (cmd === 'item') {
         useBattleItem(state, itemId!, { allies: [state.player], enemies: [state.monster] }, 0, rng, events);
       }
@@ -220,6 +224,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
         state.monster.hp = Math.min(state.monster.maxHp, state.monster.hp + healed);
         const name = mDef?.healName ?? 'きずをいやす';
         events.push({ actor: 'monster', text: `${state.monster.name}は${name}! HPが${state.monster.hp - before}回復。` });
+        fxFirst(events, events.length - 1, { kind: 'heal' }, state.monster, state.monster);
       } else if (mCommand === 'flee') {
         // はぐれメタル型: 逃走成功 → 即決着 (報酬なし)。倒せなかった悔しさを残す。
         state.outcome = 'monster-fled';

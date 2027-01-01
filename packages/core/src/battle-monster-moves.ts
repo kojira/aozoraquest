@@ -4,6 +4,7 @@
  * - 全体 (target 'all') は生きている味方全員。MP は単体の BATTLE_TUNING.monsterAoeMpFactor 倍。
  * - 全体を使ったら combatant.lastAoe を立て、次の手番では全体を選ばない (battle-monster-ai)。
  */
+import { fxCast, fxFirst, fxHits } from './battle-fx.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
 import { type MonsterDef, type MonsterDebuff, type MonsterMoveTarget } from './battle-monsters.js';
@@ -59,7 +60,9 @@ export function castMonsterSpell(enemy: Combatant, def: MonsterDef, to: MonsterT
   const targets = all ? living(to.allies) : [to.one()].filter((c): c is Combatant => !!c);
   for (const target of targets) {
     if (enemy.hp <= 0) break; // はね返されて倒れた
+    const from = events.length;
     doMagic(enemy, target, rng, events, 'monster', { amount, ...(spell.element ? { element: spell.element } : {}), label: spell.name });
+    fxHits(events, from, { kind: 'magic', ...(spell.element ? { element: spell.element } : {}) }, target, enemy);
   }
   enemy.lastAoe = all;
 }
@@ -71,7 +74,9 @@ export function releaseMonsterCharge(enemy: Combatant, def: MonsterDef | undefin
   const targets = all ? living(to.allies) : [to.one()].filter((c): c is Combatant => !!c);
   for (const target of targets) {
     if (enemy.hp <= 0) break; // とげで倒れた
+    const from = events.length;
     doAttack(enemy, target, rng, events, 'monster', { power: BATTLE_TUNING.chargedPower, hitBonus: -0.05, label: def?.skillName ?? 'つよいこうげき' });
+    fxHits(events, from, { kind: 'damage', heavy: true }, target, enemy);
   }
   enemy.lastAoe = all;
 }
@@ -84,11 +89,13 @@ export function useMonsterDebuff(enemy: Combatant, d: MonsterDebuff, allies: rea
   const free = living(allies).filter((a) => !hasStatus(a, d.status));
   const one = free.length > 1 ? free[Math.floor(rng() * free.length)] : free[0];
   const targets = d.target === 'self' ? [enemy] : d.target === 'allies' ? groupBuffTargets(enemy, group) : d.target === 'all' ? living(allies) : [one].filter((c): c is Combatant => !!c);
+  fxCast(events, { kind: 'status', status: d.status }, targets[0], enemy);
   // 自分・群れへの強化は技の名前を持たせる (消えた・切れたときの 1 行に使う。D-DEVPLAY-BUGS-002 L-04)。
   const source = d.target === 'self' || d.target === 'allies' ? { source: d.name } : {};
   for (const target of targets) {
     const took = rng() < d.chance && applyStatus(target, { id: d.status, turns: d.turns, ...(d.magnitude !== undefined ? { magnitude: d.magnitude } : {}), ...source });
     events.push({ actor: 'monster', text: took ? statusApplyText(d.status, target.name) : `しかし ${target.name}には きかなかった!` });
+    fxFirst(events, events.length - 1, { kind: 'status', status: d.status }, target, enemy);
   }
   enemy.lastAoe = d.target === 'all';
 }
