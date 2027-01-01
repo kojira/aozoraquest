@@ -26,7 +26,7 @@ import { handleQuestAcceptWithBattle, handleStoryBattle } from './story-battle';
 import { handleInnRest } from './inn-rest';
 import { handleFieldReviveRoute } from './field-revive';
 import { handlePartyCandidates, handlePartyReroll, handlePartySet } from './party-route';
-import { handlePartyOrdersRoute } from './party-orders-route'; import { handleBattleCurrentRoute } from './battle-current'; import { handleCasinoRoute } from './casino-route'; import { handleMarketRoute } from './market-route'; import { handleShopSellGearRoute } from './shop-sell-gear';
+import { handlePartyOrdersRoute } from './party-orders-route'; import { handleBattleCurrentRoute } from './battle-current'; import { handleCasinoRoute } from './casino-route'; import { handleMarketRoute } from './market-route'; import { handleBookmarkRoute } from './bookmark-route'; import { handleShopSellGearRoute } from './shop-sell-gear';
 import { adminNsidRoot, ensureAuthoredWorld, handleAdminCache } from './world-authoring';
 import { handleAdminBlob, handleAdminData, type AdminDataEnv } from './admin-data';
 import { ServerWriteError } from './server-pds';
@@ -42,6 +42,8 @@ export interface Env extends OAuthRoutesEnv, AdminDataEnv, AtprotoEndpointsEnv {
   ALLOWED_ORIGINS?: string;
   /** 権威 state を置く app サーバーアカウントの PDS URL (public read 用、非 secret)。SERVER_DID は継承。 */
   SERVER_PDS_URL?: string;
+  /** dev で節目を使える人 (カンマ区切り。管理者は書かなくてよい。D-BOOKMARK-001)。 */
+  BOOKMARK_DIDS?: string;
 }
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
@@ -585,6 +587,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
   const casino = await handleCasinoRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (casino) return casino; // カジノ (D-CASINO-001)
   const revive = await handleFieldReviveRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (revive) return revive; // ほこら・フィールドのどうぐ (D-REVIVE-001)
   const market = await handleMarketRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (market) return market; // 装備を街で売る (D-MARKET-001)
+  const bookmark = await handleBookmarkRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (bookmark) return bookmark; // 節目 (dev だけ。D-BOOKMARK-001)
   const sellGear = await handleShopSellGearRoute(req, url, env, nowSec(), adminNsidRoot(env), (b, st) => cors(json(b, st), allowedOrigin), (e) => cors(battleError(e), allowedOrigin)); if (sellGear) return sellGear; // 装備を店に うる (D-GEAR-SELL-001)
   // パーティの編成・ギルドの候補・候補の引き直し (D-PARTY-001 / D-PARTY-002)。ギルドの受付のそばにいるかは edge が確かめる。
   if (req.method === 'POST' && LXM_PARTY_BY_PATH[url.pathname]) {

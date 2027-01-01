@@ -13,7 +13,7 @@
  * 出品者への支払いは、出品者が店を開いたときの照合 (market.ts の marketReconcile) で受け取る。
  */
 import { emptyState, readModifyWriteInPlace, readState, type GameState, type GameStateEnv, type MarketHold, type OwnedPiece } from './game-state';
-import { alreadyDone, heldPieceCount, MAX_OWNED_PIECES, shopAt, ShopError, withOp } from './shop';
+import { alreadyDone, heldPieceCount, MAX_OWNED_PIECES, shopAt, ShopError, assertNoBookmark, withOp } from './shop';
 import { assertMarketRkey, LISTING_SETTLE_SEC, LISTING_WRITE_WINDOW_SEC, modifyTownStock, readTownStock, sameListing, type ShelfSale } from './market-stock';
 
 type Init = (did: string, nowIso: string) => Promise<GameState>;
@@ -49,6 +49,7 @@ async function holdOnBuyer(env: GameStateEnv, did: string, input: { seller: stri
   const state = await readModifyWriteInPlace(env, did, (cur) => {
     if (alreadyDone(cur, opKeyOf(input.rkey))) { duplicate = true; hold = (cur.marketHolds ?? []).find((h) => h.op === input.rkey); return cur; }
     duplicate = false;
+    assertNoBookmark(cur);
     if (input.seller === did) throw new ShopError('じぶんの品は かえない', 400, 'own_listing');
     if (!item) throw new ShopError('その品は もう無い', 409, 'gone');
     const holds = cur.marketHolds ?? [];

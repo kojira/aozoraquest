@@ -13,7 +13,7 @@
 import { EQUIPMENT_BY_ID, gearKey, isValidMarketPrice, listable, MARKET_LIMITS, marketSellerTake, overWorn } from '@aozoraquest/core';
 import { readModifyWriteInPlace, readState, type GameState, type GameStateEnv, type MarketListing, type OwnedPiece } from './game-state';
 import { wearersOf } from './party-gear';
-import { alreadyDone, shopAt, ShopError, withOp } from './shop';
+import { alreadyDone, shopAt, ShopError, assertNoBookmark, withOp } from './shop';
 import { assertMarketRkey, LISTING_SETTLE_SEC, LISTING_WRITE_WINDOW_SEC, modifyTownStock, readTownStock, sameListing, townStockRkey, type ShelfListing, type ShelfSale, type TownStock } from './market-stock';
 
 type Init = (did: string, nowIso: string) => Promise<GameState>;
@@ -56,6 +56,7 @@ async function listOnSeller(env: GameStateEnv, did: string, input: { pieceRkey: 
   const state = await readModifyWriteInPlace(env, did, (cur) => {
     if (alreadyDone(cur, opKey)) { duplicate = true; return cur; }
     duplicate = false;
+    assertNoBookmark(cur);
     const { town } = shopAt(cur, input.pos); // 街の店でしか出せない
     const owned = cur.pieces ?? [];
     const piece = owned.find((p) => p.rkey === input.pieceRkey);

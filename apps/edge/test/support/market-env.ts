@@ -35,13 +35,14 @@ export function serverPds(seed: Record<string, unknown> = {}) {
   const touched = new Set<string>();
   let n = 0;
   let failPut: (collection: string) => boolean = () => false;
+  let failDelete: (collection: string) => boolean = () => false;
   let beforePut: (collection: string) => Promise<void> = async () => {};
   const json = (s: number, b: unknown) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
   const fn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url.startsWith('https://plc.directory/')) {
       const did = decodeURIComponent(url.slice('https://plc.directory/'.length));
-      return json(200, { id: did, verificationMethod: [{ id: `${did}#atproto`, type: 'Multikey', publicKeyMultibase: userMultikey }] });
+      return json(200, { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example' }], verificationMethod: [{ id: `${did}#atproto`, type: 'Multikey', publicKeyMultibase: userMultikey }] });
     }
     if (url.includes('com.atproto.repo.getRecord')) {
       const q = new URL(url).searchParams;
@@ -59,11 +60,22 @@ export function serverPds(seed: Record<string, unknown> = {}) {
       store.set(k, { value: b.record, cid: `c${++n}` });
       return json(200, { uri: 'at://x', cid: `c${n}` });
     }
+    if (url.includes('com.atproto.repo.deleteRecord')) {
+      const b = JSON.parse(init.body as string) as { collection: string; rkey: string; swapRecord?: string };
+      touched.add(b.collection);
+      if (failDelete(b.collection)) return json(500, { error: 'InternalServerError' });
+      const k = `${b.collection}/${b.rkey}`, cur = store.get(k);
+      if (!cur) return json(200, {}); // もう無い記録は swapRecord を見ずに 200 (本物と同じ。#1125)
+      if (b.swapRecord && cur.cid !== b.swapRecord) return json(400, { error: 'InvalidSwap' });
+      store.delete(k);
+      return json(200, { commit: { cid: 'cm', rev: 'r' } });
+    }
     return json(404, { error: 'not_found' });
   }) as unknown as typeof fetch;
   return {
     fn, store, touched,
     setFailPut: (f: (collection: string) => boolean) => { failPut = f; },
+    setFailDelete: (f: (collection: string) => boolean) => { failDelete = f; },
     /** put の直前に待つ (同時に書く 2 人を作る)。 */
     setBeforePut: (f: (collection: string) => Promise<void>) => { beforePut = f; },
     gs: (did = DID, col = 'app.aozoraquest.dev.gameState') => store.get(`${col}/${rkeyForDid(did)}`)!.value as GameState,

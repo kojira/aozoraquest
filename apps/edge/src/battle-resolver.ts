@@ -204,11 +204,13 @@ export async function migrateInitState(userDid: string, nowIso: string, ns: stri
  * **認証済み本人 (userDid) の state しか消せない** = 破壊範囲は呼び出し本人に限定 (他人を初期化できない)。
  */
 export async function handleReset(env: ResolverEnv, userDid: string, now: number): Promise<{ ok: true }> {
+  // 節目の間は消さない (D-BOOKMARK-001)。印ごと消えて、控えた元のデータに戻せなくなる。
+  const existing = await readState(env, userDid);
+  if (existing?.state.bookmark) throw new ResolverError('節目を使っている間は、はじめからにできません。先に「元のデータに戻す」を押してください', 409, 'bookmark_active');
   // 進行中の戦闘ガードがあれば破棄 (未報酬なので二重報酬にはならない)。
   const guard = await readGuard<SealedMeta, BattleState>(env, userDid);
   if (guard) await deleteGuard(env, now, userDid, guard.cid, { goneOk: true });
   // gameState レコードを削除 → 次の move/state で migrateInitState が初期状態を生成する。
-  const existing = await readState(env, userDid);
   if (existing) await serverDeleteRecord(env, now, gameStateCollection(env), rkeyForDid(userDid), existing.cid, { goneOk: true });
   return { ok: true };
 }

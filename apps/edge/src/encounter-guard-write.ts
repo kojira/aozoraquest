@@ -16,10 +16,10 @@
  * 画面に届かず、遊べない戦闘が出るため。失敗は遭遇の失敗になり、移動の返事は encounterFailed のまま。
  */
 import type { BattleState } from '@aozoraquest/core';
-import { readGuard, createGuard, advanceGuard } from './battle-guard';
+import { readGuard, createGuard, advanceGuard, deleteGuard } from './battle-guard';
 import type { GameStateEnv } from './game-state';
 import { defer } from './request-defer';
-import { cachedGuardFor } from './battle-guard-cache';
+import { cachedGuardFor, forgetGuard } from './battle-guard-cache';
 import { serverTokenExpiresAt } from './oauth-store';
 import type { Guard, SealedMeta } from './battle-encounter';
 
@@ -68,4 +68,12 @@ export async function readGuardForTurn(env: GameStateEnv, did: string, battleId:
     g = await readGuard<SealedMeta, BattleState>(env, did);
   }
   return g;
+}
+
+/** いまの戦いを捨てる (節目の適用・戻す。D-BOOKMARK-001)。応答の後に書いている途中の記録も、書き終わりを待って消す。 */
+export async function clearBattle(env: GameStateEnv, did: string, now: number): Promise<void> {
+  await pending.get(did)?.done;
+  const g = await readGuard(env, did);
+  if (g) await deleteGuard(env, now, did, g.cid, { goneOk: true });
+  else forgetGuard(did);
 }
