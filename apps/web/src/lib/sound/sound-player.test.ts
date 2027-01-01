@@ -68,6 +68,14 @@ describe('BGM と効果音 (D-SOUND-001)', () => {
     expect(loops()[1]!.stopped).toBe(true);
   });
 
+  it('先に少しずつ作った曲も、作りかけで鳴らす曲も、ふつうに始まる', () => {
+    tap();
+    soundPlayer.prepare('final2');
+    soundPlayer.setScene('final2', { out: 1, in: 1 });
+    expect(loops()).toHaveLength(1);
+    expect(loops()[0]!.stopped).toBe(false);
+  });
+
   it('効果音が鳴る。同じ効果音は 50ms 以内に重ねない', () => {
     tap();
     soundPlayer.playSe('confirm');

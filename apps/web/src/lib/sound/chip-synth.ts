@@ -11,6 +11,8 @@ export interface ChipSong {
   id: string;
   /** 四分音符/分。 */
   tempo: number;
+  /** 途中のテンポの変化 ([拍, 四分音符/分]。拍の順)。 */
+  tempos?: readonly (readonly [number, number])[];
   pulse1?: string;
   pulse2?: string;
   triangle?: string;
@@ -46,16 +48,31 @@ function lfsr(): () => number {
   };
 }
 
-function envelope(t: number, on: number, decay: number): number {
-  const a = t < ATTACK ? t / ATTACK : 1;
+/** 拍 → 秒 (途中でテンポが変わる曲も)。 */
+function beatClock(song: ChipSong): (beat: number) => number {
+  const marks = [{ beat: 0, at: 0, spb: 60 / song.tempo }];
+  for (const [beat, bpm] of song.tempos ?? []) {
+    const p = marks[marks.length - 1]!;
+    marks.push({ beat, at: p.at + (beat - p.beat) * p.spb, spb: 60 / bpm });
+  }
+  return (beat) => {
+    let m = marks[0]!;
+    for (const x of marks) if (x.beat <= beat + 1e-9) m = x;
+    return m.at + (beat - m.beat) * m.spb;
+  };
+}
+
+function envelope(t: number, on: number, decay: number, attack = 0): number {
+  const rise = attack || ATTACK;
+  const a = t < rise ? t / rise : 1;
   const d = decay > 0 ? Math.exp(-t / decay) : 1;
   const r = t <= on ? 1 : Math.max(0, 1 - (t - on) / RELEASE);
   return a * d * r;
 }
 
-function renderNote(out: Float32Array, ch: Channel, n: ChipNote, spb: number, sr: number): void {
-  const start = Math.round(n.beat * spb * sr);
-  const on = n.beats * spb * (n.gate / 8);
+function renderNote(out: Float32Array, ch: Channel, n: ChipNote, sec: (beat: number) => number, sr: number): void {
+  const start = Math.round(sec(n.beat) * sr);
+  const on = (sec(n.beat + n.beats) - sec(n.beat)) * (n.gate / 8);
   const vol = (n.volume / 15) * GAIN[ch];
   const drum = n.midi < 0 ? n.midi : 0;
   const life = drum === -1 ? 0.12 : drum === -2 ? 0.16 : drum === -3 ? 0.04 : on + RELEASE;
@@ -77,7 +94,7 @@ function renderNote(out: Float32Array, ch: Channel, n: ChipNote, spb: number, sr
       if (clock >= 1) { clock -= Math.floor(clock); held = noise(); }
       s = held * Math.exp(-t / (drum === -2 ? 0.05 : 0.012));
     } else {
-      const hz = midiHz(n.midi + (n.slide * Math.min(t, on)) / Math.max(on, 1e-3));
+      const hz = midiHz(n.midi + (n.slide * Math.min(t, on)) / Math.max(on, 1e-3) + (n.vibrato && t > 0.15 ? n.vibrato * Math.sin((t - 0.15) * 33) : 0));
       if (ch === 'noise') {
         clock += Math.min(sr, hz * 32) / sr;
         if (clock >= 1) { clock -= Math.floor(clock); held = noise(); }
@@ -85,10 +102,10 @@ function renderNote(out: Float32Array, ch: Channel, n: ChipNote, spb: number, sr
       } else if (ch === 'triangle') {
         phase += hz / sr;
         const tri = 1 - 4 * Math.abs((phase % 1) - 0.5);
-        s = (Math.round(tri * 7.5 + 7.5) - 7.5) / 7.5 * envelope(t, on, 0);
+        s = (Math.round(tri * 7.5 + 7.5) - 7.5) / 7.5 * envelope(t, on, 0, n.attack);
       } else {
         phase += hz / sr;
-        s = ((phase % 1) < DUTY[n.duty]! ? 1 : -1) * (0.75 + 0.25 * envelope(t, on, 0.06)) * envelope(t, on, 0);
+        s = ((phase % 1) < DUTY[n.duty]! ? 1 : -1) * (0.75 + 0.25 * envelope(t, on, 0.06)) * envelope(t, on, 0, n.attack);
       }
     }
     out[start + i]! += s * vol;
@@ -96,7 +113,13 @@ function renderNote(out: Float32Array, ch: Channel, n: ChipNote, spb: number, sr
 }
 
 export function renderSong(song: ChipSong, sr: number = CHIP_SAMPLE_RATE): ChipPcm {
-  const spb = 60 / song.tempo;
+  const steps = renderSongSteps(song, sr);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+/** renderSong を少しずつ進める形。長い曲を、画面を止めずに作るため (sound-player の prepare)。 */
+export function* renderSongSteps(song: ChipSong, sr: number = CHIP_SAMPLE_RATE): Generator<void, ChipPcm> {
+  const sec = beatClock(song);
   const tracks = CHANNELS.flatMap((ch) => (song[ch] ? [{ ch, track: parseMml(song[ch]!) }] : []));
   const beats = Math.max(...tracks.map((t) => t.track.beats));
   const loops = tracks.map((t) => t.track.loopBeat);
@@ -109,13 +132,16 @@ export function renderSong(song: ChipSong, sr: number = CHIP_SAMPLE_RATE): ChipP
     if (loops.some((l) => l !== loopBeat)) throw new Error(`${song.id}: $ の位置がチャンネルでずれている (${loops.join(', ')})`);
   }
 
-  const end = Math.round(beats * spb * sr);
+  const end = Math.round(sec(beats) * sr);
   const out = new Float32Array(end + Math.ceil(TAIL * sr));
-  for (const { ch, track } of tracks) for (const n of track.notes) renderNote(out, ch, n, spb, sr);
+  for (const { ch, track } of tracks) for (const n of track.notes) { renderNote(out, ch, n, sec, sr); yield; }
 
   // ループする曲は終わりで切る (鳴り残りは捨てる。ループの頭へ戻る)
-  const loopStart = loopBeat === null ? null : Math.round(loopBeat * spb * sr);
+  const loopStart = loopBeat === null ? null : Math.round(sec(loopBeat) * sr);
   const pcm = loopStart === null ? out : out.subarray(0, end);
-  for (let i = 0; i < pcm.length; i++) pcm[i] = Math.tanh(pcm[i]! * 1.2) / 1.2;
+  for (let i = 0; i < pcm.length; i++) {
+    pcm[i] = Math.tanh(pcm[i]! * 1.2) / 1.2;
+    if (i % 65536 === 65535) yield;
+  }
   return { pcm, sampleRate: sr, loopStart, loopEnd: loopStart === null ? null : end };
 }
