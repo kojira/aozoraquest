@@ -31,7 +31,7 @@ export function BattleEnemyRow({ state, hps, hitKeys, showEnemyVitals }: {
         const ratio = e.maxHp > 0 ? Math.max(0, Math.min(1, hp / e.maxHp)) : 0;
         return (
           <div key={i} data-enemy style={{ flex: '1 1 0', minWidth: 0, maxWidth: 140, textAlign: 'center', opacity: down ? 0.35 : 1, transition: 'opacity 300ms ease' }}>
-            <div key={hitKeys[i] ?? state.turn} className={!down && hitKeys[i] ? 'trial-hit' : ''} style={{ display: 'inline-block' }}>
+            <div key={hitKeys[i] ?? state.turn} data-enemy-art className={!down && hitKeys[i] ? 'trial-hit' : ''} style={{ display: 'inline-block' }}>
               <MonsterSvg species={def?.species ?? ''} tint={def?.tint} size={many ? 44 : 60} monsterId={e.monsterId ?? state.monsterId} />
             </div>
             <div data-enemy-name style={{ fontSize: many ? '0.68em' : '0.78em', lineHeight: 1.2, color: '#fff', textShadow: TEXT_SHADOW, marginTop: '0.1em', overflowWrap: 'anywhere' }}>{e.name}</div>

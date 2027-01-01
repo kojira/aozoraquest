@@ -8,6 +8,8 @@ import { battleHpOf, battleLineHps, battleMessageLines, splitBattleLine } from '
 import { BattleItemRows, hasAnyBattleItem } from './battle-item-menu';
 import { BattleEnemyRow } from './battle-enemy-row';
 import { BattleAllyRow } from './battle-ally-row';
+import { SkillFxLayer } from './skill-fx-layer';
+import { battleLineFx } from '@/lib/battle-fx/line-fx';
 import { BattleTargetPicker, downedAllies, livingAllies, needsAllyTarget, needsTarget } from './battle-target-picker';
 import { soundPlayer } from '@/lib/sound/sound-player';
 import { hidesHp } from '@/lib/world-view';
@@ -172,6 +174,7 @@ export function WorldBattleControls({
   const allyHps = lineHp.allies ?? [lineHp.player];
   const prevAllyHps = prevLineHp ? prevLineHp.allies ?? [prevLineHp.player] : undefined;
   const allyHitKeys = allyHps.map((hp, i) => (prevAllyHps && hp < (prevAllyHps[i] ?? hp) ? `${state.turn}:${lineIndex}` : undefined));
+  const lineFx = phase === 'message' && state.turn > 0 ? battleLineFx(state.lastEvents)[lineIndex] ?? null : null;
   // 行が出たときの効果音 (D-SOUND-001 §4): 味方の攻撃は hit、敵からは damage、会心・じゅもん・回復・たおした。
   const shownLine = phase === 'message' ? messageLines[lineIndex] ?? '' : '';
   const shownActor = phase === 'message' && state.turn > 0 ? state.lastEvents.flatMap((e) => splitBattleLine(e.text).map(() => e.actor))[lineIndex] : undefined;
@@ -211,7 +214,7 @@ export function WorldBattleControls({
       {/* フィールド: 敵スプライト (+ 見抜ける職業のみ体力)。下段が固定高さなので
           ここ (flex:1) の高さも一定 = 敵の位置がフェーズで動かない。 */}
       {/* 表示専用。message/result ではタップを背面の送り面へ通す。 */}
-      <div ref={fieldRef} style={{ position: 'relative', zIndex: 1, flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
+      <div ref={fieldRef} data-battle-field style={{ position: 'relative', zIndex: 1, flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
         <BattleAllyRow clear={bigFoe} state={state} hps={allyHps} hitKeys={allyHitKeys} mpState={phase === 'message' && !lastLine && prevState ? prevState : state} />
         {(state.enemies?.length ?? 1) > 1 ? (
           <BattleEnemyRow state={state} hps={lineHp.monsters} hitKeys={enemyHit.map((hit) => (hit ? `${state.turn}:${lineIndex}` : undefined))} showEnemyVitals={showEnemyVitals} />
@@ -230,6 +233,7 @@ export function WorldBattleControls({
       {phase === 'input' && allyOrder && (
         <div data-ally-order-heading style={{ position: 'relative', zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
       )}
+      <SkillFxLayer fx={lineFx} lineKey={typingKey} />
       {/* 下段: 常に BOTTOM_H の固定高さ */}
       <div ref={bottomRef} style={{ position: 'relative', zIndex: 1, flex: `0 0 ${BOTTOM_H}`, height: BOTTOM_H }}>
         {phase === 'input' ? (
