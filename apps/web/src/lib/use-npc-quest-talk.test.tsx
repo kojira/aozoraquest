@@ -182,6 +182,14 @@ describe('useNpcQuestTalk 受付のメニューと「話す」', () => {
     expect(result.current.npcChoices?.map(c => c.label)).toEqual(['はい', 'いいえ']);
   });
 
+  it('話す のセリフと頼みごとの出だしが同じ文なら、続けて 2 回は言わない (D-DEVPLAY-BUGS-004 M-S5)', () => {
+    setGameQuests([board, { ...letter, intro: ['小鳥が手紙を運んできたの。', ...letter.intro] }]);
+    const { result } = renderGuild();
+    act(() => result.current.setNpcTalk(guildReception(FUTABA)));
+    choose(result, '話す');
+    expect(result.current.npcTalk?.lines).toEqual(['小鳥が手紙を運んできたの。', '小鳥が、おなかをすかせてるの。', 'うけますか？']);
+  });
+
   it('報告する は受注中の個人の頼みごとも出す', () => {
     const { result } = renderGuild();
     act(() => result.current.setQuest({ activeQuests: [{ id: 'futaba-letter', progress: 0 }], done: [] }));
