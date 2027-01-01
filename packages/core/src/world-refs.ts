@@ -86,7 +86,7 @@ export function worldRefs(kind: WorldRefKind): WorldRef[] {
       if (kind === 'equipment' && 'equipment' in r) push(r.equipment, `置きアイテム「${p.id}」`);
     }
   }
-  if (kind === 'monster') for (const b of storyBattles()) push(b.monsterId, `戦闘「${b.id}」`);
+  if (kind === 'monster') for (const b of storyBattles()) for (const id of [b.monsterId, ...(b.next ?? [])]) push(id, `戦闘「${b.id}」`);
   if (kind === 'npc') for (const r of recruits()) push(r.guild, `冒険者「${r.name}」`);
   for (const s of shopOverrides()) {
     const from = `店 (${s.x}, ${s.y})`;

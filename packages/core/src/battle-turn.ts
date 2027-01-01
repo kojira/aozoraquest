@@ -12,6 +12,7 @@ import { type JobSkill, skillMpCostOf, mpTraitFires } from './battle-job-skills.
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
 import { type Command, type TurnEvent, type BattleState, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
 import { withCharacterNames } from './character-data.js';
+import { enterNextPhase } from './battle-next-phase.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
@@ -271,7 +272,11 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
 
   // 勝敗判定 (敵の逃走 = monster-fled で既に決着している場合は上書きしない)
   if (state.outcome !== 'ongoing') { /* monster-fled 等: 確定済み */ }
-  else if (state.monster.hp === 0) state.outcome = 'win';
+  else if (state.monster.hp === 0) {
+    // 次の姿が残っていれば続く。相討ちは勝ちだが、次の姿とは戦えないので負け (D-FINALE-LENGTH-001)。
+    if (state.story?.next?.length && state.player.hp === 0) state.outcome = 'lose';
+    else if (!enterNextPhase(state, events)) state.outcome = 'win';
+  }
   else if (state.player.hp === 0) state.outcome = 'lose';
 
   state.lastEvents = [...events];

@@ -22,7 +22,11 @@ export type Command = 'attack' | 'guard' | 'skill' | 'herb' | 'tonic' | 'flee' |
 export type BattleOutcome = 'ongoing' | 'win' | 'lose' | 'fled' | 'monster-fled';
 
 /** 戦闘に載るストーリー戦の設定 (D-STORY-009)。 */
-export interface StoryBattleState { canFlee: boolean; scripted?: boolean; lines?: StoryBattleLine[] }
+export interface StoryBattleState {
+  canFlee: boolean; scripted?: boolean; lines?: StoryBattleLine[];
+  /** この敵を倒したら、続けて同じ戦闘に出る敵の id (残り。D-FINALE-LENGTH-001)。 */
+  next?: string[];
+}
 /** ストーリー戦の地の文: turn ターン目の終わりに text を出す (D-HOMURA-SHOW-001)。 */
 export interface StoryBattleLine { turn: number; text: string }
 
@@ -44,6 +48,8 @@ export interface TurnEvent {
   /** このイベント直後の HP (#764)。UI はダメージの行でこの値に変える。旧 state には無い。
    *  allies は仲間がいるときだけ (味方ごと。[0] が主人公。D-PARTY-001)。 */
   hp?: { player: number; monsters: number[]; allies?: number[] };
+  /** この行から敵が次の姿になる (D-FINALE-LENGTH-001)。UI はここまで前の姿を見せる。 */
+  nextPhase?: true;
 }
 
 export interface BattleState {
@@ -230,6 +236,6 @@ export function startBattle(
     ...(gains.traitName ? { mpTraitName: gains.traitName } : {}),
     ...(gains.chance !== undefined ? { mpTraitChance: mpTraitChanceOf(gains.chance, player.luk)! } : {}),
     lastEvents: [],
-    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}), ...(extras.story.lines?.length ? { lines: extras.story.lines.map((l) => ({ ...l })) } : {}) } } : {}),
+    ...(extras?.story ? { story: { canFlee: extras.story.canFlee, ...(extras.story.scripted ? { scripted: true } : {}), ...(extras.story.lines?.length ? { lines: extras.story.lines.map((l) => ({ ...l })) } : {}), ...(extras.story.next?.length ? { next: [...extras.story.next] } : {}) } } : {}),
   };
 }
