@@ -18,6 +18,9 @@ export const BUFF_IDS: ReadonlySet<StatusId> = new Set<StatusId>(['atkUp', 'defU
 
 /** 何を消すか。buffs = 強化、ailments = 弱体 (AILMENT_IDS)。 */
 export type CancelKind = 'buffs' | 'ailments';
+/** 敵の消す技の種類。both = 味方の強化と、自分の弱体を いっぺんに消す (D-FINALE-FB-001)。 */
+export type MonsterCancelKind = CancelKind | 'both';
+const kindsOf = (k: MonsterCancelKind): readonly CancelKind[] => (k === 'both' ? ['buffs', 'ailments'] : [k]);
 const IDS: Readonly<Record<CancelKind, ReadonlySet<StatusId>>> = { buffs: BUFF_IDS, ailments: AILMENT_IDS };
 
 /** 消えたときの 1 行。 */
@@ -47,13 +50,13 @@ export function cancelStatuses(c: Combatant, kind: CancelKind, events: TurnEvent
 // ─── 敵の 消す技 (MonsterDef.cancels) ───────────────────────────
 
 /** 消す技の相手: buffs = 生きている味方、ailments = 自分の群れ (1 体の戦いでは自分)。 */
-function cancelTargets(c: MonsterCancel, self: Combatant, allies: readonly Combatant[], group?: readonly Combatant[]): Combatant[] {
-  return c.kind === 'buffs' ? allies.filter((a) => a.hp > 0) : groupBuffTargets(self, group);
+function cancelTargets(kind: CancelKind, self: Combatant, allies: readonly Combatant[], group?: readonly Combatant[]): Combatant[] {
+  return kind === 'buffs' ? allies.filter((a) => a.hp > 0) : groupBuffTargets(self, group);
 }
 
 /** いま使える消す技 (先頭から: MP が足り、消せるものがある)。 */
 export function pickMonsterCancel(def: MonsterDef | undefined, self: Combatant, allies: readonly Combatant[], group?: readonly Combatant[]): MonsterCancel | undefined {
-  return (def?.cancels ?? []).find((c) => self.mp >= BATTLE_TUNING.monsterDebuffMpCost && cancelTargets(c, self, allies, group).some((t) => hasCancellable(t, c.kind)));
+  return (def?.cancels ?? []).find((c) => self.mp >= BATTLE_TUNING.monsterDebuffMpCost && kindsOf(c.kind).some((k) => cancelTargets(k, self, allies, group).some((t) => hasCancellable(t, k))));
 }
 
 /** 消す技を使う (pay = MP を払うか。ボスの型の手は払わない)。 */
@@ -61,6 +64,6 @@ export function useMonsterCancel(enemy: Combatant, c: MonsterCancel, allies: rea
   if (pay) enemy.mp = Math.max(0, enemy.mp - BATTLE_TUNING.monsterDebuffMpCost);
   events.push({ actor: 'monster', text: `${enemy.name}の ${c.name}!` });
   let n = 0;
-  for (const t of cancelTargets(c, enemy, allies, group)) n += cancelStatuses(t, c.kind, events, 'monster');
+  for (const k of kindsOf(c.kind)) for (const t of cancelTargets(k, enemy, allies, group)) n += cancelStatuses(t, k, events, 'monster');
   if (n === 0) events.push({ actor: 'monster', text: 'しかし なにも おこらなかった!' });
 }

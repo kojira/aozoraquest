@@ -17,7 +17,7 @@ import type { StatusId } from './statuses.js';
 export type MonsterAbilityId = 'charger' | 'healer' | 'fleer' | 'caster' | 'debuffer' | 'selfDestruct' | 'canceller';
 /** 敵が状態を消す技 (D-SUPPORT-002。cancel-statuses.ts)。buffs = 味方みんなの強化を消す (かき消しの いき)、
  *  ailments = 自分の群れの弱体を消す (みぶるい。1 体の戦いでは自分)。能力 'canceller' か、型の手 'cancel' で使う。 */
-export interface MonsterCancel { name: string; kind: import('./cancel-statuses.js').CancelKind }
+export interface MonsterCancel { name: string; kind: import('./cancel-statuses.js').MonsterCancelKind }
 /** 敵の技の対象。'one' = 味方 1 人 (ランダム)、'all' = 生きている味方全員 (1 人戦では主人公だけ)。 */
 export type MonsterMoveTarget = 'one' | 'all';
 /** 敵が使う弱体 (味方へ) か、自分への強化 (target 'self')。既存の状態エンジン (applyStatus) で付ける。 */
