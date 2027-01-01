@@ -130,6 +130,22 @@ describe('WorldBattleControls 行ごとの HP (#764)', () => {
     expect(enemyHp()).toBe('25 / 30');
     heroSays(12, true);
   });
+  it('敵が次の姿になるターンは、その行が出るまで前の姿を見せる (D-FINALE-LENGTH-001)', () => {
+    const s = { ...hpState(), monster: { ...fighter('つぎのすがた', 90), maxHp: 90 }, monsterId: 'next-form', lastEvents: [
+      { actor: 'player', text: 'ゆうしゃのこうげき! スライムに 30 のダメージ。スライムをたおした!', damage: 30, fatal: true, hp: { player: 12, monsters: [0] } },
+      { actor: 'monster', text: 'ひびがはしった。', nextPhase: true, hp: { player: 12, monsters: [90] } },
+    ] } as unknown as BattleState;
+    render(<WorldBattleControls state={s} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
+    const next = () => { finishTyping(); fireEvent.click(layer()!); finishTyping(); };
+    finishTyping();
+    expect(enemyHp()).toBe('30 / 30');
+    next();
+    expect(enemyHp()).toBe('0 / 30');
+    expect(screen.queryByText('つぎのすがた')).toBeNull();
+    next();
+    expect(screen.getByText('90 / 90')).toBeTruthy();
+    expect(screen.getByText('つぎのすがた')).toBeTruthy();
+  });
   it('主人公の MP も 最後の 行までは 前ターンの 値 (#757)', () => {
     const s = { ...hpState(), player: { ...fighter('ゆうしゃ', 12), mp: 1 } } as BattleState;
     render(<WorldBattleControls state={s} prevState={prev()} phase="message" busy={false} showEnemyVitals resultLines={[]} onCommand={vi.fn()} onAdvance={vi.fn()} />);
