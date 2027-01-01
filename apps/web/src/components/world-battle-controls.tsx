@@ -149,6 +149,9 @@ export function WorldBattleControls({
   const prevLineHp = lineIndex > 0 ? lineHps[lineIndex - 1] : prevState && lineHps.length > 0 ? battleHpOf(prevState) : undefined;
   const enemyHit = lineHp.monsters.map((hp, i) => !!prevLineHp && hp < (prevLineHp.monsters[i] ?? hp));
   const monsterHit = enemyHit.some(Boolean);
+  // 敵が次の姿になる行 (D-FINALE-LENGTH-001) までは、前の姿を見せる。
+  const turnsAt = phase === 'message' ? state.lastEvents.flatMap((e) => splitBattleLine(e.text).map((_, i) => !!e.nextPhase && i === 0)).indexOf(true) : -1;
+  const foeState = prevState && lineIndex < turnsAt ? { ...state, monster: prevState.monster, monsterId: prevState.monsterId } : state;
   // 味方の段 (1 人戦は主人公だけ)。主人公の HP/MP はここだけに出す (上枠 HUD は戦闘中は出さない。D-BATTLE-HUD-001)。
   const allyHps = lineHp.allies ?? [lineHp.player];
   const prevAllyHps = prevLineHp ? prevLineHp.allies ?? [prevLineHp.player] : undefined;
@@ -189,7 +192,7 @@ export function WorldBattleControls({
         {(state.enemies?.length ?? 1) > 1 ? (
           <BattleEnemyRow state={state} hps={lineHp.monsters} hitKeys={enemyHit.map((hit) => (hit ? `${state.turn}:${lineIndex}` : undefined))} showEnemyVitals={showEnemyVitals} />
         ) : (
-          <BattleFieldEnemy state={state} monsterHp={lineHp.monsters[0] ?? state.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} />
+          <BattleFieldEnemy state={foeState} monsterHp={lineHp.monsters[0] ?? foeState.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} />
         )}
         {/* 決着の画面: 戦ったあとのパワーの残り (フィールドの上枠の P と同じ見せ方)。敵の位置を動かさないよう枠の右下に重ねる。 */}
         {phase === 'result' && power !== null && power !== undefined && (
