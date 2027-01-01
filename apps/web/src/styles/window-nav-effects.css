@@ -234,7 +234,7 @@
 @keyframes foe-tremble { 0%, 100% { translate: -1.5px 0; } 50% { translate: 1.5px 0; } }
 @keyframes foe-glow { from { filter: none; } to { filter: brightness(1.5) drop-shadow(0 0 16px #5fa8ff); } }
 @keyframes foe-from {
-  0% { transform: scale(1); filter: brightness(1.5) drop-shadow(0 0 16px #5fa8ff); opacity: 1; }
+  0% { transform: translateY(var(--from-y, 0px)) scale(1); filter: brightness(1.5) drop-shadow(0 0 16px #5fa8ff); opacity: 1; }
   45% { transform: scale(calc(1 + (var(--grow) - 1) * 0.5)); filter: brightness(0) invert(1) drop-shadow(0 0 20px #8cc4ff); opacity: 1; }
   70%, 100% { transform: scale(calc(1 + (var(--grow) - 1) * 0.8)); filter: brightness(0) invert(1) drop-shadow(0 0 24px #8cc4ff); opacity: 0; }
 }
@@ -249,8 +249,8 @@
 .foe-scene-dark { position: absolute; inset: 0; background: rgba(0, 0, 8, 0.6); animation: foe-dark-in 1.5s ease-out; pointer-events: none; }
 .foe-omen { animation: foe-tremble 0.14s linear infinite, foe-glow 2.4s ease-in forwards; }
 .foe-transform { animation: foe-tremble 0.1s linear 18; }
-.foe-transform-from { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; transform-origin: 50% 100%; opacity: 0; animation: foe-from 3.2s ease-in-out; }
-.foe-transform-to { transform-origin: 50% 100%; animation: foe-to 3.2s ease-in-out; }
+.foe-transform-from { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; animation: foe-from 3.2s ease-in-out; }
+.foe-transform-to { animation: foe-to 3.2s ease-in-out; }
 .foe-transform-flash {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(circle at 50% 60%, #fff 0%, #bfe6ff 45%, #2f6bff 100%);

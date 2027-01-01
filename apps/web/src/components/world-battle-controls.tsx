@@ -1,4 +1,4 @@
-import { type CSSProperties, type MutableRefObject, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type MutableRefObject, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BattleState, Combatant, Command, TransformStage } from '@aozoraquest/core';
 import { ITEMS, MONSTERS_BY_ID, SKILLS, effectTarget, isPureHealSkill, itemTargetsDownAlly, itemTargetsOneAlly, skillMpCostOf, skillTargetsDownAlly, skillTargetsOneAlly, withCharacterNames } from '@aozoraquest/core';
 import { MonsterSvg } from './monster-svg';
@@ -162,6 +162,12 @@ export function WorldBattleControls({
   useEffect(() => { onTransformStage?.(stage); }, [stage, onTransformStage]);
   const changing = useChanging(transforming ? typingKey : null);
   const foeState = prevState && lineIndex < turnsAt ? { ...state, monster: prevState.monster, monsterId: prevState.monsterId } : state;
+  const bigFoe = (state.enemies?.length ?? 1) <= 1 && isBigFoe(foeState.monsterId);
+  const artCenter = useRef<number | null>(null); // 前の姿の絵の中心 (変身の絵をそこから動かす)
+  const foeArt: FoeArtProps = {
+    monsterId: foeState.monsterId, turn: state.turn, stage: transforming ? 'change' : stage, from: transforming ? prevState?.monsterId : undefined, center: artCenter,
+    hitKey: monsterHit ? `${state.turn}:${lineIndex}` : undefined, defeated: phase === 'result' && state.outcome === 'win',
+  };
   // 味方の段 (1 人戦は主人公だけ)。主人公の HP/MP はここだけに出す (上枠 HUD は戦闘中は出さない。D-BATTLE-HUD-001)。
   const allyHps = lineHp.allies ?? [lineHp.player];
   const prevAllyHps = prevLineHp ? prevLineHp.allies ?? [prevLineHp.player] : undefined;
@@ -194,18 +200,25 @@ export function WorldBattleControls({
       {phase !== 'input' && (
         <div data-battle-advance aria-hidden onClick={advance} style={{ position: 'fixed', inset: 0, zIndex: -1, cursor: 'pointer', WebkitTapHighlightColor: 'transparent' }} />
       )}
+      {stage && stage !== 'done' && <div aria-hidden className="foe-scene-dark" />}
+      {/* 大きい敵: メッセージの窓に関係なく、戦闘の画面の真ん中 (D-FINALE-FB-001)。窓と味方の欄の下に敷く。 */}
+      {bigFoe && (
+        <div data-foe-center style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+          <FoeArt {...foeArt} />
+          {transforming && <div data-foe-transform aria-hidden className="foe-transform-flash" />}
+        </div>
+      )}
       {/* フィールド: 敵スプライト (+ 見抜ける職業のみ体力)。下段が固定高さなので
           ここ (flex:1) の高さも一定 = 敵の位置がフェーズで動かない。 */}
       {/* 表示専用。message/result ではタップを背面の送り面へ通す。 */}
-      <div ref={fieldRef} style={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
-        {stage && stage !== 'done' && <div aria-hidden className="foe-scene-dark" />}
-        <BattleAllyRow clear={isBigFoe(foeState.monsterId)} state={state} hps={allyHps} hitKeys={allyHitKeys} mpState={phase === 'message' && !lastLine && prevState ? prevState : state} />
+      <div ref={fieldRef} style={{ position: 'relative', zIndex: 1, flex: '1 1 auto', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: phase === 'input' ? 'auto' : 'none' }}>
+        <BattleAllyRow clear={bigFoe} state={state} hps={allyHps} hitKeys={allyHitKeys} mpState={phase === 'message' && !lastLine && prevState ? prevState : state} />
         {(state.enemies?.length ?? 1) > 1 ? (
           <BattleEnemyRow state={state} hps={lineHp.monsters} hitKeys={enemyHit.map((hit) => (hit ? `${state.turn}:${lineIndex}` : undefined))} showEnemyVitals={showEnemyVitals} />
         ) : (
-          <BattleFieldEnemy state={foeState} monsterHp={lineHp.monsters[0] ?? foeState.monster.hp} hitKey={monsterHit ? `${state.turn}:${lineIndex}` : undefined} showEnemyVitals={showEnemyVitals} defeated={phase === 'result' && state.outcome === 'win'} stage={transforming ? 'change' : stage} from={transforming ? prevState?.monsterId : undefined} />
+          <BattleFieldEnemy state={foeState} monsterHp={lineHp.monsters[0] ?? foeState.monster.hp} showEnemyVitals={showEnemyVitals} defeated={foeArt.defeated} art={bigFoe ? null : <FoeArt {...foeArt} />} />
         )}
-        {transforming && <div data-foe-transform aria-hidden className="foe-transform-flash" />}
+        {transforming && !bigFoe && <div data-foe-transform aria-hidden className="foe-transform-flash" />}
         {/* 決着の画面: 戦ったあとのパワーの残り (フィールドの上枠の P と同じ見せ方)。敵の位置を動かさないよう枠の右下に重ねる。 */}
         {phase === 'result' && power !== null && power !== undefined && (
           <div data-hud-power style={{ position: 'absolute', right: '0.3em', bottom: '0.2em', fontSize: '0.8em', color: '#fff', textShadow: TEXT_SHADOW }}>
@@ -218,7 +231,7 @@ export function WorldBattleControls({
         <div data-ally-order-heading style={{ flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
       )}
       {/* 下段: 常に BOTTOM_H の固定高さ */}
-      <div ref={bottomRef} style={{ flex: `0 0 ${BOTTOM_H}`, height: BOTTOM_H }}>
+      <div ref={bottomRef} style={{ position: 'relative', zIndex: 1, flex: `0 0 ${BOTTOM_H}`, height: BOTTOM_H }}>
         {phase === 'input' ? (
           // **`gridTemplateRows` を明示する。** 省くと暗黙行が max-content になり、右の
           // とくぎ一覧が伸びたぶんだけグリッド全体が BOTTOM_H を突き抜ける。はみ出しは
@@ -297,10 +310,10 @@ export function WorldBattleControls({
   );
 }
 
-/** 敵の絵の大きさ (px)。大きい敵 (artScale) も場所はこの高さのまま取り、上の味方の欄に重ねる (押し出さない)。 */
+/** 敵の絵の大きさ (px)。 */
 const ENEMY_ART = 84;
 const enemyArtSize = (id: string) => ENEMY_ART * (MONSTERS_BY_ID[id]?.artScale ?? 1);
-/** 絵が味方の欄にかぶる敵か。かぶるときは欄の地を透かし、数字は絵の上に出す。 */
+/** 大きい敵か (artScale)。画面の真ん中に出し、味方の欄の地を透かして数字を絵の上に出す。 */
 const isBigFoe = (id: string) => enemyArtSize(id) > ENEMY_ART * 1.2;
 /** 姿が変わりきるまでの時間 (window-nav-effects.css の foe-transform-* と同じ)。 */
 const TRANSFORM_MS = 3200;
@@ -317,38 +330,65 @@ function useChanging(key: string | null): boolean {
   return key !== null && done !== key;
 }
 
-/** 敵スプライト + 見抜ける職業のみ体力 (名前・数は右ペインなのでここには出さない)。 */
-function BattleFieldEnemy({ state, monsterHp, hitKey, showEnemyVitals, defeated, stage, from }: {
-  state: BattleState;
-  /** 表示中の行の 敵の体力 (ダメージの行で その時点の値。#764)。 */
-  monsterHp: number;
+interface FoeArtProps {
+  monsterId: string;
+  turn: number;
   /** 表示中の行で 敵が 被弾したら その行の key (行ごとに 揺れを 出し直す)。 */
   hitKey: string | undefined;
-  showEnemyVitals: boolean;
   defeated: boolean;
   /** 変身の段。rise は前ぶれ (ふるえて光る)、change は from の絵からゆっくり変わる。 */
   stage: TransformStage | null;
   from: string | undefined;
+  /** 直前に出していた絵の中心の y。change では、前の姿をそこから今の場所へ動かす (位置が飛ばない)。 */
+  center: MutableRefObject<number | null>;
+}
+
+/** 敵の絵。 */
+function FoeArt({ monsterId, turn, hitKey, defeated, stage, from, center }: FoeArtProps) {
+  const monsterDef = MONSTERS_BY_ID[monsterId];
+  const fromDef = from ? MONSTERS_BY_ID[from] : undefined;
+  const artSize = enemyArtSize(monsterId);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const y = r.top + r.height / 2;
+    if (stage === 'change' && center.current !== null) el.style.setProperty('--from-y', `${Math.round(center.current - y)}px`);
+    else center.current = y;
+  });
+  return (
+    <div
+      ref={ref}
+      key={hitKey ?? turn}
+      style={{ display: 'inline-block', position: 'relative', opacity: defeated ? 0.35 : 1, transform: defeated ? 'rotate(180deg)' : 'none', transition: 'opacity 300ms ease' }}
+      data-foe-art className={stage === 'rise' ? 'foe-omen' : stage === 'change' ? 'foe-transform' : !defeated && hitKey ? 'trial-hit' : ''}
+    >
+      {fromDef && (
+        <div data-foe-from aria-hidden className="foe-transform-from" style={{ '--grow': artSize / enemyArtSize(fromDef.id) } as CSSProperties}>
+          <MonsterSvg species={fromDef.species} tint={fromDef.tint} size={enemyArtSize(fromDef.id)} monsterId={fromDef.id} />
+        </div>
+      )}
+      <div className={stage === 'change' ? 'foe-transform-to' : undefined} style={{ '--shrink': ENEMY_ART / artSize } as CSSProperties}>
+        <MonsterSvg species={monsterDef?.species ?? ''} tint={monsterDef?.tint} size={artSize} monsterId={monsterId} />
+      </div>
+    </div>
+  );
+}
+
+/** フィールドの敵: 絵と名前 + 見抜ける職業のみ体力。大きい敵は絵を画面の真ん中に別に出すので art は null (名前は窓のすぐ上)。 */
+function BattleFieldEnemy({ state, monsterHp, showEnemyVitals, defeated, art }: {
+  state: BattleState;
+  /** 表示中の行の 敵の体力 (ダメージの行で その時点の値。#764)。 */
+  monsterHp: number;
+  showEnemyVitals: boolean;
+  defeated: boolean;
+  art: ReactNode;
 }) {
   const monsterDef = MONSTERS_BY_ID[state.monsterId];
-  const fromDef = from ? MONSTERS_BY_ID[from] : undefined;
-  const artSize = enemyArtSize(state.monsterId);
   return (
-    <div style={{ textAlign: 'center' }}>
-      <div
-        key={hitKey ?? state.turn}
-        style={{ display: 'inline-block', position: 'relative', marginTop: ENEMY_ART - artSize, opacity: defeated ? 0.35 : 1, transform: defeated ? 'rotate(180deg)' : 'none', transition: 'opacity 300ms ease' }}
-        data-foe-art className={stage === 'rise' ? 'foe-omen' : stage === 'change' ? 'foe-transform' : !defeated && hitKey ? 'trial-hit' : ''}
-      >
-        {fromDef && (
-          <div data-foe-from aria-hidden className="foe-transform-from" style={{ '--grow': artSize / enemyArtSize(fromDef.id) } as CSSProperties}>
-            <MonsterSvg species={fromDef.species} tint={fromDef.tint} size={enemyArtSize(fromDef.id)} monsterId={fromDef.id} />
-          </div>
-        )}
-        <div className={stage === 'change' ? 'foe-transform-to' : undefined} style={{ '--shrink': ENEMY_ART / artSize } as CSSProperties}>
-          <MonsterSvg species={monsterDef?.species ?? ''} tint={monsterDef?.tint} size={artSize} monsterId={state.monsterId} />
-        </div>
-      </div>
+    <div style={{ textAlign: 'center', ...(art ? {} : { marginTop: 'auto' }) }}>
+      {art}
       {/* **名前はどの職でも出す。** 以前は右ペインに出していたが、そこをとくぎ一覧にしたので
           消えてしまい、体力を見抜ける 5 職 (sage/seer/miko/mage/ninja) 以外の 11 職では
           「あらわれた!」を送った後に敵の名前を確認する手段が無くなっていた。絵は species と
