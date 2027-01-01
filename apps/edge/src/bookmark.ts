@@ -22,13 +22,15 @@ import { serverDeleteRecord, serverPutRecord, ServerWriteError } from './server-
 export const bookmarkBackupCollection = (env: GameStateEnv): string => `${adminNsidRoot(env)}.bookmarkBackup`;
 
 interface BackupRecord {
+  /** PDS は無ければ足して保存する。読み直しの比較が合うよう、はじめから書く。 */
+  $type: string;
   did: string;
   /** 控えた gameState の CID。印の `backup` と合うときだけ、その印の控えとして使う。 */
   source: string;
   savedAt: string;
   /** 書くたびに変える。片付けの CAS が、取り直した控えを古い控えと取り違えないため。 */
   nonce: string;
-  /** PDS にあった gameState そのまま。 */
+  /** PDS にあった gameState そのまま (小数は ~n: の文字列のまま)。 */
   state: GameState;
 }
 type Init = (did: string, nowIso: string) => Promise<GameState>;
@@ -68,7 +70,7 @@ function backupOf(did: string, mark: NonNullable<GameState['bookmark']>, backup:
 }
 
 async function saveBackup(env: GameStateEnv, did: string, now: number, source: { value: GameState; cid: string }, old: string | null): Promise<BackupRecord> {
-  const record: BackupRecord = { did, source: source.cid, savedAt: new Date(now * 1000).toISOString(), nonce: crypto.randomUUID(), state: source.value };
+  const record: BackupRecord = { $type: bookmarkBackupCollection(env), did, source: source.cid, savedAt: new Date(now * 1000).toISOString(), nonce: crypto.randomUUID(), state: source.value };
   await serverPutRecord(env, now, bookmarkBackupCollection(env), rkeyForDid(did), record, old);
   const saved = await readRaw<BackupRecord>(env, did, bookmarkBackupCollection(env));
   if (!saved || !same(saved.value, record)) throw new ResolverError('元のデータを控えられなかったので、止めました', 409, 'bookmark_backup_failed');

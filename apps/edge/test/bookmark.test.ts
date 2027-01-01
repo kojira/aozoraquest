@@ -9,6 +9,7 @@ import { normalizeState, readModifyWrite, readModifyWriteInPlace, readState, rke
 import { marketBuy } from '../src/market-buy';
 import { marketList } from '../src/market';
 import { handleRequest, type Env } from '../src/router';
+import { encodeRecordNumbers } from '../src/record-numbers';
 import { resetAuthoredWorldCache } from '../src/world-authoring';
 import { DID, GS, listingIn, makeEnv, NOW, piece, seedGs, serverPds, serviceJwt, TOWN } from './support/market-env';
 
@@ -20,8 +21,8 @@ const bm = (over: Partial<BookmarkDef> = {}): BookmarkDef => ({
   id: 'test-a', name: 'テスト', description: 'ためし', level: 11, gearGrade: 2, allies: [], flags: ['test_a'], questsDone: [], activeQuests: [],
   keyItems: {}, openedSpots: ['spot-a'], position: { x: town.x, y: town.y }, lastTown: { x: town.x, y: town.y }, adventurerRank: 1, battleWins: 4, power: 200, items: { herb: 3 }, ...over,
 });
-/** 小数・知らない欄・パーティも含む元の状態。 */
-const ORIGINAL = GS({ power: 77, jobXp: { warrior: 12.5 }, materials: { herb: 1, 'kotodama-pen': 1 }, flags: ['own'], carryHp: 5, party: { ids: [] }, ...({ unknownField: { a: 1 } } as object) });
+/** PDS にある元の状態 ($type が付き、小数は ~n: の文字列)。知らない欄・パーティも含む。 */
+const ORIGINAL = encodeRecordNumbers(GS({ power: 77, jobXp: { warrior: 12.5 }, materials: { herb: 1, 'kotodama-pen': 1 }, flags: ['own'], carryHp: 5, party: { ids: [] }, ...({ unknownField: { a: 1 }, $type: GS_COL } as object) }));
 const withoutStamp = ({ updatedAt: _u, positionAt: _p, version: _v, ...rest }: GameState) => rest;
 const init = async () => GS();
 
@@ -46,6 +47,18 @@ describe('節目 (D-BOOKMARK-001)', () => {
     expect(await restoreBookmark(env, DID, NOW + 5)).toMatchObject({ active: null, hasBackup: false, restored: true });
     expect(withoutStamp(await current())).toEqual(withoutStamp(before));
     expect(pds.store.has(KEY)).toBe(false);
+  });
+
+  it('PDS が足す $type と ~n: の小数が、控えを通っても戻した後もそのまま残る (PDS は小数を拒むので、控えにも生の小数を書かない)', async () => {
+    const raw = structuredClone(pds.gs());
+    expect(raw.jobXp.warrior).toBe('~n:12.5');
+    await apply();
+    const kept = pds.store.get(KEY)!.value as { $type: string; state: GameState };
+    expect(kept.$type).toBe(BACKUP);
+    expect(kept.state).toEqual(raw);
+    await restoreBookmark(env, DID, NOW + 1);
+    expect(withoutStamp(pds.gs())).toEqual(withoutStamp(raw));
+    expect((await current()).jobXp.warrior).toBe(12.5);
   });
 
   it('2 つ目の節目に移っても控えは書きかえず、最初の元データに戻る', async () => {
