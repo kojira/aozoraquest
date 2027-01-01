@@ -98,6 +98,14 @@ function milestoneState(cur: GameState, def: BookmarkDef, hero: HeroClass, mark:
   };
 }
 
+/** 適用してよいか確かめて、今の状態を返す。だめなら何も変えずに止める。 */
+function applicable(did: string, { backup, state }: Awaited<ReturnType<typeof readBoth>>): { cur: GameState; state: { value: GameState; cid: string }; kept: BackupRecord | null } {
+  if (!state) throw new ResolverError('進み具合が見つかりません', 409, 'bookmark_no_state');
+  const cur = normalizeState(decodeRecordNumbers(state.value));
+  if (cur.listings?.length || cur.marketHolds?.length) throw new ResolverError('街に出品中か、買いものの途中です。終わらせてから使ってください', 409, 'bookmark_market_busy');
+  return { cur, state, kept: cur.bookmark ? backupOf(did, cur.bookmark, backup) : null };
+}
+
 /** 控えの競合 (別のリクエストが先に書いた) は 409 にして、押し直してもらう。 */
 async function conflictAs409<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (e) {
@@ -110,16 +118,15 @@ export async function applyBookmark(env: ResolverEnv, did: string, def: Bookmark
   return conflictAs409(async () => {
     // まだ一度も保存していない人は、はじめの状態を先に作る (戻す先が要る)。
     if (!(await readRaw<GameState>(env, did, gameStateCollection(env)))) await readModifyWriteInPlace(env, did, (cur) => cur, { now, init });
+    applicable(did, await readBoth(env, did)); // 断るなら、進行中の戦いを消す前に
     await clearBattle(env, did, now);
     let mark: NonNullable<GameState['bookmark']> | null = null;
     const written = await casRecordLoop<GameState>(env, {
       collection: gameStateCollection(env), rkey: rkeyForDid(did), now, retries: 5, writeWhenCreated: false,
       read: async () => {
-        const { backup, state } = await readBoth(env, did);
-        if (!state) throw new ResolverError('進み具合が見つかりません', 409, 'bookmark_no_state');
-        const cur = normalizeState(decodeRecordNumbers(state.value));
-        if (cur.listings?.length || cur.marketHolds?.length) throw new ResolverError('街に出品中か、買いものの途中です。終わらせてから使ってください', 409, 'bookmark_market_busy');
-        const saved = cur.bookmark ? backupOf(did, cur.bookmark, backup) : await saveBackup(env, did, now, state, backup?.cid ?? null);
+        const both = await readBoth(env, did);
+        const { cur, state, kept } = applicable(did, both);
+        const saved = kept ?? await saveBackup(env, did, now, state, both.backup?.cid ?? null);
         mark = { id: def.id, at: new Date(now * 1000).toISOString(), backup: saved.source, nonce: crypto.randomUUID() };
         return { value: cur, cid: state.cid };
       },

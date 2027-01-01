@@ -283,6 +283,20 @@ describe('節目 (D-BOOKMARK-001)', () => {
     });
   });
 
+  it('適用を断るとき (出品中・控えが無い) は、進行中の戦いを消さない', async () => {
+    const seal = async () => sealEncounter(env, DID, await current(), TOWN.x, TOWN.y, 1, NOW, 'app.aozoraquest.dev');
+    use(GS({ listings: [listingIn(TOWN, 'L1')] }));
+    const listed = await seal();
+    await expect(apply()).rejects.toMatchObject({ code: 'bookmark_market_busy' });
+    expect((await readGuard(env, DID))?.guard.battleId).toBe(listed.battleId);
+    use(ORIGINAL);
+    await apply();
+    const marked = await seal();
+    pds.store.delete(KEY);
+    await expect(apply(bm({ id: 'test-b' }))).rejects.toMatchObject({ code: 'bookmark_backup_missing' });
+    expect((await readGuard(env, DID))?.guard.battleId).toBe(marked.battleId);
+  });
+
   it('節目の間は「はじめから」を断り、戻した後はできる', async () => {
     await apply();
     await expect(handleReset(env, DID, NOW)).rejects.toMatchObject({ status: 409, code: 'bookmark_active' });
