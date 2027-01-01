@@ -23,7 +23,7 @@ import {
 import type { Element } from './elements.js';
 import { resolveTargets, type SkillTarget, type CombatSides } from './combat-target.js';
 import { rolledHeal } from './heal-roll.js';
-import { fxEffect } from './battle-fx.js';
+import { fxEffect, fxName } from './battle-fx.js';
 
 /** ダメージの基準にする支配ステータス。int は魔撃 (必中・防御半減)、agi/luk は物理。 */
 export type DamageStat = 'atk' | 'int' | 'agi' | 'luk' | 'def';
@@ -794,7 +794,7 @@ export function runSkillMulti(
   const label = opts.label;
   if (label && opts.events && !opts.events.some((e) => e.text.includes(label))) {
     // 効果の行より前に差し込む (「◯◯の△△!」→ 結果、の順)。
-    const fx = opts.events[at]?.fx;
-    opts.events.splice(at, 0, { actor: opts.actor ?? 'player', text: `${attacker.name}の${label}!`, ...(fx ? { fx: { ...fx, cast: true } } : {}) });
+    opts.events.splice(at, 0, { actor: opts.actor ?? 'player', text: `${attacker.name}の${label}!` });
+    if (def.effects[0]) fxName(opts.events, at, def.effects[0], resolveTargets(attacker, effectTarget(def.effects[0]), sides, opts)[0], attacker, def.id);
   }
 }
