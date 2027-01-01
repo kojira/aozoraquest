@@ -28,9 +28,10 @@ describe('monsters レコードの小数 (#740)', () => {
   });
 
   it('エディタで設定できる healRatio / abilityParams も文字列になる', () => {
-    const m: MonsterDef = { ...MONSTERS[0]!, healRatio: 0.25, abilityParams: { chargeChance: 0.4, fleeBase: 0.35 } };
+    const m: MonsterDef = { ...MONSTERS[0]!, healRatio: 0.25, artScale: 1.25, abilityParams: { chargeChance: 0.4, fleeBase: 0.35 } };
     const [e] = encodeMonstersForRecord([m]) as Array<Record<string, unknown>>;
     expect(e!.healRatio).toBe('0.25');
+    expect(e!.artScale).toBe('1.25');
     expect(e!.abilityParams).toEqual({ chargeChance: '0.4', fleeBase: '0.35' });
     expect(nonIntegerPaths(e)).toEqual([]);
   });
