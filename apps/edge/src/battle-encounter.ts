@@ -61,7 +61,9 @@ export function stripState(s: BattleState) {
   const { seed: _seed, ...rest } = s;
   // ボスの型の位置 (どの列の何手め) と drain の受けた量は画面へ送らない。見えるのは前ぶれのログだけ (D-ENDGAME-001)。
   const hide = (c: BattleState['monster']) => { const { pattern: _p, weakDmg: _w, ...r } = c; return r; };
-  return { ...rest, monster: hide(rest.monster), ...(rest.enemies ? { enemies: rest.enemies.map(hide) } : {}) };
+  // 次の姿があることも、出るまで送らない (D-FINALE-LENGTH-001)。
+  const { next: _n, ...story } = rest.story ?? { canFlee: true };
+  return { ...rest, ...(rest.story ? { story } : {}), monster: hide(rest.monster), ...(rest.enemies ? { enemies: rest.enemies.map(hide) } : {}) };
 }
 
 /** バトルガードの寿命 (秒)。各ターンで更新。切れたガードは move 時に flush = クラッシュしても
@@ -112,7 +114,7 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
     // ストーリー戦は定義の敵で固定 (ふたばの近くでも)。同じ敵を count 体。
     // 群れ (D-PARTY-001) はパーティを組めるようになってから (冒険者ランク 2 = partyCapacity > 1。D-RANK-001)。数は戦闘に出る人数で決まる (D-PARTY-005)。
     // ふたばの近くとストーリー戦は今のまま。
-    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state) > 1 ? { group: { partySize: 1 + members.length } } : {}),
+    ...(story ? { monsterId: story.monsterId, extraEnemies: story.count - 1, story: { canFlee: story.canFlee !== false, ...(story.scripted ? { scripted: true } : {}), ...(story.lines?.length ? { lines: story.lines } : {}), ...(story.next?.length ? { next: story.next } : {}) } } : nearFutaba ? { monsterId: 'sky-slime' } : partyCapacity(state) > 1 ? { group: { partySize: 1 + members.length } } : {}),
   });
   const party = joinParty(battle, state, members);
   const rewarded = state.power >= BATTLE_TUNING.powerCost;

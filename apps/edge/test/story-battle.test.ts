@@ -88,6 +88,8 @@ describe('ストーリー戦 (D-STORY-009)', () => {
         { id: 'b-weak', monsterId: 'weak', count: 2, winFlag: 'beat-weak', canFlee: false },
         { id: 'b-strong', monsterId: 'strong', count: 1, winFlag: 'beat-strong', loseFlag: 'lost-strong' },
         { id: 'b-run', monsterId: 'runner', count: 1, winFlag: 'beat-run' },
+        { id: 'b-two', monsterId: 'weak', count: 1, winFlag: 'beat-two', canFlee: false, next: ['weak'] },
+        { id: 'b-two-lose', monsterId: 'weak', count: 1, winFlag: 'beat-hard', canFlee: false, next: ['strong'] },
       ],
       fieldMonsters: [{ id: 'fm', mapId: 'world', x: S.x, y: S.y, battleId: 'b-weak', requireFlags: ['got-key'] }],
     });
@@ -113,6 +115,25 @@ describe('ストーリー戦 (D-STORY-009)', () => {
     expect(m.gs().flags).toContain('beat-weak');
     expect(res.flags).toContain('beat-weak');
     expect(m.gs().defeated ?? []).toEqual([]);
+  });
+
+  it('次の姿がある戦闘: あることは画面へ送らず、最後まで倒して 1 回だけ winFlag。途中で負けたら何も残らない (D-FINALE-LENGTH-001)', async () => {
+    const env = await makeEnv();
+    const m = pds(GS());
+    globalThis.fetch = m.fn;
+    const enc = await sealed(env, 'b-two');
+    expect(JSON.stringify(enc)).not.toContain('"next"');
+    let turn = 0, res = await handleTurn(env, USER, enc.battleId, turn++, 'attack', NOW);
+    while (!res.state.lastEvents.some((e) => e.nextPhase)) res = await handleTurn(env, USER, enc.battleId, turn++, 'attack', NOW);
+    expect(res.outcome).toBe('ongoing');
+    expect(m.gs().flags ?? []).toEqual([]);
+    while (res.outcome === 'ongoing') res = await handleTurn(env, USER, enc.battleId, turn++, 'attack', NOW);
+    expect(res.outcome).toBe('win');
+    expect(m.gs().flags).toEqual(['beat-two']);
+    const m2 = pds(GS());
+    globalThis.fetch = m2.fn;
+    expect((await fight(env, (await sealed(env, 'b-two-lose')).battleId, 'attack')).outcome).toBe('lose');
+    expect(m2.gs().flags ?? []).toEqual([]);
   });
 
   it('lose は loseFlag だけ (winFlag なし)。逃げはフラグなし。ストーリー戦の敵は逃げない', async () => {
