@@ -30,6 +30,11 @@ export const SE = {
   damage: se('damage', 150, { noise: 'v14 q6 l16 o4 ^-12 c c', pulse1: '@3 v10 q8 l16 o3 ^-6 b- r' }),
   /** 敵をたおした */
   defeat: se('defeat', 150, { noise: 'v12 q8 o5 ^-24 c4', pulse1: '@0 v8 q8 o5 ^-24 c4' }),
+  /** 敵が次の姿になる (D-FINALE-FORM-001) */
+  transform: se('transform', 150, {
+    pulse1: '@0 v11 q8 l32 o2 c d+ f+ a o3 c d+ f+ a o4 ^-12 c4',
+    noise: 'v13 q8 o3 ^24 c4 v15 o6 ^-36 c4',
+  }),
   /** アイテムを手に入れた */
   item: se('item', 180, { pulse1: '@2 v11 q7 l16 o5 a o6 c+ e a4', triangle: 'v12 q7 l16 o3 a o4 c+ e a4' }),
   /** たからばこを開ける */
