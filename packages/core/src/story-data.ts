@@ -45,7 +45,13 @@ export interface StoryBattleDef {
   scripted?: boolean;
   /** ターンの終わりに出す地の文 (そばの人物の声など。D-HOMURA-SHOW-001)。 */
   lines?: StoryBattleLine[];
+  /** 倒したら同じ戦闘の中で続けて出る敵 (ボスの次の姿)。あいだで休めず、負けたら最初から。
+   *  winFlag は最後の敵を倒したときだけ立つ。経験値とドロップも最後の敵のぶんだけ (D-FINALE-LENGTH-001)。 */
+  next?: string[];
 }
+
+/** 1 つの戦闘で続けて出せる次の姿の上限。 */
+export const MAX_STORY_BATTLE_NEXT = 3;
 
 /** ストーリー戦の地の文の上限。 */
 export const MAX_STORY_BATTLE_LINES = 8;
@@ -135,6 +141,11 @@ function validateBattles(list: readonly StoryBattleDef[]): void {
     if (b.canFlee !== undefined && typeof b.canFlee !== 'boolean') throw new StoryDataError(`${b.id}: canFlee が真偽値でない`);
     if (b.scripted !== undefined && typeof b.scripted !== 'boolean') throw new StoryDataError(`${b.id}: scripted が真偽値でない`);
     if (b.scripted && (b.loseFlag === undefined || b.count !== 1)) throw new StoryDataError(`${b.id}: 台本負けは loseFlag 必須・敵は 1 体`);
+    if (b.next !== undefined) {
+      if (!Array.isArray(b.next) || b.next.length < 1 || b.next.length > MAX_STORY_BATTLE_NEXT) throw new StoryDataError(`${b.id}: 次の姿は 1〜${MAX_STORY_BATTLE_NEXT} 体`);
+      for (const id of b.next) if (typeof id !== 'string' || !MONSTERS_BY_ID[id]) throw new StoryDataError(`${b.id}: 次の姿のモンスターが存在しない (${id})`);
+      if (b.count !== 1 || b.scripted) throw new StoryDataError(`${b.id}: 次の姿がある戦闘は、敵は 1 体・台本負けなし`);
+    }
     if (b.lines !== undefined) {
       if (!Array.isArray(b.lines) || b.lines.length > MAX_STORY_BATTLE_LINES) throw new StoryDataError(`${b.id}: 地の文は ${MAX_STORY_BATTLE_LINES} 行まで`);
       for (const l of b.lines) {

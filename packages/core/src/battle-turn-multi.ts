@@ -13,6 +13,7 @@ import { type Combatant } from './battle-combatant.js';
 import { MONSTERS_BY_ID, monsterHealAmount } from './battle-monsters.js';
 import { type AllyOrder, type Command, type TurnEvent, type BattleState, combatSides, hpRecordingEvents, pushStoryBattleLines } from './battle-state.js';
 import { withCharacterNames } from './character-data.js';
+import { enterNextPhase } from './battle-next-phase.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { monsterCommand } from './battle-monster-ai.js';
 import { castMonsterSpell, chargeMpCost, pickDebuff, releaseMonsterCharge, useMonsterDebuff } from './battle-monster-moves.js';
@@ -332,7 +333,9 @@ export function resolveTurnMulti(
   if (state.outcome !== 'ongoing') {
     /* fled 等: 確定済み */
   } else if (enemiesDown()) {
-    state.outcome = 'win';
+    // 次の姿が残っていれば続く。相討ちは勝ちだが、次の姿とは戦えないので負け (D-FINALE-LENGTH-001)。
+    if (state.story?.next?.length && heroDown()) state.outcome = 'lose';
+    else if (!enterNextPhase(state, events)) state.outcome = 'win';
   } else if (heroDown()) {
     state.outcome = 'lose';
   }
