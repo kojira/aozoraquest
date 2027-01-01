@@ -21,7 +21,7 @@ import { getRecord, putRecord } from './atproto';
 import { COL } from './collections';
 import { clearCraftLogQueue } from './craft-log-queue';
 import { resetWorldPower } from './points';
-import { serverReset } from './world-server';
+import { serverReset, serverState } from './world-server';
 import { refreshJobXp } from './use-job-xp';
 import { refreshSelfDiagnosis } from './use-self-diagnosis';
 
@@ -132,6 +132,11 @@ export async function resetOnboarding(agent: Agent, did: string): Promise<void> 
       throw new Error(`${label}: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+  // 節目に移っている間、サーバーはリセットを断る (D-BOOKMARK-001)。サーバーを消すのは最後なので、
+  // 先に確かめないと、本人の記録だけ消えて止まる。読めないときも、何も消さずに止める。
+  await step('bookmark', async () => {
+    if ((await serverState(agent)).state.bookmark) throw new Error('節目に移っています。先に「元のデータに戻す」を押してください');
+  });
   // 書けなかった記帳の保留も捨てる。残すと、消した制作レコードが次の入場で
   // 書き戻されて幽霊個体が並び、0 に戻したパワー消費も再集計で復活する。
   clearCraftLogQueue(did);

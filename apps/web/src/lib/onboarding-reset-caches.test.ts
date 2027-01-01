@@ -46,6 +46,22 @@ function battle() {
   return { lv, hp: p.maxHp, mp: p.maxMp };
 }
 
+describe('節目に移っている間のリセット (D-BOOKMARK-001)', () => {
+  test('サーバーが断るので、本人の記録を 1 つも消さずに止める。状態を読めないときも同じ', async () => {
+    const { serverState, serverReset } = await import('./world-server');
+    const deleteRecord = vi.fn(async () => ({ data: {} }));
+    const listRecords = vi.fn(async () => ({ data: { records: [{ uri: 'at://did:test/col/a' }] } }));
+    const marked = { com: { atproto: { repo: { listRecords, deleteRecord } } } } as unknown as Agent;
+    vi.mocked(serverReset).mockClear();
+    vi.mocked(serverState).mockResolvedValueOnce({ state: { jobXp: {}, bookmark: { id: 'test-a', at: '' } }, initialized: true } as never);
+    await expect(resetOnboarding(marked, DID)).rejects.toThrow('元のデータに戻す');
+    vi.mocked(serverState).mockRejectedValueOnce(new Error('offline'));
+    await expect(resetOnboarding(marked, DID)).rejects.toThrow('offline');
+    expect(deleteRecord).not.toHaveBeenCalled();
+    expect(serverReset).not.toHaveBeenCalled();
+  });
+});
+
 describe('resetOnboarding のキャッシュ破棄 (#696)', () => {
   beforeEach(() => {
     clearJobXpCache();

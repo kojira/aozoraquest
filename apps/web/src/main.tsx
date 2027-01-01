@@ -46,11 +46,13 @@ const PublicPortfolio = lazy(() => import('@/routes/portfolio').then(m => ({ def
 const DebugCard = lazy(() => import('@/routes/debug-card').then(m => ({ default: m.DebugCard })));
 const DebugRadar = lazy(() => import('@/routes/debug-radar').then(m => ({ default: m.DebugRadar })));
 const DebugMe = lazy(() => import('@/routes/debug-me').then(m => ({ default: m.DebugMe })));
+const DebugBookmark = BOOKMARK_ENABLED ? lazy(() => import('@/routes/debug-bookmark').then(m => ({ default: m.DebugBookmark }))) : null;
 import { AppShell } from '@/components/app-shell';
 import { SessionProvider } from '@/components/session-provider';
 import { ConfigProvider } from '@/components/config-provider';
 import { ComposeProvider } from '@/components/compose-modal';
 import { initFontScale } from '@/lib/font-scale';
+import { BOOKMARK_ENABLED } from '@/lib/bookmark-enabled';
 import { initTheme } from '@/lib/theme';
 import { removeSplash } from '@/lib/splash';
 import '@/styles.css';
@@ -123,6 +125,8 @@ const router = createBrowserRouter([
         { path: 'debug/radar', element: <DebugRadar /> },
         { path: 'debug/me', element: <DebugMe /> },
       ] : []),
+      // 節目 (D-BOOKMARK-001)。管理画面に入れないテスト用アカウントのために、dev にだけ道を置く。
+      ...(DebugBookmark ? [{ path: 'debug/bookmark', element: <DebugBookmark /> }] : []),
     ],
   },
 ]);

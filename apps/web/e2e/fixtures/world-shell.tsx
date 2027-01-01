@@ -7,6 +7,7 @@ import { SessionContext } from '../../src/lib/session';
 import { AppShell } from '../../src/components/app-shell';
 import { World } from '../../src/routes/world';
 import { Settings } from '../../src/routes/settings';
+import { DebugBookmark } from '../../src/routes/debug-bookmark';
 import '../../src/styles.css';
 import { serveAdminPdsFrom } from './admin-pds';
 
@@ -30,6 +31,7 @@ const agent = {
       putRecord: (p: unknown) => repoCall('put', p),
       listRecords: (p: unknown) => repoCall('list', p),
       createRecord: (p: unknown) => repoCall('put', p),
+      deleteRecord: (p: unknown) => repoCall('delete', p),
     },
     server: { getServiceAuth: async () => ({ data: { token: 'isolated-fixture-token' } }) },
   } },
@@ -41,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/" element={<AppShell />}>
           <Route path="world" element={<World />} />
+          <Route path="debug/bookmark" element={<DebugBookmark />} />
           <Route path="settings" element={<Settings />} />
           <Route path="board" element={<p>クエスト掲示板 (fixture)</p>} />
           <Route path="me" element={<p>気質診断 (fixture)</p>} />

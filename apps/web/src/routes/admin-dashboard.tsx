@@ -4,6 +4,8 @@ import { isAdminDid } from '@/lib/runtime-config';
 import { serverOAuthConfigured } from '@/lib/server-oauth';
 import { ServerOAuthAdmin } from '@/components/admin/server-oauth-admin';
 import { WorldResetAdmin } from '@/components/admin/world-reset-admin';
+import { BookmarkAdmin } from '@/components/admin/bookmark-admin';
+import { BOOKMARK_ENABLED } from '@/lib/bookmark-enabled';
 import { PowerGrantAdmin } from '@/components/admin/power-grant-admin';
 import { JobChangeAdmin } from '@/components/admin/job-change-admin';
 import { PdsUsageAdmin } from '@/components/admin/pds-usage-admin';
@@ -137,6 +139,7 @@ export function AdminDashboard() {
           <FlagsAdmin />
           <PromptsAdmin />
           <PowerGrantAdmin agent={agent} did={did} />
+          {BOOKMARK_ENABLED && <BookmarkAdmin agent={agent} did={did} />}
           <JobChangeAdmin agent={agent} did={did} />
           <WorldResetAdmin agent={agent} did={did} />
           <DebugBattleSim />
