@@ -150,13 +150,15 @@ export function nextMainQuest(p: StoryProgress): GameQuestDef | undefined {
   return (left.find((s) => open(s.quest)) ?? left[0])?.quest;
 }
 
-/**
- * NPC のいるフィールドの街。内部マップは なんでも屋の街 → フィールドからの入口のゲート → 出口の先のマップ、の順にたどる。
- * フィールドに立つ NPC はそのマスが街のときだけ。決まらなければ null。
- */
+/** NPC のいるフィールドの街。フィールドに立つ NPC はそのマスが街のときだけ。決まらなければ null。 */
 export function npcTown(npc: Pick<NpcDef, 'mapId' | 'x' | 'y'>): Town | null {
-  let mapId = npc.mapId ?? WORLD_MAP_ID;
-  if (mapId === WORLD_MAP_ID) return townAt(npc.x, npc.y);
+  const mapId = npc.mapId ?? WORLD_MAP_ID;
+  return mapId === WORLD_MAP_ID ? townAt(npc.x, npc.y) : interiorTown(mapId);
+}
+
+/** 内部マップの街。なんでも屋の街 → フィールドからの入口のゲート → 出口の先のマップ、の順にたどる。決まらなければ null。 */
+export function interiorTown(interiorId: string): Town | null {
+  let mapId = interiorId;
   const seen = new Set<string>();
   while (!seen.has(mapId)) {
     seen.add(mapId);
