@@ -5,7 +5,7 @@
  * 品揃えも値段もサーバーが町から導く (client の申告を信じない)。同じ rkey は 1 回だけ (shopOps)。
  */
 import { EQUIPMENT_BY_ID, ITEMS, canPayStones, exchangeCostOf, payStones, tierForRegion, townExchange, type HeroClass } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type GameStateEnv, type OwnedPiece } from './game-state';
+import { readModifyWriteInPlace, type GameState, type GameStateEnv, type OwnedPiece } from './game-state';
 import { MAX_ITEM_STACK, ShopError, alreadyDone, assertRkey, assertRoomForPiece, shopAt, withOp, type ShopResult } from './shop';
 
 export async function shopExchange(
@@ -18,7 +18,7 @@ export async function shopExchange(
   assertRkey(input.rkey);
   const opKey = `exchange:${input.rkey}`;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {

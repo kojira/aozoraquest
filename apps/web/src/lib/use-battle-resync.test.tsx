@@ -120,6 +120,16 @@ describe('戦闘の読み直し (#1006)', () => {
     expect(ws()!.mapId).toBe(mapId);
   });
 
+  it('内部マップの敗北で帰還先が届かなければ、場所も地図もそのままにする (町の名前も出さない)', async () => {
+    const { hook, start, ws, notices } = setup({ ...WS, mapId: 'kamen-peak' });
+    await start(2);
+    turn.mockResolvedValueOnce({ state: { ...bs(3), outcome: 'lose' }, events: [], outcome: 'lose', awarded: {}, materials: {} });
+    await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
+    await act(async () => { await hook.result.current.b.onMessageAdvance(); });
+    expect(ws()).toMatchObject({ x: WS.x, y: WS.y, mapId: 'kamen-peak' });
+    expect(notices.filter((n) => n?.includes('運ばれていた'))).toEqual([]);
+  });
+
   // 遭遇の記録が書けなかった (D-MOVE-PERF-002): ターン 0 のまま記録が無いのは「終わっていた」ではない。
   it('ターン 0 の戦闘の記録が無ければ「戦いを始められなかった」と出して閉じる', async () => {
     const { hook, start, notices } = setup();

@@ -12,7 +12,7 @@
  * 片づけたあとで売れることはない。
  * 出品者への支払いは、出品者が店を開いたときの照合 (market.ts の marketReconcile) で受け取る。
  */
-import { emptyState, readModifyWrite, readState, type GameState, type GameStateEnv, type MarketHold, type OwnedPiece } from './game-state';
+import { emptyState, readModifyWriteInPlace, readState, type GameState, type GameStateEnv, type MarketHold, type OwnedPiece } from './game-state';
 import { alreadyDone, heldPieceCount, MAX_OWNED_PIECES, shopAt, ShopError, withOp } from './shop';
 import { assertMarketRkey, LISTING_SETTLE_SEC, LISTING_WRITE_WINDOW_SEC, modifyTownStock, readTownStock, sameListing, type ShelfSale } from './market-stock';
 
@@ -46,7 +46,7 @@ async function holdOnBuyer(env: GameStateEnv, did: string, input: { seller: stri
   const town = shopAt(pre?.state ?? (init ? await init(did, nowIso) : emptyState(did, nowIso)), input.pos).town;
   const shelf = (await readTownStock(env, town))?.stock;
   const item = shelf?.listings.find((l) => sameListing(l, input.seller, input.listingId));
-  const state = await readModifyWrite(env, did, (cur) => {
+  const state = await readModifyWriteInPlace(env, did, (cur) => {
     if (alreadyDone(cur, opKeyOf(input.rkey))) { duplicate = true; hold = (cur.marketHolds ?? []).find((h) => h.op === input.rkey); return cur; }
     duplicate = false;
     if (input.seller === did) throw new ShopError('じぶんの品は かえない', 400, 'own_listing');
@@ -97,7 +97,7 @@ export async function sellOnShelf(env: GameStateEnv, buyer: string, hold: Market
 
 /** 手順 3: 買い手の RMW。売れていれば品を、売れていなければパワーを返し、預かりを消す。 */
 async function settleHolds(env: GameStateEnv, did: string, ops: ReadonlyMap<string, boolean>, now: number, init?: Init): Promise<GameState> {
-  return readModifyWrite(env, did, (cur) => {
+  return readModifyWriteInPlace(env, did, (cur) => {
     const holds = cur.marketHolds ?? [];
     const done = holds.filter((h) => ops.has(h.op));
     if (done.length === 0) return cur;

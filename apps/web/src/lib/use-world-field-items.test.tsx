@@ -14,6 +14,7 @@ vi.mock('@/lib/world-server', async (orig) => ({ ...(await orig<typeof import('@
 
 import { useWorldFieldItems } from './use-world-field-items';
 import { useWorldInventory } from './use-world-inventory';
+import { WorldServerError } from './world-server';
 
 function setup(at: { mapId: string; x: number; y: number }, combat: { maxHp: number; maxMp: number } | null = null, hp: number | null = null) {
   const msgs: Array<string | null> = [];
@@ -45,6 +46,15 @@ describe('useWorldFieldItems の しらべる (宝箱・キラキラ)', () => {
     expect(msgs.at(-1)).toBe('宝箱を開けた！ ナイフを手に入れた！（そうびで確認）');
     expect(hook.result.current.inventory.openedRef.current).toEqual(['c1']);
     expect(setCraftedPieces).toHaveBeenCalledWith([{ rkey: 'chest-c1', itemId: 'wp-knife', level: 0, at: '' }]);
+  });
+
+  it('長く止まって位置が古いと断られたら、理由をそのまま出し、次は新しい鍵で送る', async () => {
+    search.mockRejectedValue(new WorldServerError('1 歩あるいてから しらべよう。', 409, 'position_expired'));
+    const { hook, msgs } = setup({ mapId: 'v', x: 1, y: 1 });
+    await act(() => hook.result.current.items.searchHere());
+    expect(msgs.at(-1)).toBe('1 歩あるいてから しらべよう。');
+    await act(() => hook.result.current.items.searchHere());
+    expect(search.mock.calls[1]![2]).not.toBe(search.mock.calls[0]![2]);
   });
 
   it('開封済みの宝箱もパワー 0 で送り「からっぽだ。」。置きアイテムの無いマスはパワー不足で止める', async () => {

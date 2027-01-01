@@ -1,5 +1,5 @@
 /**
- * カジノ (D-CASINO-001 PR2)。コインの増減はここだけ。どれも readModifyWrite 1 回 = 書き込み 1 回。
+ * カジノ (D-CASINO-001 PR2)。コインの増減はここだけ。どれも readModifyWriteInPlace 1 回 = 書き込み 1 回。
  *
  * - 両替 `exchange {power, rkey}`: 1・10・50 パワー → ×10 コイン。上限を超えるなら断る。**コイン → パワーの道は無い**
  * - 毎日のコイン `bonus {rkey}`: 50 コイン。その日 (JST) に投稿の申告がある (claimDay が今日) ときだけ。1 日 1 回
@@ -19,7 +19,7 @@ import {
   raceLineupSeed, regionOf, highLowWinCount, tierForRegion, type CasinoGame, type CasinoOutcome, type HighLowPick,
 } from '@aozoraquest/core';
 import { createRng } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type OwnedPiece } from './game-state';
+import { readModifyWriteInPlace, type GameState, type OwnedPiece } from './game-state';
 import { heldPieceCount, MAX_ITEM_STACK, MAX_OWNED_PIECES } from './shop';
 import { ResolverError } from './battle-resolver';
 import { dayKey } from './xp-claim';
@@ -82,12 +82,12 @@ const withOp = (cur: GameState, rkey: string) => [...(cur.casinoOps ?? []), rkey
  * 共通の書き込み。同じ rkey なら覚えた結果を返す (書かない)。mutate は新しい state と返す結果を作る。
  */
 async function casinoWrite(
-  env: Parameters<typeof readModifyWrite>[0], did: string, rkey: string, now: number,
+  env: Parameters<typeof readModifyWriteInPlace>[0], did: string, rkey: string, now: number,
   init: ((did: string, iso: string) => Promise<GameState>) | undefined,
   mutate: (cur: GameState) => { next: GameState; res: Omit<CasinoResult, 'coins'> },
 ): Promise<CasinoResult> {
   let res: CasinoResult | undefined;
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     if ((cur.casinoOps ?? []).includes(rkey)) {
       const last = cur.casinoLast?.rkey === rkey ? (cur.casinoLast.res as Omit<CasinoResult, 'coins'>) : {};
       res = { ...last, coins: cur.casinoCoins ?? 0, duplicate: true };
@@ -101,7 +101,7 @@ async function casinoWrite(
 }
 
 /** 両替 (パワー → コイン)。 */
-export async function casinoExchange(env: Parameters<typeof readModifyWrite>[0], did: string, input: { power: unknown; rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
+export async function casinoExchange(env: Parameters<typeof readModifyWriteInPlace>[0], did: string, input: { power: unknown; rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
   assertRkey(input.rkey);
   const power = input.power;
   if (typeof power !== 'number' || !CASINO_EXCHANGE_POWER.includes(power)) throw err('両替の額が不正', 'bad_request');
@@ -115,7 +115,7 @@ export async function casinoExchange(env: Parameters<typeof readModifyWrite>[0],
 }
 
 /** 毎日のコイン。 */
-export async function casinoBonus(env: Parameters<typeof readModifyWrite>[0], did: string, input: { rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
+export async function casinoBonus(env: Parameters<typeof readModifyWriteInPlace>[0], did: string, input: { rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
   assertRkey(input.rkey);
   assertSpot(input.pos, { kind: 'exchange' });
   const today = dayKey(now);
@@ -128,7 +128,7 @@ export async function casinoBonus(env: Parameters<typeof readModifyWrite>[0], di
 }
 
 /** 景品と交換。 */
-export async function casinoPrize(env: Parameters<typeof readModifyWrite>[0], did: string, input: { prizeId: unknown; rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
+export async function casinoPrize(env: Parameters<typeof readModifyWriteInPlace>[0], did: string, input: { prizeId: unknown; rkey: unknown; pos: CasinoPos }, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
   assertRkey(input.rkey);
   const prize = casinoTables().prizes.find((p) => p.id === input.prizeId);
   if (!prize) throw err('その景品は ない', 'unknown_prize');
@@ -171,7 +171,7 @@ export interface CasinoPlayInput {
 }
 
 /** 遊ぶ。 */
-export async function casinoPlay(env: Parameters<typeof readModifyWrite>[0], did: string, input: CasinoPlayInput, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
+export async function casinoPlay(env: Parameters<typeof readModifyWriteInPlace>[0], did: string, input: CasinoPlayInput, now: number, init?: (d: string, iso: string) => Promise<GameState>): Promise<CasinoResult> {
   assertRkey(input.rkey);
   const game = input.game as CasinoGame;
   if (game !== 'slots' && game !== 'highlow' && game !== 'race') throw err('ゲームが不正', 'bad_request');

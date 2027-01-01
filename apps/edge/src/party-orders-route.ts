@@ -7,7 +7,7 @@
  * - `POST /api/party/rename {id, name, rkey}`: なまえのふだ (party-rename.ts。D-CASINO-001)。
  */
 import { ALLY_MODES, bondHearts, LXM, type AllyMode } from '@aozoraquest/core';
-import { readModifyWrite, type PartyState } from './game-state';
+import { readModifyWriteInPlace, type PartyState } from './game-state';
 import { ResolverError, migrateInitState, type ResolverEnv } from './battle-resolver';
 import { verifyServiceAuth, ServiceAuthError } from './service-auth';
 import { handlePartyGear } from './party-gear';
@@ -19,10 +19,10 @@ export const modeHearts = (mode: AllyMode): number => (mode === 'manual' ? 3 : 2
 
 export interface PartyModeResult { party: PartyState }
 
-/** 仲間の mode を変える (純関数部分は readModifyWrite の中)。 */
+/** 仲間の mode を変える (純関数部分は readModifyWriteInPlace の中)。 */
 export async function handlePartyMode(env: ResolverEnv, did: string, id: unknown, mode: unknown, now: number, ns: string): Promise<PartyModeResult> {
   if (typeof id !== 'string' || (mode !== null && !ALLY_MODES.includes(mode as AllyMode))) throw new ResolverError('入力が不正', 400, 'bad_request');
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     const party = cur.party;
     if (!party?.ids.includes(id)) throw new ResolverError('その仲間は パーティに いない', 400, 'bad_request');
     if (mode !== null && bondHearts(party.bond?.[id]) < modeHearts(mode as AllyMode)) throw new ResolverError('まだ きずなが たりない', 400, 'bond_too_low');

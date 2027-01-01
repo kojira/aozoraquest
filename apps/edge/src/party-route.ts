@@ -12,7 +12,7 @@
  *   - 新しく入れられるのは、今日このギルドの候補にいる人だけ (400 unknown_recruit。日付をまたいだときも)
  *   - その日に入れた人・はずしたなじみをまた入れようとすると 400 recruit_gone (はずしたら二度と会えない)
  *   - minLevel が主人公のジョブ Lv より上の人は、payOverLevel: true と rkey があれば パワー overLevelPower (足りない
- *     1 Lv につき 100。§14) を払って入れられる。readModifyWrite の中で確かめて引き、同じ rkey は 1 回だけ (shopOps)。
+ *     1 Lv につき 100。§14) を払って入れられる。readModifyWriteInPlace の中で確かめて引き、同じ rkey は 1 回だけ (shopOps)。
  *     払うと言わずに入れようとすると 400 recruit_level、パワーが足りなければ 400 not_enough_power (もう入れている人は外さない)
  *   - 名前・職・★・ひとことは edge が作りなおした候補のものを保存する (client の送ったものは使わない)
  *   - 入れた仲間は候補の Lv から始まる (その Lv になったばかりの経験値。§11)
@@ -25,7 +25,7 @@ import {
   overLevelPower, recruitsAt, xpForAllyLevel, MAX_RECRUITS, RECRUIT_GACHA,
   type HeroClass, type NpcDef, type RecruitCandidate,
 } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type PartyState } from './game-state';
+import { readModifyWriteInPlace, type GameState, type PartyState } from './game-state';
 import { DEFAULT_NS, jobXpOf, migrateInitState, readDiagnosis, ResolverError, type ResolverEnv } from './battle-resolver';
 import { besideNpc } from './game-quest';
 import { positionAndState } from './story-battle';
@@ -151,13 +151,13 @@ export async function handlePartyCandidates(env: ResolverEnv, did: string, guild
   return candidatesResult(env, did, state, guild, tier, dayKey(now), archetype);
 }
 
-/** 候補を引き直す (§10)。パワーは readModifyWrite の中で確かめて引く。同じ rkey の再送は 1 回ぶんだけ。 */
+/** 候補を引き直す (§10)。パワーは readModifyWriteInPlace の中で確かめて引く。同じ rkey の再送は 1 回ぶんだけ。 */
 export async function handlePartyReroll(env: ResolverEnv, did: string, guild: string, rkey: unknown, token: string | undefined, now: number, ns: string = DEFAULT_NS): Promise<PartyCandidatesResult> {
   if (typeof rkey !== 'string' || !rkey || rkey.length > 128) throw new ResolverError('rkey が不正', 400, 'bad_request');
   const { archetype, tier } = await atGuild(env, did, guild, token, now, ns);
   const day = dayKey(now);
   const op = `reroll:${rkey}`;
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     if ((cur.shopOps ?? []).includes(op)) return cur;
     if (cur.power < RECRUIT_GACHA.rerollPower) throw new ResolverError('あおぞらパワーが たりない', 400, 'not_enough_power');
     const byGuild = { ...rollsToday(cur.party, day) };
@@ -175,7 +175,7 @@ export async function handlePartySet(env: ResolverEnv, did: string, guild: strin
   const { archetype, tier, issueGrade } = await atGuild(env, did, guild, token, now, ns);
   const day = dayKey(now);
   const pay = payOverLevel === true ? { op: `recruit:${rkey as string}` } : undefined;
-  const after = await readModifyWrite(env, did, (cur) => {
+  const after = await readModifyWriteInPlace(env, did, (cur) => {
     if (pay && (cur.shopOps ?? []).includes(pay.op)) return cur;
     const jobLevel = jobLevelFromXp(jobXpOf(cur, archetype), archetype);
     return partyWith(cur, ids, archetype, guildCandidates(env, did, cur, guild, tier, day, jobLevel), day, pay, issueGrade);

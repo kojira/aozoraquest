@@ -11,7 +11,7 @@
  * - 期限は無い。売れるか取り下げるまで並ぶ
  */
 import { EQUIPMENT_BY_ID, gearKey, isValidMarketPrice, listable, MARKET_LIMITS, marketSellerTake, overWorn } from '@aozoraquest/core';
-import { readModifyWrite, readState, type GameState, type GameStateEnv, type MarketListing, type OwnedPiece } from './game-state';
+import { readModifyWriteInPlace, readState, type GameState, type GameStateEnv, type MarketListing, type OwnedPiece } from './game-state';
 import { wearersOf } from './party-gear';
 import { alreadyDone, shopAt, ShopError, withOp } from './shop';
 import { assertMarketRkey, LISTING_SETTLE_SEC, LISTING_WRITE_WINDOW_SEC, modifyTownStock, readTownStock, sameListing, townStockRkey, type ShelfListing, type ShelfSale, type TownStock } from './market-stock';
@@ -53,7 +53,7 @@ const sameTown = (a: { x: number; y: number }, b: { x: number; y: number }) => a
 async function listOnSeller(env: GameStateEnv, did: string, input: { pieceRkey: string; price: number; rkey: string; pos?: Pos }, now: number, init?: Init): Promise<{ state: GameState; listing: MarketListing | undefined; duplicate: boolean }> {
   const opKey = `list:${input.rkey}`;
   let duplicate = false;
-  const state = await readModifyWrite(env, did, (cur) => {
+  const state = await readModifyWriteInPlace(env, did, (cur) => {
     if (alreadyDone(cur, opKey)) { duplicate = true; return cur; }
     duplicate = false;
     const { town } = shopAt(cur, input.pos); // 街の店でしか出せない
@@ -177,7 +177,7 @@ export async function marketReconcile(env: GameStateEnv, did: string, now: numbe
   if ([...fates.values()].every((f) => f === 'keep')) return unchanged(rec.state);
   let returned: MarketListing[] = [];
   let sold: MarketSoldNotice[] = [];
-  const next = await readModifyWrite(env, did, (cur) => {
+  const next = await readModifyWriteInPlace(env, did, (cur) => {
     const mine = cur.listings ?? [];
     returned = mine.filter((l) => fates.get(l.id) === 'return');
     sold = mine.flatMap((l) => {

@@ -32,7 +32,7 @@ import { interiorShopAt, GEAR_SLOTS, gearKey, overWorn,
   worldOverlay,
   type HeroClass,
 } from '@aozoraquest/core';
-import { readModifyWrite, type GameState, type GameStateEnv, type OwnedPiece, sanitizeGear } from './game-state';
+import { readModifyWriteInPlace, type GameState, type GameStateEnv, type OwnedPiece, sanitizeGear } from './game-state';
 import { wearersOf } from './party-gear';
 
 /** 冪等キーを覚えておく件数 (`xpClaims` と同じ考え方)。再送・二重送信で二重に課金しない。 */
@@ -141,7 +141,7 @@ export async function shopCraft(
 
   let level = 0;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -192,7 +192,7 @@ export async function shopBuy(
   const opKey = `buy:${input.rkey}`;
 
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -230,7 +230,7 @@ export async function shopSell(
 
   let powerGained = 0;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -274,7 +274,7 @@ export async function shopForge(
 
   let level = 0;
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
@@ -341,7 +341,7 @@ export async function shopDiscard(
   const opKey = `discard:${input.rkey}`;
 
   let duplicate = false;
-  const next = await readModifyWrite(
+  const next = await readModifyWriteInPlace(
     env,
     did,
     (cur) => {
