@@ -146,7 +146,7 @@ describe('検証', () => {
     expect(bad({ debuffs: [{ name: 'x', status: 'sleep', chance: 2, turns: 2 }] })).toThrow(/chance/);
     expect(bad({ debuffs: [{ name: 'x', status: 'sleep', chance: 1, turns: 0 }] })).toThrow(/turns/);
     expect(bad({ debuffs: [{ name: 'x', status: 'sleep', chance: 1, turns: 2, target: 'both' as never }] })).toThrow(/target/);
-    expect(bad({ debuffs: [1, 2, 3].map(() => ({ name: 'x', status: 'sleep' as const, chance: 1, turns: 2 })) })).toThrow(/debuffs/);
+    expect(bad({ debuffs: [1, 2, 3, 4].map(() => ({ name: 'x', status: 'sleep' as const, chance: 1, turns: 2 })) })).toThrow(/debuffs/);
     expect(bad({ abilities: ['caster'], spell: { ...AOE_SPELL, target: 'many' as never } })).toThrow(/spell/);
     expect(bad({ chargedTarget: 'many' as never })).toThrow(/chargedTarget/);
     expect(bad({ abilities: ['debuffer', 'caster'], spell: AOE_SPELL, chargedTarget: 'all', debuffs: [{ name: 'x', status: 'magicReflect', chance: 1, turns: 2, target: 'self' }] })).not.toThrow();

@@ -1,13 +1,13 @@
 /**
- * 管理画面のモンスター: debuffer の技 (弱体・自分への強化) を編集する (D-PARTY-002 §12a)。最大 2 つ。
+ * 管理画面のモンスター: debuffer の技 (弱体・自分への強化) を編集する (D-PARTY-002 §12a)。最大 3 つ。
  * 値の検証は core の setMonsterOverrides (保存時) が持つ。ここは入力だけ。
  */
 import { STATUS_REGISTRY, type MonsterDebuff, type StatusId } from '@aozoraquest/core';
 
 /** 敵が使える状態 (味方への弱体と、自分への強化)。 */
-const DEBUFF_STATUSES: readonly StatusId[] = ['poison', 'sleep', 'stun', 'atkDown', 'defDown', 'agiDown', 'accDown', 'atkUp', 'defUp', 'thorns', 'magicReflect'];
+const DEBUFF_STATUSES: readonly StatusId[] = ['poison', 'sleep', 'stun', 'atkDown', 'defDown', 'agiDown', 'accDown', 'skillSeal', 'atkUp', 'defUp', 'thorns', 'magicReflect'];
 const TARGET_LABELS = { one: '味方 1 人', all: '味方全員', self: '自分' } as const;
-const MAX = 2;
+const MAX = 3;
 const blank: MonsterDebuff = { name: '', status: 'atkDown', chance: 0.8, turns: 3 };
 
 export function AdminMonsterDebuffs({ value, onChange }: { value: readonly MonsterDebuff[] | undefined; onChange: (next: MonsterDebuff[] | undefined) => void }) {

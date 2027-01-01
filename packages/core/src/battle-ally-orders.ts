@@ -8,7 +8,7 @@
 import { SKILLS, runSkillMulti } from './skills.js';
 import { downed, resolveTargets, type CombatSides } from './combat-target.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
-import { skillMpCostOf, skillsForJob } from './battle-job-skills.js';
+import { skillBlockedText, skillMpCostOf, skillsForJob } from './battle-job-skills.js';
 import { type Combatant } from './battle-combatant.js';
 import { type AllyOrder, type BattleState, type Command, type TurnEvent } from './battle-state.js';
 import { doAttack, doMagic } from './battle-attack.js';
@@ -62,7 +62,7 @@ export function runAllyOrder(actor: Combatant, pinned: PinnedOrder, state: Battl
   const missing = outOfStockText(state, cmd, order.itemId);
   if (missing) { events.push({ actor: 'player', text: missing }); cmd = 'attack'; }
   if (cmd === 'skill' && (!skill || !SKILLS[skill.kind])) cmd = 'attack';
-  if (cmd === 'skill' && actor.mp < cost) { events.push({ actor: 'player', text: `${actor.name}は MPが足りない! (${actor.mp}/${cost})` }); cmd = 'attack'; }
+  if (cmd === 'skill' && actor.mp < cost) { events.push({ actor: 'player', text: skillBlockedText(actor, true) }); cmd = 'attack'; }
   const foeIndex = Math.max(0, living(sides.enemies).indexOf(pinned.foe!));
   const mateIndex = pinned.down ? Math.max(0, downed(sides.allies).indexOf(pinned.down)) : Math.max(0, living(sides.allies).indexOf(pinned.mate!));
   const mate = pinned.down ? actor : living(sides.allies)[mateIndex] ?? actor;

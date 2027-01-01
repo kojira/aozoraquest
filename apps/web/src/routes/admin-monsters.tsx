@@ -38,7 +38,7 @@ import { monsterArtKey } from '@aozoraquest/core';
  */
 
 /** 「効かない状態」に出す状態 (どうぐ・とくぎで敵に付けるもの)。docs/25 §12 の statusResist。 */
-const RESISTABLE_STATUSES: readonly StatusId[] = ['poison', 'sleep', 'stun', 'restraint', 'atkDown', 'defDown', 'agiDown', 'accDown'];
+const RESISTABLE_STATUSES: readonly StatusId[] = ['poison', 'sleep', 'stun', 'restraint', 'atkDown', 'defDown', 'agiDown', 'accDown', 'skillSeal'];
 
 const ABILITY_LABELS: Record<string, string> = {
   charger: 'charger (ため→強攻撃)',
