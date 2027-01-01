@@ -108,7 +108,6 @@ export function useBattleItem(
   const left = (state.battleItems?.[itemId] ?? 0) - 1;
   state.battleItems = { ...state.battleItems, [itemId]: Math.max(0, left) };
   state.battleItemsUsed = { ...state.battleItemsUsed, [itemId]: (state.battleItemsUsed?.[itemId] ?? 0) + 1 };
-  events.push({ actor: 'player', text: `(のこり ${Math.max(0, left)})` });
 }
 
 /** 決着のとき: 戦闘で使ったやくそう・しずく・どうぐを手持ちから引く (0 以下は消す)。 */

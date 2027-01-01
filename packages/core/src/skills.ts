@@ -300,7 +300,7 @@ const healHandler: EffectHandler = (effect, ctx) => {
   const { defender, events, skillName } = ctx;
   const heal = rolledHeal(effect, defender.maxHp, ctx.attacker.luk, ctx.rng), down = defender.hp <= 0; // 幅と うん (D-HEAL-RANGE-001)・倒れた人を起こす (D-REVIVE-001)
   defender.hp = Math.min(defender.maxHp, defender.hp + heal);
-  events.push({ actor: ctx.actorSide ?? 'player', text: down ? `${skillName}で ${defender.name}が いきかえった! (HP ${defender.hp})` : `${defender.name}は${skillName}! HPが${heal}回復。` });
+  events.push({ actor: ctx.actorSide ?? 'player', text: down ? `${skillName}で ${defender.name}が いきかえった!` : `${defender.name}は${skillName}! HPが${heal}回復。` });
 };
 
 /** cleanse: 味方対象のデバフを除去 (浄化)。バフは残す。self は使用者、それ以外は解決済みの味方。 */

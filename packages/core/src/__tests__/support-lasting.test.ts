@@ -36,9 +36,9 @@ describe('戦いのおわりまで続く', () => {
     for (const a of s.allies!) expect(statusOf(a, 'defUp')).toMatchObject({ lasting: true, magnitude: 0.7, source: '守りの鈴' });
   });
 
-  it('付いた 1 行に「(ずっと)」が付く', () => {
+  it('付いた 1 行に「(ずっと)」などの補足を付けない (D-FINALE-FB-001)', () => {
     const s = cast(scene('miko'), '守りの鈴');
-    expect(texts(s)).toContain('ゆうしゃの守備力があがった! (ずっと)');
+    expect(texts(s)).toContain('ゆうしゃの守備力があがった!');
   });
 
   it('しずめの歌の攻撃↓ も 10 ターン続く', () => {

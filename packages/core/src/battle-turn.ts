@@ -139,7 +139,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
       state.player.mp = Math.min(state.player.maxMp, state.player.mp + state.mpGuardGain);
       events.push({
         actor: 'player',
-        text: `${state.player.name}はぼうぎょして息を整えた。(${state.mpTraitName ? `${state.mpTraitName}: ` : ''}MP +${state.mpGuardGain})`,
+        text: `${state.player.name}はぼうぎょして息を整えた。${state.mpTraitName ? `${state.mpTraitName}で ` : ''}MPが${state.mpGuardGain}回復。`,
       });
     } else {
       events.push({ actor: 'player', text: `${state.player.name}はぼうぎょのかまえ!` });
@@ -147,7 +147,7 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
   }
   if (cmd === 'skill' && SKILLS[selectedSkill.kind]?.parry) {
     state.player.parrying = true;
-    events.push({ actor: 'player', text: `${state.player.name}は${selectedSkill.name}の構え! (防御しつつ反撃)` });
+    events.push({ actor: 'player', text: `${state.player.name}は${selectedSkill.name}の構え!` });
   }
   // ため中は防御宣言しない (このターンは必ず解放する。宣言すると「身を固めた直後に
   // ため攻撃」という矛盾イベント + 幻の防御半減が発生する)。
@@ -184,13 +184,13 @@ export function resolveTurn(prev: BattleState, command: Command, turnSeed?: numb
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
         state.herbs -= 1;
         state.herbsUsed += 1;
-        events.push({ actor: 'player', text: `${state.player.name}はやくそうを使った! HPが${heal}回復。(残り${state.herbs})` });
+        events.push({ actor: 'player', text: `${state.player.name}はやくそうを使った! HPが${heal}回復。` });
       } else if (cmd === 'tonic') {
         const gain = Math.round(state.player.maxMp * t.tonicMpRatio);
         state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
         state.tonics -= 1;
         state.tonicsUsed += 1;
-        events.push({ actor: 'player', text: `${state.player.name}はそらのしずくを飲んだ! MPが${gain}回復。(残り${state.tonics})` });
+        events.push({ actor: 'player', text: `${state.player.name}はそらのしずくを飲んだ! MPが${gain}回復。` });
       } else if (cmd === 'item') {
         useBattleItem(state, itemId!, { allies: [state.player], enemies: [state.monster] }, 0, rng, events);
       }

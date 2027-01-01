@@ -77,7 +77,7 @@ export function runAllyOrder(actor: Combatant, pinned: PinnedOrder, state: Battl
     actor.mp -= cost;
     if (def.parry) {
       actor.parrying = true;
-      events.push({ actor: 'player', text: `${actor.name}は${skill!.name}の構え! (防御しつつ反撃)` });
+      events.push({ actor: 'player', text: `${actor.name}は${skill!.name}の構え!` });
       return;
     }
     runSkillMulti(def, actor, sides, (defender) => ({ attacker: actor, defender, rng, events, skillName: skill!.name, actorSide: 'player', engine: { doAttack, doMagic } }),
@@ -87,13 +87,13 @@ export function runAllyOrder(actor: Combatant, pinned: PinnedOrder, state: Battl
     mate.hp = Math.min(mate.maxHp, mate.hp + heal);
     state.herbs -= 1;
     state.herbsUsed += 1;
-    events.push({ actor: 'player', text: `${actor.name}はやくそうを使った! ${mate === actor ? '' : `${mate.name}の`}HPが${heal}回復。(残り${state.herbs})` });
+    events.push({ actor: 'player', text: `${actor.name}はやくそうを使った! ${mate === actor ? '' : `${mate.name}の`}HPが${heal}回復。` });
   } else if (cmd === 'tonic') {
     const gain = Math.round(mate.maxMp * BATTLE_TUNING.tonicMpRatio);
     mate.mp = Math.min(mate.maxMp, mate.mp + gain);
     state.tonics -= 1;
     state.tonicsUsed += 1;
-    events.push({ actor: 'player', text: `${actor.name}は${mate === actor ? '' : `${mate.name}に `}そらのしずくを${mate === actor ? '飲んだ' : '飲ませた'}! MPが${gain}回復。(残り${state.tonics})` });
+    events.push({ actor: 'player', text: `${actor.name}は${mate === actor ? '' : `${mate.name}に `}そらのしずくを${mate === actor ? '飲んだ' : '飲ませた'}! MPが${gain}回復。` });
   } else if (cmd === 'item') {
     useBattleItem(state, order.itemId!, sides, foeIndex, rng, events, mateIndex, actor);
   }

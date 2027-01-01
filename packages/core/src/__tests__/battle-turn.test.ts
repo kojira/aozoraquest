@@ -240,7 +240,7 @@ describe('resolveTurn', () => {
     const b2 = resolveTurn(b1, 'guard');
     expect(b2.player.mp - b1.player.mp).toBe(4);
     expect(b2.player.mp).toBeLessThan(b2.player.maxMp);
-    expect(b2.lastEvents.some((e) => e.text.includes('歌の余韻'))).toBe(true);
+    expect(b2.lastEvents.some((e) => e.text.includes('歌の余韻で MPが4回復'))).toBe(true);
   });
 
   it('MP 不足の特技は「たたかう」にフォールバックし MP を消費しない', () => {
