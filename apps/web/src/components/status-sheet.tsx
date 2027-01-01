@@ -16,7 +16,7 @@ import {
   type GearSelection,
 } from '@aozoraquest/core';
 import { Link } from 'react-router-dom';
-import { Avatar } from './avatar';
+import { FaceIcon } from './avatar';
 import { JobGuideButton } from './job-guide';
 import { bondDetailText, heartsText } from '@/lib/bond-view';
 
@@ -39,9 +39,11 @@ export const STAT_ROWS: readonly { key: 'atk' | 'def' | 'agi' | 'int' | 'luk'; l
   { key: 'luk', label: 'うん' },
 ];
 
-export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, combatBase, hp, mp, gear, trait, star, bond, tactic, onGuide }: {
+export function StatusSheet({ name, faceName, avatarUrl, archetype, jobLv, jobXp, combat, combatBase, hp, mp, gear, trait, star, bond, tactic, onGuide }: {
   /** 表示名 (主人公は Bluesky の displayName / handle、仲間は名前) */
   name: string;
+  /** 顔の絵を決める仲間の名前。主人公は渡さない (写真か、主人公の顔)。 */
+  faceName?: string | undefined;
   avatarUrl?: string | null | undefined;
   archetype: HeroClass;
   jobLv: number;
@@ -78,7 +80,7 @@ export function StatusSheet({ name, avatarUrl, archetype, jobLv, jobXp, combat, 
     <>
       {/* 名前とレベル */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6em', marginBottom: 6 }}>
-        <Avatar src={avatarUrl ?? undefined} size={44} archetype={isNovice(archetype) ? null : archetype} />
+        <FaceIcon src={avatarUrl} name={faceName} archetype={archetype} size={44} ring />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {name || 'ぼうけんしゃ'}

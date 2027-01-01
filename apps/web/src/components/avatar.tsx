@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { isNovice, type HeroClass } from '@aozoraquest/core';
-import { getJobEquipment, jobColorOf } from './job-equipment';
+import { AllyFace } from './ally-face/ally-face';
+import { getJobEquipment } from './job-equipment';
 
 interface AvatarProps {
   src?: string | undefined;
@@ -11,8 +12,12 @@ interface AvatarProps {
   archetype?: HeroClass | null | undefined;
 }
 
+/** 写真のまわりの、ジョブの色の輪 (外側に 4px)。 */
+const jobRing = (color: string) => `0 0 0 2px rgba(0,0,0,0.9), 0 0 0 4px ${color}`;
+
 /**
- * 円形アバター。archetype を渡すとジョブに応じた装備アイコンを周囲に配置する。
+ * 円形アバター。archetype を渡すと、写真にはジョブに応じた装備アイコンを周囲に配置する。
+ * 写真が無ければ装備ごと描いた絵 (AllyFace) なので、まわりの装備アイコンは付けない。
  */
 export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarProps) {
   const equipment = archetype && !isNovice(archetype) ? getJobEquipment(archetype) : null;
@@ -34,9 +39,7 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
     borderRadius: '50%',
     overflow: 'hidden',
     backgroundColor: 'var(--color-overlay-soft)',
-    boxShadow: equipment
-      ? `0 0 0 2px rgba(0,0,0,0.9), 0 0 0 4px ${equipment.accentColor}`
-      : 'none',
+    boxShadow: equipment ? jobRing(equipment.accentColor) : 'none',
     display: 'block',
   };
 
@@ -58,7 +61,7 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
       style={img}
     />
   ) : archetype ? (
-    <JobFace archetype={archetype} />
+    <AllyFace archetype={archetype} size={size} />
   ) : (
     <div aria-hidden style={{ width: '100%', height: '100%' }} />
   );
@@ -66,7 +69,7 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
   return (
     <span style={outer}>
       <span style={inner}>{imgEl}</span>
-      {equipment && (
+      {src && equipment && (
         <>
           {/* body: 顔の下に重ねる衣装 (巫女装束など)。face より後ろ */}
           {equipment.body && (
@@ -206,42 +209,15 @@ export function Avatar({ src, alt = '', size = 32, style, archetype }: AvatarPro
   );
 }
 
-/** 写真の無い人 (ギルドの仲間・アバター未設定の主人公) の顔。16×16 のドット絵の胸像で、服と背景はジョブの色 (#1071)。 */
-const FACE_ROWS = [
-  '................',
-  '.....HHHHHH.....',
-  '....HHHHHHHH....',
-  '...HHHHHHHHHH...',
-  '...HHSSSSSSHH...',
-  '...HSSSSSSSSH...',
-  '...HSSESSESSH...',
-  '...HSSESSESSH...',
-  '....SSSSSSSS....',
-  '....SSSMMSSS....',
-  '.....SSSSSS.....',
-  '.......SS.......',
-  '...BBBBBBBBBB...',
-  '..BBBBBBBBBBBB..',
-  '.BBBBBBBBBBBBBB.',
-  '.BBBBBBBBBBBBBB.',
-] as const;
-const FACE_FILL: Record<string, string> = { H: '#3a2a1e', S: '#f2c9a0', E: '#2a1a12', M: '#c2665a' };
-
-function JobFace({ archetype }: { archetype: HeroClass }) {
-  const color = jobColorOf(archetype);
+/** 一覧・「だれの？」用の小さな顔 (装備の飾りを付けない。行からはみ出さない)。写真が無ければ名前とジョブの絵 (name が無ければ主人公の顔)。
+ *  ring は、写真のときだけジョブの色の輪を付ける (つよさ)。 */
+export function FaceIcon({ src, name, archetype, size = 20, ring = false }: { src?: string | null | undefined; name?: string | undefined; archetype: HeroClass; size?: number; ring?: boolean }) {
+  const ringed = ring && !!src && !isNovice(archetype);
+  // 輪は size の中におさめる (まわりの字や窓の端にかからない)。
+  const inner = ringed ? size - 8 : size;
   return (
-    <svg data-job-face={archetype} aria-hidden viewBox="0 0 16 16" width="100%" height="100%" shapeRendering="crispEdges" style={{ display: 'block', background: '#1c1c28' }}>
-      <rect width={16} height={16} fill={color} opacity={0.35} />
-      {FACE_ROWS.flatMap((row, y) => [...row].map((ch, x) => (ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={ch === 'B' ? color : FACE_FILL[ch]} />)))}
-    </svg>
-  );
-}
-
-/** 一覧・「だれの？」用の小さな顔 (装備の飾りを付けない。行からはみ出さない)。写真が無ければジョブの顔。 */
-export function FaceIcon({ src, archetype, size = 20 }: { src?: string | null | undefined; archetype: HeroClass; size?: number }) {
-  return (
-    <span aria-hidden style={{ display: 'inline-block', width: size, height: size, minWidth: size, borderRadius: '50%', overflow: 'hidden', verticalAlign: 'middle', boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' }}>
-      {src ? <img src={src} alt="" width={size * 2} height={size * 2} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }} /> : <JobFace archetype={archetype} />}
+    <span aria-hidden data-job-ring={ringed ? archetype : undefined} style={{ display: 'inline-block', width: inner, height: inner, minWidth: inner, margin: ringed ? 4 : undefined, borderRadius: '50%', overflow: 'hidden', verticalAlign: 'middle', boxShadow: ringed ? jobRing(getJobEquipment(archetype).accentColor) : '0 0 0 1px rgba(0,0,0,0.6)' }}>
+      {src ? <img src={src} alt="" width={size * 2} height={size * 2} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }} /> : <AllyFace name={name} archetype={archetype} size={size} />}
     </span>
   );
 }

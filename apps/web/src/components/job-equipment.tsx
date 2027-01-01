@@ -367,7 +367,7 @@ function dominantStat(arc: Archetype): keyof typeof STAT_COLORS {
   return entries[0]![0];
 }
 
-/** ジョブの色 (装備アイコンと、写真の無い人の顔アイコン `JobFace` で使う)。 */
+/** ジョブの色 (装備アイコンと、写真の無い人の絵 `AllyFace` の背景で使う)。 */
 const JOB_COLOR: Record<Archetype, string> = {
   sage: '#9d8aff',
   mage: '#d0b0ff',
