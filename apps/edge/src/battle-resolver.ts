@@ -600,6 +600,8 @@ export async function handleTurn(env: ResolverEnv, userDid: string, battleId: st
     const noticeBox: { v: string[]; m: ScenarioMessage[] } = { v: [], m: [] };
     const window = enemyWindow(now);
     const written = await readModifyWrite(env, userDid, (cur: GameState): GameState => {
+      // 遭遇の後に節目へ移った・戻したなら、別のデータなので何も書かない (D-BOOKMARK-001。本番はどちらも undefined)。
+      if (cur.bookmark?.nonce !== guard.sealed.bookmark) throw new ResolverError('節目を切りかえたので、前の たたかいは おわりました', 409, 'bookmark_changed');
       // 戦闘中に消費したやくそう/しずく/どうぐを materials に反映してから報酬 (ドロップ/ロス) を適用。
       // 在庫 = 戦闘前の在庫 − 使った数。持ち込み数で上書きしない (#731)。
       const consumedMaterials = materialsAfterBattleUse(cur.materials, next);

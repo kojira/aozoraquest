@@ -52,6 +52,8 @@ export interface SealedMeta {
   party?: string[];
   /** 封印の時点で めいれい だった仲間の id (D-PARTY-004)。handleTurn の allies[] はこの人だけ。 */
   manual?: string[];
+  /** 遭遇のときに居た節目の印 (nonce。dev だけ。D-BOOKMARK-001)。決着で今の印と違えば、報酬を書かない。 */
+  bookmark?: string;
 }
 
 export type Guard = BattleGuard<SealedMeta, BattleState>;
@@ -131,7 +133,8 @@ export async function sealEncounter(env: ResolverEnv, userDid: string, state: Ga
   const guard: Guard = {
     did: userDid, battleId, turn: 0, sealed: { archetype, tier, tile: tileKey(mapId, x, y), ...(mapId !== WORLD_MAP_ID ? { mapId } : {}), baseStats: [...baseStats],
       ...(story ? { story: { battleId: story.id, winFlag: story.winFlag, ...(story.loseFlag ? { loseFlag: story.loseFlag } : {}) } } : {}),
-      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}) }, state: battle, pendingTurnSeed, seedNonce, rewarded,
+      ...(party.length ? { party } : {}), ...(manualOf(state, party).length ? { manual: manualOf(state, party) } : {}),
+      ...(state.bookmark ? { bookmark: state.bookmark.nonce } : {}) }, state: battle, pendingTurnSeed, seedNonce, rewarded,
     expiresAt: new Date((now + GUARD_TTL_SEC) * 1000).toISOString(), createdAt: nowIso, updatedAt: nowIso,
   };
   // 既存の (孤立) ガードの読みと CAS の書き込みは encounter-guard-write が、応答の後に行う。

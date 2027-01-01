@@ -1,6 +1,6 @@
 /** 節目の適用・控え・戻す (D-BOOKMARK-001)。データはすべて作り物。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LXM, MAX_FLAGS, worldOverlay, type BookmarkDef } from '@aozoraquest/core';
+import { LXM, MAX_FLAGS, worldOverlay, type BookmarkDef, type StoryBattleDef } from '@aozoraquest/core';
 import { applyBookmark, bookmarkStatus, restoreBookmark } from '../src/bookmark';
 import { handleReset, handleTurn, sealEncounter } from '../src/battle-resolver';
 import { readGuard } from '../src/battle-guard';
@@ -11,6 +11,7 @@ import { marketList } from '../src/market';
 import { handleRequest, type Env } from '../src/router';
 import { encodeRecordNumbers } from '../src/record-numbers';
 import { resetAuthoredWorldCache } from '../src/world-authoring';
+import { TEST_MONSTERS } from '../../../packages/core/src/__tests__/helpers/monster-fixture';
 import { DID, GS, listingIn, makeEnv, NOW, piece, seedGs, serverPds, serviceJwt, TOWN } from './support/market-env';
 
 const GS_COL = 'app.aozoraquest.dev.gameState';
@@ -206,6 +207,80 @@ describe('節目 (D-BOOKMARK-001)', () => {
       await expect(handleTurn(env, DID, e.battleId, 0, 'attack', NOW + 2, 'app.aozoraquest.dev')).rejects.toMatchObject({ status: 409 });
       expect(pds.gs()).toEqual(before);
     }
+  });
+
+  describe('前の戦いの決着が、切りかえた後のデータに入らない', () => {
+    const NS = 'app.aozoraquest.dev';
+    const GUARD = `${NS}.battleGuard`;
+    const story = { id: 'test-battle', monsterId: TEST_MONSTERS[0]!.id, count: 1, winFlag: 'test_won', loseFlag: 'test_lost' } as StoryBattleDef;
+    const seal = async (battle?: StoryBattleDef) => sealEncounter(env, DID, await current(), TOWN.x, TOWN.y, 1, NOW, NS, undefined, undefined, battle);
+    /** 決着するまで戦う。 */
+    const fight = async (battleId: string) => {
+      for (let turn = 0; turn < 200; turn++) {
+        const r = await handleTurn(env, DID, battleId, turn, 'attack', NOW + 2, NS);
+        if (r.outcome !== 'ongoing') return r;
+      }
+      throw new Error('決着しない');
+    };
+    /** 記録を消した直後 (報酬の CAS が読む前) に work を 1 回はさむ。 */
+    const afterGuardDeleted = (work: () => Promise<unknown>) => {
+      const real = pds.fn;
+      let once = true;
+      globalThis.fetch = (async (u: string, i?: RequestInit) => {
+        const res = await real(u, i);
+        if (once && String(u).includes('deleteRecord') && String(i?.body).includes(GUARD)) { once = false; await work(); }
+        return res;
+      }) as typeof fetch;
+    };
+    /** 報酬を書く直前 (CAS が読んだ後) に work を 1 回はさむ。 */
+    const beforeReward = (work: () => Promise<unknown>) => {
+      let once = true;
+      pds.setBeforePut(async (c) => { if (once && c === GS_COL) { once = false; await work(); } });
+    };
+
+    it.each([['記録を消した後', afterGuardDeleted], ['報酬を書く直前', beforeReward]] as const)('%sに「戻す」が入ると 409 で、戻したデータは変わらない', async (_n, hook) => {
+      for (const battle of [undefined, story]) {
+        use(ORIGINAL);
+        await apply();
+        const e = await seal(battle);
+        let restored: GameState | undefined;
+        hook(async () => { await restoreBookmark(env, DID, NOW + 1); restored = structuredClone(pds.gs()); });
+        await expect(fight(e.battleId)).rejects.toMatchObject({ status: 409, code: 'bookmark_changed' });
+        expect(restored).toBeDefined();
+        expect(pds.gs()).toEqual(restored);
+      }
+    });
+
+    it('元のデータで始めた戦いの決着も、途中で節目に移ると節目のデータに入らない', async () => {
+      const e = await seal();
+      let moved: GameState | undefined;
+      afterGuardDeleted(async () => { await apply(); moved = structuredClone(pds.gs()); });
+      await expect(fight(e.battleId)).rejects.toMatchObject({ code: 'bookmark_changed' });
+      expect(pds.gs()).toEqual(moved);
+    });
+
+    it('別の isolate が切りかえの後に前の遭遇の記録を書いても、決着で止まる。同じ節目に同じ秒に移り直しても別のものと見る', async () => {
+      for (const jump of [() => restoreBookmark(env, DID, NOW), () => apply()]) {
+        use(ORIGINAL);
+        await apply();
+        const e = await seal();
+        const late = structuredClone(pds.store.get(`${GUARD}/${rkeyForDid(DID)}`)!);
+        await jump();
+        pds.store.set(`${GUARD}/${rkeyForDid(DID)}`, late);
+        const before = structuredClone(pds.gs());
+        await expect(fight(e.battleId)).rejects.toMatchObject({ code: 'bookmark_changed' });
+        expect(pds.gs()).toEqual(before);
+      }
+    });
+
+    it('切りかえが無ければ、節目の中でも外でも決着する。印の無い人の記録には何も足さない', async () => {
+      const own = await seal();
+      expect(JSON.stringify(pds.store.get(`${GUARD}/${rkeyForDid(DID)}`)!.value)).not.toContain('bookmark');
+      await fight(own.battleId);
+      await apply();
+      await fight((await seal()).battleId);
+      expect(pds.gs().bookmark).toMatchObject({ id: 'test-a' });
+    });
   });
 
   it('節目の間は「はじめから」を断り、戻した後はできる', async () => {

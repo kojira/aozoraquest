@@ -120,7 +120,7 @@ export async function applyBookmark(env: ResolverEnv, did: string, def: Bookmark
         const cur = normalizeState(decodeRecordNumbers(state.value));
         if (cur.listings?.length || cur.marketHolds?.length) throw new ResolverError('街に出品中か、買いものの途中です。終わらせてから使ってください', 409, 'bookmark_market_busy');
         const saved = cur.bookmark ? backupOf(did, cur.bookmark, backup) : await saveBackup(env, did, now, state, backup?.cid ?? null);
-        mark = { id: def.id, at: new Date(now * 1000).toISOString(), backup: saved.source };
+        mark = { id: def.id, at: new Date(now * 1000).toISOString(), backup: saved.source, nonce: crypto.randomUUID() };
         return { value: cur, cid: state.cid };
       },
       fresh: async () => { throw new ResolverError('進み具合が見つかりません', 409, 'bookmark_no_state'); },
