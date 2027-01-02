@@ -102,6 +102,16 @@ describe('温泉の場面 (D-ONSEN-001)', () => {
     expect(sound.quietBgm).toHaveBeenLastCalledWith(false);
   });
 
+  it.each([['動きを減らす設定ではすぐ', true, 0], ['ふつうは湯気の 1200ms を待って', false, 1200]])('上がると、%s閉じる', async (_name, still, ms) => {
+    rest.mockResolvedValue({ inn: { paid: 0, power: 4, rested: true } });
+    ask(); reduceMotion(still); await yes();
+    readAll();
+    if (ms > 0) act(() => { vi.advanceTimersByTime(ms - 1); });
+    expect([scene() !== null, now.talkOpen()]).toEqual([true, true]);
+    act(() => { vi.advanceTimersByTime(ms > 0 ? 1 : 0); });
+    expect([scene(), now.talkOpen()]).toEqual([null, false]);
+  });
+
   it('回復した応答が届かず入り直すと (サーバーでは満タン)、表示も満タンに合わせる。倒れた仲間はそのまま。回復したとは言わない', async () => {
     rest.mockRejectedValueOnce(new Error('offline'));
     ask(); await yes(); readAll();
