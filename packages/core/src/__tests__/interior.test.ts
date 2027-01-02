@@ -29,7 +29,7 @@ import {
   type Gate,
   type InteriorMap,
 } from '../interior.js';
-import { BASE_PALETTE } from '../world-map.js';
+import { BASE_PALETTE, BASE_PARTS, setWorldParts } from '../world-map.js';
 import { isWalkableAt, worldOverlay } from '../world.js';
 import { allNpcs, npcAt, npcsOn, setNpcs, MAX_NPC_LINE, NpcDataError } from '../npc-data.js';
 import {
@@ -168,6 +168,40 @@ describe('通行判定', () => {
     };
     setInteriors([m], []);
     expect(interiorWalkableAt(interiorById('in-x')!, 1, 1)).toBe(true);
+  });
+});
+
+describe('外側の絵 (D-CASTLE-002)', () => {
+  afterEach(() => setWorldParts(BASE_PARTS));
+  const FLOOR_PART = { terrain: 'castle-floor', name: '床', walkable: true };
+  const WALL_PART = { terrain: 'castle-wall', name: '壁', walkable: false };
+  const castle = (over: Partial<InteriorMap> = {}): InteriorMap => ({ id: 'castle', name: '城', size: 4, tiles: new Uint8Array(16), parts: [FLOOR_PART, WALL_PART], outside: 1, ...over });
+
+  it('範囲外の地形だけが指定のパーツになり、歩ける判定と端から出る先は変わらない', () => {
+    setInteriors([castle({ exitTo: { mapId: WORLD_MAP_ID, x: 5, y: 6 } })], []);
+    const m = interiorById('castle')!;
+    for (const [x, y] of [[-1, 0], [4, 0], [0, -1], [0, 4]] as const) {
+      expect(interiorTerrainAt(m, x, y)).toBe('castle-wall');
+      expect(walkableIn('castle', x, y, () => true)).toBe(false);
+      expect(interiorExitFor(m, x, y)).toEqual({ mapId: WORLD_MAP_ID, x: 5, y: 6 });
+    }
+    expect(interiorTerrainAt(m, 0, 0)).toBe('castle-floor');
+  });
+
+  it('パーツ表の無いマップは、フィールドのパーツ表から選ぶ', () => {
+    setWorldParts([...BASE_PARTS, WALL_PART, FLOOR_PART]);
+    setInteriors([{ ...room(), outside: 8 }], []);
+    expect(interiorTerrainAt(interiorById('in-1')!, -1, 0)).toBe('castle-wall');
+    expect(() => setInteriors([{ ...room(), outside: 9 }], [])).toThrow(/外側の絵/);
+    expect(() => setInteriors([{ ...room(), outside: 10 }], [])).toThrow(/外側の絵/);
+  });
+
+  it('整数でない・範囲外・歩けるパーツは弾く', () => {
+    for (const outside of [0, 2, -1, 0.5, '1', null]) {
+      expect(() => setInteriors([castle({ outside: outside as never })], []), String(outside)).toThrow(/外側の絵/);
+    }
+    // walkable の無いパーツは地形で決まる
+    expect(() => setInteriors([castle({ parts: [FLOOR_PART, { terrain: 'plains', name: '草' }] })], [])).toThrow(/外側の絵/);
   });
 });
 
