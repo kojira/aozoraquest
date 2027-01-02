@@ -80,7 +80,7 @@ function validatePatternSets(m: MonsterDef, where: string): void {
         const big = st.move === 'strike' || st.move === 'smash' || st.move === 'drain';
         if (big && !st.tell) throw new MonsterDataError(`${where}: 大技 (${st.name ?? st.move}) には tell (前ぶれ) が要る`);
         if (st.broken !== undefined && (typeof st.broken !== 'string' || st.broken.trim() === '' || !st.tell)) throw new MonsterDataError(`${where}: broken (止めたときの 1 行) は前ぶれ (tell) のある手だけ`);
-        if (st.sealable && !st.tell) throw new MonsterDataError(`${where}: sealable は前ぶれ (tell) のある手だけ`);
+        if (st.sealable && (!st.tell || !m.itemReaction)) throw new MonsterDataError(`${where}: sealable は、itemReaction のある敵の 前ぶれ (tell) のある手だけ`);
         if (st.tell && k === 0 && i === 0) throw new MonsterDataError(`${where}: はじめの段の 1 手めは前ぶれの要らない手にする (戦いの頭には前ぶれが出せない)`);
         if (st.tell) { const key = `${st.move}:${st.name ?? ''}`; const seen = tellOf.get(st.tell); if (seen && seen !== key) throw new MonsterDataError(`${where}: ちがう手に同じ前ぶれ (${st.tell})`); tellOf.set(st.tell, key); }
         for (const t of [st.name ?? '', st.tell ?? '', st.broken ?? '']) { const issue = characterTokenIssue(t); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }

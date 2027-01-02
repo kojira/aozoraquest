@@ -139,6 +139,8 @@ export function nextMainQuest(p: StoryProgress): GameQuestDef | undefined {
     if (f.startsWith('q:')) {
       const q = gameQuestById(f.slice(2));
       if (!q) continue;
+      // もう受けられない依頼 (notFlags) は、その前提もふくめて目的にしない。
+      if (!p.activeQuests.some((a) => a.id === q.id) && (q.notFlags ?? []).some((x) => p.flags.includes(x))) continue;
       wanted.add(q.id);
       if (open(q)) continue;
     }
