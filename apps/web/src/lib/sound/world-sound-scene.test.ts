@@ -35,6 +35,7 @@ describe('場面の曲 (D-SOUND-001)', () => {
   it('勝ったら victory (レベルが上がったら levelup も)、負けたら曲を止めて defeat', () => {
     expect(worldSound(true, b({ phase: 'result', outcome: 'win' }), false)).toEqual({ scene: 'victory', jingle: null });
     expect(worldSound(true, b({ phase: 'result', outcome: 'win', awarded: { leveledUp: { to: 2 } } }), false).jingle).toEqual({ id: 'levelup', key: 'b1:levelup' });
+    expect(worldSound(true, { ...b({ phase: 'message', outcome: 'lose' }), defeat: 'dark' }, false)).toMatchObject({ scene: null, jingle: null }); // 暗くなるあいだは曲が消えるだけ
     expect(worldSound(true, b({ phase: 'result', outcome: 'lose' }), false)).toEqual({ scene: null, jingle: { id: 'defeat', key: 'b1:defeat' } });
   });
 });

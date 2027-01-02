@@ -41,6 +41,7 @@ import { WORLD_PREVIEW_ENABLED } from '@/lib/world-preview';
 import { Avatar } from '@/components/avatar';
 import { WorldBattleControls, battleOverlayZ } from '@/components/world-battle-controls';
 import { EncounterWipe, type WipePhase } from '@/components/encounter-wipe';
+import { DefeatScene } from '@/components/defeat-scene';
 import { DoorFade, type DoorFadePhase } from '@/components/door-fade';
 import { VirtualStick } from '@/components/virtual-stick';
 import { useWorldTextSelectGuard } from '@/lib/world-text-select';
@@ -306,7 +307,7 @@ function WorldScreen() {
     setAvatarUrl, setPlayerName, setDiag, inventory, flushCraftLog,
   });
 
-  const { battle, battleRef, setBattle, onBattleCommand, onMessageAdvance } = useWorldBattle({
+  const { battle, battleRef, setBattle, onBattleCommand, onMessageAdvance, onDefeatStep } = useWorldBattle({
     agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave,
     inventory, setServerPower, archetypeRef, didRef, onPieces: useCallback((p: ServerOwnedPiece[]) => setCraftedPieces(piecesFromServer(p)), [setCraftedPieces]),
     setParty: talk.setParty,
@@ -414,7 +415,9 @@ function WorldScreen() {
 
   // 戦闘はページ遷移せず「暗転したマップ枠内」で行う。
   // シーン (敵+ログ) はマップ上オーバーレイ、コマンド/リザルトはマップ下に出す。
-  const inBattle = battle !== null && (wipe === null || wipe === 'reveal');
+  // 負けた場面で暗くなりきったあとは、もう地図 (D-DEFEAT-001)。
+  const backOnMap = !!battle?.defeat && battle.defeat !== 'dark';
+  const inBattle = battle !== null && !backOnMap && (wipe === null || wipe === 'reveal');
 
   const insideHere = ws.mapId ? interiorById(ws.mapId) ?? null : null;
   // 内部では**フィールドの街表を引かない** — 内部座標がたまたま街と重なると、
@@ -530,9 +533,9 @@ function WorldScreen() {
               maxHp={combat.maxHp}
               mp={curMp}
               power={serverPower}
-              rankLabel={battle ? undefined : hudRankLabel(rankProgress(quest))}
+              rankLabel={battle && !backOnMap ? undefined : hudRankLabel(rankProgress(quest))}
               // 仲間の HP/MP は数字だけ (D-HUD-PARTY-001)。どうぐ・つよさ と同じ members。
-              allies={battle ? undefined : members.slice(1)}
+              allies={battle && !backOnMap ? undefined : members.slice(1)}
               jobLabel={novice && hereJobXp !== null ? `${NOVICE_NAME} Lv${jobLevelFromXp(hereJobXp, archetype!)}` : undefined}
               maxMp={combat.maxMp}
               locationLabel={
@@ -630,6 +633,7 @@ function WorldScreen() {
             // 倒れた仲間を連れたまま ストーリーの戦いへ入る前の確かめ (D-DEVPLAY-BUGS-002 L-08)。
             <DialogueWindow conversationStep={battleConfirm.step} anchor="map" lines={[{ text: battleConfirm.step.line }]} choices={battleConfirm.choices} onDone={() => battleConfirm.close(battleConfirm.step!)} />
           )}
+          {battle?.defeat && <DefeatScene stage={battle.defeat} lines={battle.resultLines ?? []} onStep={onDefeatStep} />}
           {doorFade && <DoorFade phase={doorFade} onDone={() => setDoorFade(null)} />}
           {!battle && scenarioTalk && !npcTalk && !innTalk && !onboarding && mapAcquisition === null && (
             <DialogueWindow

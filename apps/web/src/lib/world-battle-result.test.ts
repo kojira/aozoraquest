@@ -3,7 +3,7 @@ import { EQUIPMENT_BY_ID, ITEMS } from '@aozoraquest/core';
 import { battleResultLines } from './world-battle-result';
 
 describe('battleResultLines', () => {
-  it('orders xp → drops (grouped) → lost → lose → level-up last', () => {
+  it('負けは、どこにいるか → 経験値 → 手に入れた物 → 落とした物 → レベルアップ の順', () => {
     const herb = ITEMS['herb']!.name;
     const lines = battleResultLines(
       { xp: 5, drops: ['herb', 'herb'], materialsLost: ['herb'], leveledUp: { from: 1, to: 2, gains: [{ key: 'atk', label: 'こうげき', delta: 2 }], learned: ['ひのこ'] } },
@@ -11,10 +11,10 @@ describe('battleResultLines', () => {
       'はじまりの村',
     );
     expect(lines).toEqual([
+      '倒れてしまった…気がつくと「はじまりの村」で手当てされていた。',
       'けいけんちを5獲得！',
       `${herb} ×2を手に入れた！`,
       `${herb}を落としてしまった…`,
-      '倒れてしまった…気がつくと「はじまりの村」で手当てされていた。',
       'レベルが2に上がった！',
       'こうげき+2',
       'ひのこを覚えた！',

@@ -42,7 +42,16 @@ export interface WorldBattle {
   resultCarryMp?: number;
   /** 決着後の仲間の HP/MP (権威 state の party)。決着タップで HUD の仲間の数字に合わせる (D-HUD-PARTY-001)。 */
   resultParty?: ServerParty;
+  /** 負けた場面の段 (D-DEFEAT-001)。閉じるまで battle を残すので、歩く・メニューなどはできない。 */
+  defeat?: DefeatStage;
 }
+
+/**
+ * 負けた場面の段 (D-DEFEAT-001)。dark = 戦闘の画面が暗くなる → (暗いうちに場所を替える) →
+ * light = 運ばれた先の地図が明るくなる → talk = 地図の窓で負けの説明。
+ * 台本負けは運ばれないので dark → black (真っ暗なまま 1 行) → light で終わる。
+ */
+export type DefeatStage = 'dark' | 'black' | 'light' | 'talk';
 
 export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, flushScenarioNotices, tokenRef, setWs, setNotice, scheduleSave, inventory, setServerPower, archetypeRef, didRef, onPieces, setParty }: {
   agent: Agent | null;
@@ -127,30 +136,18 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
     [agent, setQuest, battleRef, flagsRef, pendingNoticesRef, resync],
   );
 
-  // メッセージ窓のタップ送り。開幕/継戦は入力へ、決着は確定処理してリザルトへ。
-  const onMessageAdvance = useCallback(
-    async () => {
-      const b = battleRef.current;
-      if (!b || b.busy) return;
-      // result フェーズ (決着後の報酬メッセージ) はタップでマップへ戻る
-      if (b.phase === 'result') {
-        battleRef.current = null;
-        setBattle(null);
-        flushScenarioNotices();
-        return;
-      }
-      // agent/did は決着の確定処理 (レコード/XP) だけに要るので、ここでは要求しない。
-      // 継戦のタップ送りまで塞ぐと、稀にセッションが切れた時にメッセージが送れず詰む。
-      if (b.phase !== 'message') return;
+  const show = useCallback((b: WorldBattle) => { battleRef.current = b; setBattle(b); }, [battleRef]);
+  /** 戦闘を閉じてマップへ戻る。 */
+  const close = useCallback(() => {
+    battleRef.current = null;
+    setBattle(null);
+    flushScenarioNotices();
+  }, [battleRef, flushScenarioNotices]);
+
+  /** 決着を画面の側 (位置・HP/MP・在庫・パワー・経験値) に写し、報酬や負けの説明の行を返す。1 つの決着で 1 回だけ呼ぶ。 */
+  const settle = useCallback(
+    (b: WorldBattle): string[] => {
       const next = b.state;
-      // 開幕メッセージ (turn 0 = 開幕専用。resolveTurn は turn を必ず +1 するので決着は
-      // 常に turn>=1) と継戦は入力フェーズへ戻すだけ
-      if (next.turn === 0 || next.outcome === 'ongoing') {
-        const back = { ...b, phase: 'input' as BattlePhase };
-        battleRef.current = back;
-        setBattle(back);
-        return;
-      }
       // 決着: 報酬は**サーバーが権威 state に確定済み** (onBattleCommand の serverTurn が返した
       // awarded)。ここではクライアント表示を更新するだけ = 一切 XP/パワー/素材を書かない (改造不可)。
       const awarded = b.awarded ?? {};
@@ -169,7 +166,7 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
           const { mapId, ...rest } = s;
           return { ...rest, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y, lastTown: resultPos } : mapId ? { mapId } : {}) };
         });
-        if (resultPos) { const t = townAt(resultPos.x, resultPos.y); setNotice(t ? `気がつくと「${t.name}」に運ばれていた…` : '気がつくと街に運ばれていた…'); }
+        setNotice(null); // どこへ運ばれたかは、このあと窓で言う
       } else {
         setWs((s) => (s ? { ...s, hp: b.resultCarryHp ?? null, mp: b.resultCarryMp ?? null, ...(resultPos ? { x: resultPos.x, y: resultPos.y } : {}) } : s));
       }
@@ -208,19 +205,52 @@ export function useWorldBattle({ agent, setQuest, flagsRef, pendingNoticesRef, f
         if (arch && didRef.current) bumpJobXp(didRef.current, arch, awarded.xp);
       }
       const loseTown = next.outcome === 'lose' && !scripted && b.resultPos ? townAt(b.resultPos.x, b.resultPos.y) : null;
-      const resultLines = battleResultLines(awarded, next.outcome, loseTown?.name ?? null, scripted);
-      if (resultLines.length === 0) {
-        battleRef.current = null;
-        setBattle(null);
-        flushScenarioNotices();
-      } else {
-        const done = { ...b, state: next, busy: false, phase: 'result' as BattlePhase, resultLines };
-        battleRef.current = done;
-        setBattle(done);
-      }
+      return battleResultLines(awarded, next.outcome, loseTown?.name ?? null, scripted);
     },
-    [scheduleSave, archetypeRef, battleRef, didRef, flushScenarioNotices, materialsRef, setFeatherStock, setHerbStock, setMaterialsView, setNotice, setServerPower, setTonicStock, setWs, tokenRef, onPieces, setParty],
+    [scheduleSave, archetypeRef, didRef, materialsRef, setFeatherStock, setHerbStock, setMaterialsView, setNotice, setServerPower, setTonicStock, setWs, tokenRef, onPieces, setParty],
   );
 
-  return { battle, setBattle, battleRef, onBattleCommand, onMessageAdvance };
+  // メッセージ窓のタップ送り。開幕/継戦は入力へ、決着は確定処理してリザルトへ。
+  const onMessageAdvance = useCallback(
+    async () => {
+      const b = battleRef.current;
+      if (!b || b.busy || b.defeat) return; // 負けた場面は onDefeatStep が進める
+      // result フェーズ (決着後の報酬メッセージ) はタップでマップへ戻る
+      if (b.phase === 'result') {
+        close();
+        return;
+      }
+      // agent/did は決着の確定処理 (レコード/XP) だけに要るので、ここでは要求しない。
+      // 継戦のタップ送りまで塞ぐと、稀にセッションが切れた時にメッセージが送れず詰む。
+      if (b.phase !== 'message') return;
+      const next = b.state;
+      // 開幕メッセージ (turn 0 = 開幕専用。resolveTurn は turn を必ず +1 するので決着は
+      // 常に turn>=1) と継戦は入力フェーズへ戻すだけ
+      if (next.turn === 0 || next.outcome === 'ongoing') {
+        const back = { ...b, phase: 'input' as BattlePhase };
+        battleRef.current = back;
+        setBattle(back);
+        return;
+      }
+      // 負け: 敵が見えているうちは説明を出さない。暗くなりきってから settle する (D-DEFEAT-001)。
+      if (next.outcome === 'lose') { show({ ...b, defeat: 'dark' }); return; }
+      const resultLines = settle(b);
+      if (resultLines.length === 0) close();
+      else show({ ...b, state: next, busy: false, phase: 'result' as BattlePhase, resultLines });
+    },
+    [battleRef, close, show, settle],
+  );
+
+  /** 負けた場面を 1 段進める (D-DEFEAT-001)。from がいまの段でなければ何もしない (タイマーの二重で進めない)。 */
+  const onDefeatStep = useCallback((from: DefeatStage) => {
+    const b = battleRef.current;
+    if (!b || b.defeat !== from) return;
+    const scripted = b.state.story?.scripted === true;
+    if (from === 'dark') show({ ...b, phase: 'result', resultLines: settle(b), defeat: scripted ? 'black' : 'light' });
+    else if (from === 'black') show({ ...b, defeat: 'light' });
+    else if (from === 'light' && !scripted) show({ ...b, defeat: 'talk' });
+    else close();
+  }, [battleRef, close, settle, show]);
+
+  return { battle, setBattle, battleRef, onBattleCommand, onMessageAdvance, onDefeatStep };
 }
