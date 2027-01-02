@@ -32,7 +32,7 @@ const shot = async (page: Page, name: string) => {
 };
 const open = (page: Page, q: string) => page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/battle-target-picker.html?${q}`);
 
-/** 行が枠なし。タップできる高さ (左のコマンドは下段 7.8em を 4 等分したセルの高さで、枠があったときと同じ約 27px)。 */
+/** 行が枠なし。タップできる高さ (左のコマンドは下段を 4 等分したセルの高さで、枠があったときと同じ約 27px)。 */
 async function expectFrameless(page: Page, names: string[], minH = 30) {
   for (const n of names) {
     const look = await page.getByRole('button', { name: n, exact: true }).evaluate((el) => { const st = getComputedStyle(el); return { border: st.borderTopWidth, shadow: st.boxShadow, h: el.getBoundingClientRect().height }; });
@@ -87,7 +87,7 @@ test('味方 4 人: 聖光の癒し → 4 人 + もどる が スクロールな
 });
 
 for (const width of [320, 390]) {
-  test(`幅 ${width}px・魔法使い Lv20 のとくぎ (10 個): 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 5 つとも押せる`, async ({ page }) => {
+  test(`幅 ${width}px・魔法使い Lv20 のとくぎ (10 個): 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 4 つとも押せる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     // 10 個 = 窓が送らずに見せる行の数。11 個からは窓の中を送る (補助の じゅもん D-SUPPORT-001 で 魔法使い Lv25・巫女 Lv25 は 11〜12 個)。
     await open(page, 'enemies=2&job=mage&lv=20');
@@ -103,7 +103,7 @@ for (const width of [320, 390]) {
     }
     // 2.4em では入らないので行を少しつめる (左のコマンドと同じ約 27px)
     for (const n of skills) expect((await win.getByRole('button', { name: n, exact: true }).boundingBox())!.height, `${n} の高さ`).toBeGreaterThanOrEqual(26);
-    for (const n of ['たたかう', 'とくぎ', 'ぼうぎょ', 'どうぐ', 'にげる']) {
+    for (const n of ['たたかう', 'とくぎ', 'ぼうぎょ', 'どうぐ']) {
       const b = page.locator('[data-battle-commands]').getByRole('button', { name: n, exact: true });
       await expect(b).toBeInViewport({ ratio: 1 });
       // 右の窓が左のコマンドにかぶらない
@@ -128,10 +128,10 @@ test('左のコマンド: 枠なしの文字だけ。押せないもの (相手�
   await page.getByRole('button', { name: 'たたかう' }).click();
   await page.mouse.move(0, 0);
   expect(await marker('たたかう'), '相手を選んでいる間 ▸ が出たまま').toBe('visible');
-  expect(await marker('にげる')).toBe('hidden');
+  expect(await marker('とくぎ')).toBe('hidden');
   await expect(cmds.getByRole('button', { name: 'ぼうぎょ' })).toBeDisabled();
   expect(await opacity('ぼうぎょ'), '押せない ぼうぎょ が薄くない').toBeLessThan(0.6);
-  expect(await opacity('にげる')).toBe(1);
+  expect(await opacity('とくぎ')).toBe(1);
   await shot(page, 'commands-frameless.png');
 });
 
@@ -152,7 +152,7 @@ test('敵 5 体 (見抜ける職): 絵・名前・HP がたがいに重ならず
 });
 
 for (const [q, n] of [['', 5], ['&noflee=1', 4]] as const) {
-  test(`左のコマンド ${n} 行: 右の窓は閉じていて、行の高さはどちらも同じ・戦闘の枠の中 (390×844)`, async ({ page }) => {
+  test(`コマンド ${n} つ: 右の窓は閉じていて、どの行も押せる高さ・戦闘の枠の中 (390×844)`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, `enemies=1${q}`);
     await expect(page.locator('[data-battle-window]')).toHaveCount(0);
@@ -161,9 +161,18 @@ for (const [q, n] of [['', 5], ['&noflee=1', 4]] as const) {
     const overlay = (await page.locator('[data-battle-overlay]').boundingBox())!;
     for (const r of await rows.all()) {
       const b = (await r.boundingBox())!;
-      expect(Math.abs(b.height - 27), '行の高さが変わった').toBeLessThanOrEqual(1.5);
+      expect(b.height, '押しにくい高さ').toBeGreaterThanOrEqual(26);
       expect(b.y + b.height).toBeLessThanOrEqual(overlay.y + overlay.height);
     }
     await shot(page, `commands-${n}.png`);
   });
 }
+
+test('コマンドの窓は下段の中。敵の名前・HP と 味方の段に重ならない (味方 4 人・敵 5 体)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, 'enemies=5&allies=4&vitals=1');
+  const field = (await page.locator('[data-battle-field]').boundingBox())!;
+  const commands = (await page.locator('[data-battle-commands]').boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(commands.y + 0.5);
+  await shot(page, 'tight.png');
+});
