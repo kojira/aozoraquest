@@ -84,6 +84,32 @@ describe('BGM と効果音 (D-SOUND-001)', () => {
     expect(fake.audibleGain(fake.sounds()[0]!)).toBeGreaterThan(0);
   });
 
+  it('温泉 (D-ONSEN-001): 鹿威しは続けて入っても重ならない。BGM は場面のあいだだけ下がり、声が終わっても戻らず、上がると戻る', () => {
+    soundPlayer.setScene('field');
+    tap();
+    const bgm = loops()[0]!;
+    const before = fake.audibleGain(bgm);
+    soundPlayer.quietBgm(true);
+    expect(fake.audibleGain(bgm)).toBeLessThan(before * 0.2);
+    soundPlayer.playSe('shishiodoshi');
+    soundPlayer.playSe('shishiodoshi'); // 開発時の二重 mount
+    const shots = () => fake.sounds().filter((n) => !n.loop);
+    const ringing = () => shots().filter((n) => !n.stopped);
+    expect(ringing()).toHaveLength(1);
+    const first = ringing()[0]!;
+    const later = performance.now() + 1000; // 余韻のうちに入り直した
+    vi.spyOn(performance, 'now').mockReturnValue(later);
+    soundPlayer.playSe('shishiodoshi');
+    vi.mocked(performance.now).mockRestore();
+    expect(first.stopped).toBe(true);
+    expect(ringing()).toHaveLength(1);
+    soundPlayer.playJingle('levelup');
+    shots().at(-1)!.onended?.();
+    expect(fake.audibleGain(bgm)).toBeLessThan(before * 0.2);
+    soundPlayer.quietBgm(false);
+    expect(fake.audibleGain(bgm)).toBeCloseTo(before);
+  });
+
   it('ミュートすると BGM・効果音・声のどれも聞こえない。声の設定は変えない。外すと戻る', () => {
     localStorage.setItem('aozoraquest:voice', 'on');
     soundPlayer.setScene('field');
