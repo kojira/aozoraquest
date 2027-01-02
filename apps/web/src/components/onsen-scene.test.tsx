@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 温泉 (D-ONSEN-001): 「はい」→ 回復が確かになってから場面 → タップで上がる → 操作に戻る。
- * 音は場面につき 1 回で、BGM は上がったとき・途中で画面を離れたときに戻る。
+ * 鹿威しは湯でゆっくりしている時に 1 回で、BGM は上がったとき・途中で画面を離れたときに戻る。
  */
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,7 @@ function World() {
   now = { talkOpen: () => !!inn.innTalkRef.current, busy: () => moveBusyRef.current, hp: () => wsRef.current?.hp, party: () => party, fresh: () => fresh.current };
   return <><button onClick={() => inn.openInn(ONSEN)}>湯船へ</button>{inn.innTalk && <InnScene talk={inn.innTalk} busy={inn.innBusy} choices={inn.innChoices} members={MEMBERS} avatarUrl={null} onDone={inn.innDone} />}</>;
 }
+const reduceMotion = (on: boolean) => vi.stubGlobal('matchMedia', () => ({ matches: on }));
 const scene = () => document.querySelector('[data-onsen-scene]');
 const tap = () => fireEvent.click(screen.getByRole('dialog'));
 const ask = () => { fireEvent.click(screen.getByText('湯船へ')); };
@@ -44,12 +45,12 @@ const readAll = () => { const said: string[] = []; for (let i = 0; i < 9 && scre
 describe('温泉の場面 (D-ONSEN-001)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    reduceMotion(true);
     render(<World />);
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); rest.mockReset(); });
 
-  it('はい → 場面 (倒れた仲間はいない) → 上がると操作に戻る。二重タップでも休むのは 1 回、音も 1 回', async () => {
+  it('はい → 場面 (倒れた仲間はいない) → 上がると操作に戻る。二重タップでも休むのは 1 回', async () => {
     let answer!: (v: unknown) => void;
     rest.mockReturnValue(new Promise((r) => { answer = r; }));
     ask();
@@ -69,9 +70,36 @@ describe('温泉の場面 (D-ONSEN-001)', () => {
     act(() => { vi.runAllTimers(); });
     expect(scene()).toBeNull();
     expect([now.talkOpen(), now.busy(), now.fresh()]).toEqual([false, false, true]);
-    expect(sound.playSe.mock.calls).toEqual([['confirm'], ['shishiodoshi']]);
     expect(sound.playJingle).not.toHaveBeenCalled();
     expect(sound.quietBgm.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it.each([['ふつう', false], ['動きを減らす設定', true]])('鹿威しは場面が出た直後には鳴らず、3.5 秒で 1 回だけ鳴る (%s)', async (_name, still) => {
+    rest.mockResolvedValue({ inn: { paid: 0, power: 4, rested: true } });
+    ask(); reduceMotion(still); await yes();
+    act(() => { vi.advanceTimersByTime(3499); });
+    expect(sound.playSe).not.toHaveBeenCalledWith('shishiodoshi');
+    expect(sound.quietBgm.mock.calls).toEqual([[true]]); // 鳴るまでも静か
+    act(() => { vi.advanceTimersByTime(1); });
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(sound.playSe.mock.calls.filter(([id]) => id === 'shishiodoshi')).toHaveLength(1);
+    readAll();
+    act(() => { vi.advanceTimersByTime(1200); });
+    expect([scene(), now.talkOpen(), now.busy()]).toEqual([null, false, false]);
+    expect(sound.quietBgm).toHaveBeenLastCalledWith(false);
+  });
+
+  it('鳴る前に上がったら、湯気が引くあいだに 3.5 秒を過ぎても鳴らない', async () => {
+    rest.mockResolvedValue({ inn: { paid: 0, power: 4, rested: true } });
+    ask(); reduceMotion(false); await yes();
+    act(() => { vi.advanceTimersByTime(3000); });
+    readAll();
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(scene()).not.toBeNull(); // 湯気が引いている途中
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(scene()).toBeNull();
+    expect(sound.playSe).not.toHaveBeenCalledWith('shishiodoshi');
+    expect(sound.quietBgm).toHaveBeenLastCalledWith(false);
   });
 
   it('満タンでも場面は出る。回復したとは言わない', async () => {
