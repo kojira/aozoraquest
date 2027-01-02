@@ -66,5 +66,5 @@ export interface Vitals {
  *  立ったとき 1 回だけ操作を思い出させる。一度メニューを開くと消える。 */
 export const MENU_HINT_DONE_KEY = 'aq-world-menu-hint-done';
 
-/** ボスなどストーリー専用の敵は、体力を見抜ける職にも残り HP を「？」にする (D-BOSSHP-001)。 */
-export const hidesHp = (monsterId: string): boolean => !!MONSTERS_BY_ID[monsterId]?.storyOnly;
+/** ボスなどストーリー専用の敵。絵の下に名前を出さず (D-BOSSNAME-001)、体力を見抜ける職にも残り HP を「？」にする (D-BOSSHP-001)。 */
+export const isBossFoe = (monsterId: string): boolean => !!MONSTERS_BY_ID[monsterId]?.storyOnly;
