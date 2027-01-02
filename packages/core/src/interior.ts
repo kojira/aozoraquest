@@ -23,7 +23,7 @@
  */
 import type { Terrain } from './world.js';
 import { isWalkable } from './world.js';
-import { BASE_PALETTE, partWalkable as worldPartWalkable, worldParts, type WorldPart } from './world-map.js';
+import { BASE_PALETTE, partWalkable as worldPartWalkable, type WorldPart } from './world-map.js';
 import { assertItemRequirements, isFlagName, itemsSatisfied, type ItemRequirement } from './scenario.js';
 import { ITEMS } from './battle.js';
 import { townAt } from './world.js';
@@ -48,8 +48,9 @@ export interface InteriorMap {
   /** パーツ表。省略時はフィールドのパーツ表を使う (絵と通行判定を共用する)。 */
   parts?: WorldPart[];
   /**
-   * **外側の絵** (D-CASTLE-002)。マップの範囲外のマスに描くパーツの番号 (`parts`、無ければフィールドのパーツ表)。
-   * 歩けないパーツだけ。省略 = 山。見た目だけで、範囲外が歩けないことと `exitTo` は変わらない。
+   * **外側の絵** (D-CASTLE-002)。マップの範囲外のマスに描く `parts` の番号。歩けないパーツだけ。
+   * 専用の `parts` を持つマップだけで使える (共通パーツを指すと、地図の変更で内部マップ全体が検証に落ちる)。
+   * 省略 = 山。見た目だけで、範囲外が歩けないことと `exitTo` は変わらない。
    */
   outside?: number;
   /** 遭遇の危険度 tier。**省略 = 敵が出ない** (街の中・城の広間)。 */
@@ -164,6 +165,9 @@ export function setInteriors(list: readonly InteriorMap[] | null, gateList: read
     }
     if (m.encounterTier !== undefined && (!Number.isInteger(m.encounterTier) || m.encounterTier < 1 || m.encounterTier > 8)) {
       throw new InteriorError(`${where}: 危険度は 1〜8 (省略で敵が出ない)`);
+    }
+    if (m.outside !== undefined && !m.parts) {
+      throw new InteriorError(`${where}: 外側の絵は、専用のパーツ (parts) を持つマップだけで使える。共通パーツのマップでは指定を消す`);
     }
     if (m.outside !== undefined && !isInteriorOutsidePart(m, m.outside)) {
       throw new InteriorError(`${where}: 外側の絵は、このマップの歩けないパーツの番号で指定する (${String(m.outside)})`);
@@ -405,7 +409,7 @@ export function isInterior(mapId: string | undefined): boolean {
 
 /** 外側の絵に選べるパーツか (D-CASTLE-002)。保存の検証と管理画面の選択肢が共有する。 */
 export function isInteriorOutsidePart(map: Pick<InteriorMap, 'parts'>, index: number): boolean {
-  const part = Number.isInteger(index) ? (map.parts ?? worldParts())[index] : undefined;
+  const part = Number.isInteger(index) ? map.parts?.[index] : undefined;
   return !!part && !(part.walkable ?? isWalkable(part.terrain as Terrain));
 }
 
@@ -419,9 +423,7 @@ export function interiorPartAt(map: InteriorMap, x: number, y: number): number |
 export function interiorTerrainAt(map: InteriorMap, x: number, y: number): Terrain {
   const idx = interiorPartAt(map, x, y);
   if (idx === undefined) return 'mountain'; // 範囲外は壁扱い (歩けない地形)
-  const outside = x < 0 || y < 0 || x >= map.size || y >= map.size;
-  // 範囲内は、共通パーツの増設ぶん (8 番以降) を今までどおり平地として扱う。外側だけフィールドの表も引く。
-  const part = (map.parts ?? (outside ? worldParts() : undefined))?.[idx];
+  const part = map.parts?.[idx];
   return (part?.terrain ?? BASE_PALETTE[idx] ?? 'plains') as Terrain;
 }
 
