@@ -25,6 +25,10 @@ export function battleResultLines(
   for (const d of lost) lostCounts.set(d, (lostCounts.get(d) ?? 0) + 1);
   const nameOf = (id: string) => withCharacterNames(ITEMS[id]?.name ?? id);
   const resultLines: string[] = [];
+  // 負けは、地図へ移ったあとの窓で 1 行ずつ送る (D-DEFEAT-001)。どこにいるかを最初に言う。
+  if (outcome === 'lose') {
+    resultLines.push(loseTownName ? `倒れてしまった…気がつくと「${loseTownName}」で手当てされていた。` : '倒れてしまった…気がつくと街で手当てされていた。');
+  }
   // **パワー不足で報酬が出なかったことを必ず言う**。
   // 黙って何も起きないと「経験値が入ったように見えて実は入っていない」になる。
   if (awarded.unrewarded) {
@@ -40,10 +44,8 @@ export function battleResultLines(
   const gearName = (id: string) => withCharacterNames(EQUIPMENT_BY_ID[id]?.name ?? id);
   for (const id of awarded.gearDrops ?? []) resultLines.push(`なんと！ ${gearName(id)}を手に入れた！`);
   for (const id of awarded.gearDropsLost ?? []) resultLines.push(`もちものがいっぱいで、${gearName(id)}を持ちかえれなかった…`);
-  for (const [id, n] of lostCounts) resultLines.push(`${nameOf(id)}${n > 1 ? ` ×${n}` : ''}を落としてしまった…`);
-  if (outcome === 'lose') {
-    resultLines.push(loseTownName ? `倒れてしまった…気がつくと「${loseTownName}」で手当てされていた。` : '倒れてしまった…気がつくと街で手当てされていた。');
-  }
+  // 落とした物は 1 行にまとめる (1 品 1 行だと、送る回数が品の数だけ増える)。
+  if (lostCounts.size) resultLines.push(`${[...lostCounts].map(([id, n]) => `${nameOf(id)}${n > 1 ? ` ×${n}` : ''}`).join('、')}を落としてしまった…`);
   // 敵に逃げられた: 悔しさを一言で残す (無言でマップへ戻さない)。
   if (outcome === 'monster-fled') resultLines.push('相手に逃げられてしまった…');
   // レベルアップは**最後**に出す。DQ は「経験値 → アイテム → レベルアップ」の順で、

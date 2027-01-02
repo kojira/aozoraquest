@@ -1,0 +1,19 @@
+/* 負けた場面の暗転 (D-DEFEAT-001)。時間は components/defeat-scene.tsx と一致させる。
+   画面全体を覆い、演出中のタップも受け止める (戦闘の送り面 900 と footer より上)。 */
+.defeat-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+}
+/* 真っ暗なまま話す: 会話の送り面 (900) より下。 */
+.defeat-scene-black { z-index: 899; }
+.defeat-scene-dark { animation: defeat-dark 700ms ease-in both; }
+.defeat-scene-light { animation: defeat-dark 700ms ease-out reverse both; }
+@keyframes defeat-dark {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .defeat-scene-dark, .defeat-scene-light { animation-duration: 1ms; }
+}

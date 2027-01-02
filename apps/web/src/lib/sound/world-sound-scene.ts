@@ -15,6 +15,8 @@ export interface WorldSoundBattle {
   state: Pick<BattleState, 'monsterId' | 'outcome' | 'story'> & Partial<Pick<BattleState, 'lastEvents'>>;
   /** 表示中の行の変身の段 (戦闘の画面が知らせる)。変身のターンでまだ無ければ、変身の前。 */
   stage?: TransformStage | null | undefined;
+  /** 負けた場面の段 (D-DEFEAT-001)。 */
+  defeat?: 'dark' | 'black' | 'light' | 'talk' | undefined;
   awarded?: { leveledUp?: unknown; allyLeveledUp?: readonly unknown[] } | undefined;
 }
 
@@ -45,6 +47,7 @@ export interface WorldSoundPlace {
 export function worldSound({ loaded, battle, indoors, tier, opening, casino }: WorldSoundPlace): WorldSound {
   if (!loaded) return { scene: null, jingle: null };
   if (!battle) return { scene: opening ? 'title' : casino ? 'casino' : indoors ? 'town' : fieldSong(tier), jingle: null };
+  if (battle.defeat === 'dark') return { scene: null, jingle: null, fade: { out: 0.6, in: 0 } }; // 暗くなるあいだに曲が消え、暗くなってから defeat
   if (battle.phase === 'result') {
     if (battle.state.outcome === 'lose') return { scene: null, jingle: { id: 'defeat', key: `${battle.battleId}:defeat` } };
     const up = !!battle.awarded?.leveledUp || !!battle.awarded?.allyLeveledUp?.length;

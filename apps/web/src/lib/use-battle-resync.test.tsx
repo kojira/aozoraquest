@@ -116,8 +116,46 @@ describe('戦闘の読み直し (#1006)', () => {
     turn.mockResolvedValueOnce({ state: { ...bs(3), outcome, ...(story ? { story } : {}) }, events: [], outcome, awarded: {}, materials: {}, position, token: 'tk' });
     await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
     await act(async () => { await hook.result.current.b.onMessageAdvance(); });
+    await act(async () => { hook.result.current.b.onDefeatStep('dark'); }); // 負けは暗くなりきってから場所が替わる (勝ちでは何もしない)
     expect(ws()).toMatchObject(position);
     expect(ws()!.mapId).toBe(mapId);
+  });
+
+  it('負けた場面 (D-DEFEAT-001): 暗くなりきるまで場所も説明も出さず、明るくなってから説明、読み終えたら閉じる', async () => {
+    const { hook, start, ws, setServerPower } = setup({ ...WS, mapId: 'kamen-peak' });
+    const b = () => hook.result.current.b;
+    await start(2);
+    turn.mockResolvedValueOnce({ state: { ...bs(3), outcome: 'lose' }, events: [], outcome: 'lose', awarded: { powerSpent: 1 }, materials: {}, position: { x: 562, y: 426 }, token: 'tk' });
+    await act(async () => { b().onBattleCommand('attack'); });
+    await act(async () => { await b().onMessageAdvance(); });
+    expect(b().battle).toMatchObject({ phase: 'message', defeat: 'dark' });
+    expect(b().battle!.resultLines).toBeUndefined();
+    expect(ws()!.mapId).toBe('kamen-peak');
+    await act(async () => { await b().onMessageAdvance(); }); // 暗くなる間の連打では進まない
+    expect(b().battle!.defeat).toBe('dark');
+    await act(async () => { b().onDefeatStep('dark'); b().onDefeatStep('dark'); });
+    expect(b().battle).toMatchObject({ defeat: 'light', resultLines: [expect.stringContaining('手当てされていた')] });
+    expect(setServerPower).toHaveBeenCalledTimes(1);
+    expect(ws()).toMatchObject({ x: 562, y: 426 });
+    await act(async () => { b().onDefeatStep('light'); });
+    expect(b().battle!.defeat).toBe('talk');
+    await act(async () => { b().onDefeatStep('talk'); });
+    expect(b().battle).toBeNull();
+  });
+
+  it('台本負けは、真っ暗なまま 1 行 → 明るくなって終わる', async () => {
+    const { hook, start } = setup();
+    const b = () => hook.result.current.b;
+    await start(2);
+    turn.mockResolvedValueOnce({ state: { ...bs(3), outcome: 'lose', story: { scripted: true } }, events: [], outcome: 'lose', awarded: {}, materials: {} });
+    await act(async () => { b().onBattleCommand('attack'); });
+    await act(async () => { await b().onMessageAdvance(); });
+    await act(async () => { b().onDefeatStep('dark'); });
+    expect(b().battle).toMatchObject({ defeat: 'black', resultLines: ['目の前が暗くなった……。'] });
+    await act(async () => { b().onDefeatStep('black'); });
+    expect(b().battle!.defeat).toBe('light');
+    await act(async () => { b().onDefeatStep('light'); });
+    expect(b().battle).toBeNull();
   });
 
   it('内部マップの敗北で帰還先が届かなければ、場所も地図もそのままにする (町の名前も出さない)', async () => {
@@ -126,6 +164,7 @@ describe('戦闘の読み直し (#1006)', () => {
     turn.mockResolvedValueOnce({ state: { ...bs(3), outcome: 'lose' }, events: [], outcome: 'lose', awarded: {}, materials: {} });
     await act(async () => { hook.result.current.b.onBattleCommand('attack'); });
     await act(async () => { await hook.result.current.b.onMessageAdvance(); });
+    await act(async () => { hook.result.current.b.onDefeatStep('dark'); });
     expect(ws()).toMatchObject({ x: WS.x, y: WS.y, mapId: 'kamen-peak' });
     expect(notices.filter((n) => n?.includes('運ばれていた'))).toEqual([]);
   });
