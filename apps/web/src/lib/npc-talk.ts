@@ -1,4 +1,4 @@
-import { gameQuestsByNpc, itemsSatisfied, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
+import { gameQuestsByNpc, questUnlocked, type GameQuestDef, type NpcDef } from '@aozoraquest/core';
 import type { DialogueChoice, DialogueLine } from '@/lib/dialogue';
 import type { QuestState } from '@/lib/game-quest';
 import type { ScenarioMessage } from '@/lib/world-server';
@@ -36,5 +36,5 @@ export function npcQuestCandidates(
   return gameQuestsByNpc(npcId).filter(q =>
     quest.activeQuests.some(a => a.id === q.id)
     || (quest.done.includes(q.id) ? includeDone
-      : (q.requireFlags ?? []).every(f => flags.includes(f)) && itemsSatisfied(q.requireItems, materials)));
+      : questUnlocked(q, flags, materials)));
 }

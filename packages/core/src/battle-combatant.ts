@@ -45,6 +45,8 @@ export interface Combatant {
   lastAoe?: boolean;
   /** ボスの型の位置 (D-ENDGAME-001。サーバーだけが持ち、画面へは送らない)。 */
   pattern?: import('./battle-boss-pattern.js').PatternCursor;
+  /** だいじなもの に反応した。sealable の手を もう使わない (D-BOSSITEM-001)。 */
+  sealed?: true;
   /** drain の前ぶれのあとに、弱点の属性で受けた量。 */
   weakDmg?: number;
   /** ぼうぎょの余韻 (残りターン数)。>0 の間は回避 +guardFocusDodge。

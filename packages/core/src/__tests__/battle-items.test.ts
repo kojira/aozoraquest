@@ -133,9 +133,6 @@ describe('戦闘のどうぐ (D-ITEM-001)', () => {
 describe('どうぐの検証 (validateItems)', () => {
   const bad = (it: Partial<ItemDefData>) => () => withItems([{ id: 'bad', name: 'わるいどうぐ', ...it }]);
 
-  it('battle と key は同時に付けられない', () => {
-    expect(bad({ key: true, battle: NEMURI.battle! })).toThrow(/key/);
-  });
   it('やくそう・そらのしずくは専用のコマンドで使うので、battle を付けられない (同じ手持ちを二重に使えないように)', () => {
     for (const id of ['herb', 'sky-dew']) {
       const items = activeItems().map((x) => (x.id === id ? { ...x, battle: NEMURI.battle! } : x));

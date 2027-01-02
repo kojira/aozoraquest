@@ -301,6 +301,15 @@ describe('シナリオ連動 (#545)', () => {
     setGameQuests([DEFEAT_Q, COLLECT_Q]);
   });
 
+  it('notFlags のどれかが立ったクエストは もう受けられない。受注中なら続けられる (D-BOSSITEM-001)', async () => {
+    setGameQuests([{ ...DEFEAT_Q, notFlags: ['over'] }, COLLECT_Q]);
+    globalThis.fetch = statefulPds(stateAt({ flags: ['over'] })).fn;
+    await expect(handleQuestAccept(await makeEnv(), DID, 'q-defeat', NOW)).rejects.toMatchObject({ code: 'locked' });
+    globalThis.fetch = statefulPds(stateAt({ flags: ['over'], activeQuests: [{ id: 'q-defeat', progress: 2 }] })).fn;
+    expect((await handleQuestComplete(await makeEnv(), DID, 'q-defeat', NOW)).questsDone).toContain('q-defeat');
+    setGameQuests([DEFEAT_Q, COLLECT_Q]);
+  });
+
   it('達成の応答に演出付きの scenarioMessages を返す (D-STORY-007)', async () => {
     setScenario([{ id: 'e1', title: '引き', when: [{ kind: 'questDone', questId: 'q-defeat' }], setFlags: ['ch1'], notice: 'そらが ひかった', effects: [{ kind: 'tint', color: 'red' }] }]);
     globalThis.fetch = statefulPds(stateAt({ activeQuests: [{ id: 'q-defeat', progress: 2 }] })).fn;

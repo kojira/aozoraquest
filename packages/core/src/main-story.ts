@@ -13,8 +13,8 @@
  * サイドの依頼も多く入る。こちらは地図の案内だけに使う別の基準で、isMainQuest の意味は変えない。
  * (bond.ts に置くと bond → story-data → battle → bond の循環 import になるので別ファイル。)
  */
-import { gameQuestById, gameQuests, type GameQuestDef } from './quest-data.js';
-import { scenarioEvents, itemsSatisfied } from './scenario.js';
+import { gameQuestById, gameQuests, questUnlocked, type GameQuestDef } from './quest-data.js';
+import { scenarioEvents } from './scenario.js';
 import { fieldMonsters, placedItems, placedRewards, storyBattleById } from './story-data.js';
 import { allNpcs, type NpcDef } from './npc-data.js';
 import { allGates, interiorById } from './interior.js';
@@ -123,7 +123,7 @@ export function mainStorySteps(): MainStoryStep[] {
 export function nextMainQuest(p: StoryProgress): GameQuestDef | undefined {
   if (p.flags.includes(STORY_END_FLAG)) return undefined;
   const open = (q: GameQuestDef) => p.activeQuests.some((a) => a.id === q.id)
-    || ((q.requireFlags ?? []).every((f) => p.flags.includes(f)) && itemsSatisfied(q.requireItems, p.materials));
+    || questUnlocked(q, p.flags, p.materials);
   const held = ({ fact, count }: Need) => {
     const id = fact.slice(2);
     if (fact.startsWith('f:')) return p.flags.includes(id);

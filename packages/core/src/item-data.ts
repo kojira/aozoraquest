@@ -118,8 +118,12 @@ function validateItemShopAndBattle(it: ItemDefData): void {
   if (shopForbiddenDef(it) && (it.price !== undefined || it.shopTier !== undefined)) throw new ItemDataError(`${where}: 店に並ばない品 (生き返らせる・割合で回復・貴重なもの) に price・shopTier は付けられない`);
   if (it.battle === undefined) return;
   if (ITEMS_WITH_BATTLE_COMMAND.includes(it.id)) throw new ItemDataError(`${where}: 専用のコマンドで使う品に battle は付けられない`);
-  if (it.key) throw new ItemDataError(`${where}: だいじなもの (key) は戦闘で使えない`);
   const effects = it.battle?.effects;
+  if (it.key) {
+    // なくならない品なので、回復や攻撃が使い放題にならないよう効果は持たせない (D-BOSSITEM-001)。
+    if (!Array.isArray(effects) || effects.length > 0) throw new ItemDataError(`${where}: だいじなもの (key) の battle.effects は空にする`);
+    return;
+  }
   if (!Array.isArray(effects) || effects.length === 0) throw new ItemDataError(`${where}: battle.effects が空`);
   for (const e of effects) {
     const targets = e ? ITEM_EFFECT_TARGETS[e.kind] : undefined;

@@ -19,7 +19,7 @@
  */
 import { MONSTERS_BY_ID, ITEMS, isFleer } from './battle.js';
 import { allNpcs } from './npc-data.js';
-import { assertItemRequirements, isFlagName, type ItemRequirement } from './scenario.js';
+import { assertItemRequirements, isFlagName, itemsSatisfied, type ItemRequirement } from './scenario.js';
 import { characterTokenIssue } from './character-data.js';
 
 export class QuestDataError extends Error {}
@@ -48,6 +48,8 @@ export interface GameQuestDef {
   reward?: { power?: number; itemId?: string; count?: number; equipment?: string; choices?: string[] };
   /** **解禁フラグ** (#545)。すべて立つまでこのクエストは受注できない (NPC も依頼を話さない)。 */
   requireFlags?: string[];
+  /** どれかが立ったら もう受けられない (話が進んだあとに古い依頼を出さない。D-BOSSITEM-001)。受注中のものは続けられる。 */
+  notFlags?: string[];
   /** **解禁に要る持ち物** (#426)。フラグの代わりに「これを持っていたら受けられる」を書ける。 */
   requireItems?: ItemRequirement[];
   /** 受注した直後に始まる戦闘 (world.story の battles の id。D-STORY-009)。 */
@@ -129,6 +131,7 @@ export function validateGameQuests(list: readonly GameQuestDef[] | null): void {
         if (!isFlagName(f)) throw new QuestDataError(`${where}: 解禁フラグ名が不正 (${f})`);
       }
     }
+    if (q.notFlags !== undefined && (!Array.isArray(q.notFlags) || !q.notFlags.every(isFlagName))) throw new QuestDataError(`${where}: notFlags のフラグ名が不正`);
     assertItemRequirements(q.requireItems, where, (id) => !!ITEMS[id]);
     // 戦闘の実在は story の検証が見る (story はクエストより後に読み込まれる)。
     if (q.startBattle !== undefined && (typeof q.startBattle !== 'string' || q.startBattle.trim() === '')) throw new QuestDataError(`${where}: 受注後の戦闘 id が不正`);
@@ -153,10 +156,15 @@ export function validateGameQuests(list: readonly GameQuestDef[] | null): void {
   }
 }
 
+/** まだ受けていないクエストを受けられるか (解禁フラグ・notFlags・持ち物)。出す側 (web) と受ける側 (edge) が同じものを見る。 */
+export function questUnlocked(q: GameQuestDef, flags: readonly string[], materials: Readonly<Record<string, number>>): boolean {
+  return (q.requireFlags ?? []).every((f) => flags.includes(f)) && !(q.notFlags ?? []).some((f) => flags.includes(f)) && itemsSatisfied(q.requireItems, materials);
+}
+
 export function setGameQuests(list: readonly GameQuestDef[] | null): void {
   validateGameQuests(list);
   const next = list ?? [];
-  quests = next.map((q) => ({ ...q, intro: [...q.intro], done: [...q.done], ...(q.progress ? { progress: [...q.progress] } : {}), ...(q.requireFlags ? { requireFlags: [...q.requireFlags] } : {}), ...(q.requireItems ? { requireItems: q.requireItems.map((r) => ({ ...r })) } : {}), ...(q.reward ? { reward: { ...q.reward, ...(q.reward.choices ? { choices: [...q.reward.choices] } : {}) } } : {}) }));
+  quests = next.map((q) => ({ ...q, intro: [...q.intro], done: [...q.done], ...(q.progress ? { progress: [...q.progress] } : {}), ...(q.requireFlags ? { requireFlags: [...q.requireFlags] } : {}), ...(q.notFlags ? { notFlags: [...q.notFlags] } : {}), ...(q.requireItems ? { requireItems: q.requireItems.map((r) => ({ ...r })) } : {}), ...(q.reward ? { reward: { ...q.reward, ...(q.reward.choices ? { choices: [...q.reward.choices] } : {}) } } : {}) }));
   byId = new Map(quests.map((q) => [q.id, q]));
   byNpc = new Map();
   for (const q of quests) byNpc.set(q.npcId, [...(byNpc.get(q.npcId) ?? []), q]);
