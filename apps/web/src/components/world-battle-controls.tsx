@@ -12,7 +12,7 @@ import { SkillFxLayer } from './skill-fx-layer';
 import { battleLineFx } from '@/lib/battle-fx/line-fx';
 import { BattleTargetPicker, downedAllies, livingAllies, needsAllyTarget, needsTarget } from './battle-target-picker';
 import { soundPlayer } from '@/lib/sound/sound-player';
-import { hidesHp } from '@/lib/world-view';
+import { isBossFoe } from '@/lib/world-view';
 import { battleLineSe } from '@/lib/sound/battle-line-se';
 import type { SeId } from '@/lib/sound/se';
 
@@ -390,22 +390,24 @@ function BattleFieldEnemy({ state, monsterHp, showEnemyVitals, defeated, art }: 
   art: ReactNode;
 }) {
   const monsterDef = MONSTERS_BY_ID[state.monsterId];
+  const boss = isBossFoe(state.monsterId);
   return (
     <div style={{ textAlign: 'center', ...(art ? {} : { marginTop: 'auto' }) }}>
       {art}
-      {/* **名前はどの職でも出す。** 以前は右ペインに出していたが、そこをとくぎ一覧にしたので
+      {/* **名前はどの職でも出す (ボスだけは出さない。D-BOSSNAME-001)。** 以前は右ペインに出していたが、そこをとくぎ一覧にしたので
           消えてしまい、体力を見抜ける 5 職 (sage/seer/miko/mage/ninja) 以外の 11 職では
           「あらわれた!」を送った後に敵の名前を確認する手段が無くなっていた。絵は species と
           tint の色違いが多く (いわのゴーレム / こけむしゴーレム 等)、絵だけでは判別できない。
           体力を見抜ける職は下の HpBar が名前も出すので、そちらに任せて二重に出さない。 */}
-      {!showEnemyVitals && !defeated && (
+      {!showEnemyVitals && !defeated && !boss && (
         <div style={{ fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, marginTop: '0.2em' }}>
           {state.monster.name}
         </div>
       )}
       {showEnemyVitals && !defeated && (
         <>
-          <HpBar name={state.monster.name} hp={monsterHp} maxHp={state.monster.maxHp} labelColor="#fff" secret={hidesHp(state.monsterId)} />
+          {boss ? <div style={{ marginTop: '0.3em', fontSize: '0.78em', color: '#fff', textShadow: TEXT_SHADOW, fontFamily: 'ui-monospace, monospace' }}>HP ？</div>
+            : <HpBar name={state.monster.name} hp={monsterHp} maxHp={state.monster.maxHp} labelColor="#fff" />}
           {/* ため/回復を使う敵は生の MP を「バー」で見せる (「あと何回」の答えは出さず、
               残量から尽きるタイミングを予想させる)。通常攻撃だけの敵は MP を使わないので
               出さない (混乱防止)。数値は出してよい (maxMp は遭遇ごとに分散 + 発動は確率
