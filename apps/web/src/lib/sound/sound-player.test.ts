@@ -110,6 +110,16 @@ describe('BGM と効果音 (D-SOUND-001)', () => {
     expect(fake.audibleGain(bgm)).toBeCloseTo(before);
   });
 
+  it.each(['se', 'muted'] as const)('温泉 (D-ONSEN-001): 鹿威しも音の設定を守る (%s)', (key) => {
+    tap();
+    setSoundSetting(key, key === 'muted');
+    soundPlayer.playSe('shishiodoshi');
+    expect(fake.sounds()).toHaveLength(0);
+    setSoundSetting(key, key !== 'muted');
+    soundPlayer.playSe('shishiodoshi');
+    expect(fake.sounds()).toHaveLength(1);
+  });
+
   it('ミュートすると BGM・効果音・声のどれも聞こえない。声の設定は変えない。外すと戻る', () => {
     localStorage.setItem('aozoraquest:voice', 'on');
     soundPlayer.setScene('field');
