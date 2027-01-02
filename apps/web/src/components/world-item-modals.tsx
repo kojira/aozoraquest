@@ -198,7 +198,7 @@ export function InventoryModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '0.85em', marginBottom: '0.6em' }}>
             {battleItems.map(([id, n]) => (
               <div key={id}>
-                {withCharacterNames(ITEMS[id]!.name)} <span style={{ color: 'var(--color-muted)' }}>×{n}</span>
+                {withCharacterNames(ITEMS[id]!.name)}{!ITEMS[id]!.key && <span style={{ color: 'var(--color-muted)' }}> ×{n}</span>}
                 {ITEMS[id]!.desc && <div style={{ fontSize: '0.85em', color: 'var(--color-muted)' }}>{ITEMS[id]!.desc}</div>}
               </div>
             ))}

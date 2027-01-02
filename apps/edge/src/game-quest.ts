@@ -9,7 +9,7 @@
  *   - talk: 相手の NPC の上下左右の隣にいること (署名済みの位置トークン、無ければ state の位置。D-STORY-009)
  * - 報酬のパワーは定義の値だけ。client は金額を送らない (サーバー権威)
  */
-import { allNpcs, gameQuestById, isGuildQuest, itemsSatisfied, MAX_QUEST_REWARD_POWER, rankAfterGuildReport, WORLD_MAP_ID, WORLD_SIZE, type HeroClass, type NpcDef } from '@aozoraquest/core';
+import { allNpcs, gameQuestById, isGuildQuest, questUnlocked, MAX_QUEST_REWARD_POWER, rankAfterGuildReport, WORLD_MAP_ID, WORLD_SIZE, type HeroClass, type NpcDef } from '@aozoraquest/core';
 import { questEquipmentReward } from './quest-equipment';
 import { readModifyWriteInPlace, type GameState, type GameStateEnv } from './game-state';
 import { verifyPosition, type PositionClaim } from './world-token';
@@ -70,10 +70,9 @@ export async function handleQuestAccept(
       if (cur.activeQuests.some(q => q.id === questId)) return cur; // duplicate: preserve progress even after losing required items
       // **解禁フラグ** (#545)。立っていないクエストはサーバーが受け付けない
       // (client が NPC の分岐を無視して直接 POST しても通らない)。
-      const need = def.requireFlags ?? [];
       // フラグと持ち物の**両方**を権威側で見る (#426)。client が NPC の分岐を無視して
       // 直接 POST しても通らない。
-      if (need.some((f) => !(cur.flags ?? []).includes(f)) || !itemsSatisfied(def.requireItems, cur.materials)) {
+      if (!questUnlocked(def, cur.flags ?? [], cur.materials)) {
         throw new GameQuestError('まだその頼まれごとは出ていない', 400, 'locked');
       }
       newlyAccepted = true;

@@ -152,6 +152,9 @@ export interface MonsterDef {
   chargedTarget?: MonsterMoveTarget;
   /** ボスの型 (D-ENDGAME-001)。HP の段ごとに 2〜3 通りの手の列。あれば ability より先に使い、MP は使わない。 */
   patternSets?: readonly import('./battle-boss-pattern.js').PatternSet[];
+  /** この だいじなもの を使われると、sealable の手を戦いの最後まで使えなくなる (D-BOSSITEM-001)。
+   *  text = 反応の 1 行、fizzle = 前ぶれを出したあとの手が不発になったときの 1 行。 */
+  itemReaction?: { itemId: string; text: string; fizzle: string };
   /** drain が止まる、前ぶれのあとに弱点で受けた量。 */
   drainBreak?: number;
   /** debuffer の技 (D-PARTY-002 §12a。最大 2 つ)。先頭から見て、まだ付いていない状態のものを使う。 */
@@ -221,7 +224,8 @@ export interface ItemDef {
   price?: { power: number; materials: number };
   /** この tier 以上の街の店に並ぶ。 */
   shopTier?: 1 | 2 | 3 | 4 | 5 | 6;
-  /** 戦闘で使えるどうぐ (1 回きりの MP のいらないとくぎ)。対象は effects の target から導く。 */
+  /** 戦闘で使えるどうぐ (1 回きりの MP のいらないとくぎ)。対象は effects の target から導く。
+   *  だいじなもの (key) は effects を空にする: なくならず、反応する敵 (MonsterDef.itemReaction) にだけ効く (D-BOSSITEM-001)。 */
   battle?: { effects: SkillEffect[] };
   /** カジノの景品 (D-CASINO-001)。店の品ぞろえ・置きアイテムには出せない (price・shopTier は付けられない)。 */
   casinoOnly?: boolean;

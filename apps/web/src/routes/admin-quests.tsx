@@ -371,6 +371,22 @@ export function AdminQuests() {
                 <Link to="/admin/scenario" style={{ fontSize: '0.85em' }}>シナリオ</Link>
               </span>
             ))}
+            {field('出さなくなるフラグ', (
+              <input
+                value={(current.notFlags ?? []).join(' ')}
+                placeholder="(なし) 空白区切り。どれかが立ったら もう受けられない"
+                onChange={(e) => {
+                  const flags = e.target.value.split(/\s+/).filter(Boolean);
+                  setList((xs) => xs.map((x) => {
+                    if (x.id !== current.id) return x;
+                    const { notFlags: _f, ...rest } = x;
+                    return flags.length ? { ...rest, notFlags: flags } : rest;
+                  }));
+                  setDirty(true);
+                }}
+                style={{ flex: 1, fontFamily: 'ui-monospace, monospace' }}
+              />
+            ))}
             {field('受注後の戦闘', (
               <input
                 value={current.startBattle ?? ''}

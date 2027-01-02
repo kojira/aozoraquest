@@ -177,7 +177,7 @@ export function AdminItems() {
                     setItems((xs) => xs.map((x, j) => {
                       if (j !== i) return x;
                       if (!on) { const { key: _k, ...rest } = x; return rest as ItemDefData; }
-                      return { ...x, key: true };
+                      return { ...x, key: true, ...(x.battle ? { battle: { effects: [] } } : {}) }; // だいじなもの は効果を持てない (D-BOSSITEM-001)
                     }));
                     setDirty(true);
                   }}
@@ -196,7 +196,7 @@ export function AdminItems() {
                     setItems((xs) => xs.map((x, j) => {
                       if (j !== i) return x;
                       if (!on) { const { battle: _b, ...rest } = x; return rest as ItemDefData; }
-                      return { ...x, battle: { effects: [{ kind: 'status', status: 'sleep', target: 'enemy', chance: 1, turns: 3 }] } };
+                      return { ...x, battle: { effects: x.key ? [] : [{ kind: 'status', status: 'sleep', target: 'enemy', chance: 1, turns: 3 }] } };
                     }));
                     setDirty(true);
                   }}
@@ -216,7 +216,7 @@ export function AdminItems() {
                 ×
               </button>
             </div>
-            {it.battle && (
+            {it.battle && !it.key && (
               <ItemBattleEditor item={it} onChange={(next) => { setItems((xs) => xs.map((x, j) => (j === i ? next : x))); setDirty(true); }} />
             )}
             {/* 説明・値段・店の tier は、戦闘で使うかどうかによらず消耗品なら出す (やくそう・しずく・はねの値段も付けられる)。

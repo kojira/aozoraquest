@@ -12,6 +12,7 @@ import { ITEMS } from './battle-monsters.js';
 import { type TurnEvent, type BattleState } from './battle-state.js';
 import { doAttack, doMagic } from './battle-attack.js';
 import { type Combatant } from './battle-combatant.js';
+import { reactToItem } from './battle-boss-pattern.js';
 
 /** 戦闘で使えるどうぐか (world.items で battle の欄があるか)。 */
 export function isBattleItem(id: string): boolean {
@@ -68,7 +69,7 @@ export function missingBattleItemText(itemId: string | undefined): string {
 const ITEM_ENGINE = { doAttack, doMagic: (...[a, d, rng, ev, actor, opts]: Parameters<typeof doMagic>) => doMagic(a, d, rng, ev, actor, { ...opts, item: true }) };
 
 /**
- * どうぐを 1 個使う。効果ごとに対象を解決してハンドラを呼び、持ち込み数を 1 減らす。
+ * どうぐを 1 個使う。効果ごとに対象を解決してハンドラを呼び、持ち込み数を 1 減らす (だいじなもの は減らない)。
  * 呼ぶ前に canUseBattleItem で確かめること。使う人は user (省略は主人公 = allies[0])。
  */
 export function useBattleItem(
@@ -91,6 +92,12 @@ export function useBattleItem(
     return;
   }
   events.push({ actor: 'player', text: `${player.name}は ${name}を つかった!` });
+  // だいじなもの は反応する敵にだけ効き、なくならない (D-BOSSITEM-001)。
+  if (def?.key) {
+    const reacted = sides.enemies.filter((e) => reactToItem(e, itemId, player, events));
+    if (!reacted.length) events.push({ actor: 'player', text: 'しかし なにも おこらなかった!' });
+    return;
+  }
   for (const raw of def?.battle?.effects ?? []) {
     const to = itemEffectTarget(raw);
     // cleanse のハンドラは self なら使う人を見るので、選んだ味方に向けた形で渡す。

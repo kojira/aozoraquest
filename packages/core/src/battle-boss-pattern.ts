@@ -9,7 +9,7 @@
 import { fxCast, fxFirst, fxHits } from './battle-fx.js';
 import { BATTLE_TUNING } from './battle-tuning.js';
 import { type Combatant } from './battle-combatant.js';
-import { type MonsterDef, monsterHealAmount } from './battle-monsters.js';
+import { MONSTERS_BY_ID, type MonsterDef, monsterHealAmount } from './battle-monsters.js';
 import { type TurnEvent } from './battle-state.js';
 import { doAttack } from './battle-attack.js';
 import { applyIncomingCalc, applyStatus } from './statuses.js';
@@ -31,6 +31,8 @@ export interface PatternStep {
   /** 止めたときの 1 行 (ごほうびの守備↓ 2T のしらせ)。あれば止められる手 (前ぶれのあと弱点の属性で drainBreak 以上うけると止まる。D-MIDBOSS-001)。
    *  drain は broken が無くても止められる (いままでどおり)。 */
   broken?: string;
+  /** itemReaction の品を使われたら、戦いの最後まで使わない手 (D-BOSSITEM-001)。前ぶれが要る。 */
+  sealable?: true;
   /** この手の前ぶれ (1 ターン前に出す)。大技には必ず付ける。手ごとにちがう文にする。 */
   tell?: string;
 }
@@ -69,16 +71,28 @@ function ensureCursor(def: MonsterDef, c: Combatant, rng: () => number): Pattern
   return c.pattern;
 }
 
+/** 列の次の位置 (終わりまで来たら、同じ段の列を選びなおす)。 */
+function advance(set: PatternSet, cur: PatternCursor, rng: () => number): PatternCursor {
+  const end = cur.step + 1 >= set.patterns[cur.pick]!.steps.length;
+  return { set: cur.set, pick: end ? pickPattern(set, rng) : cur.pick, step: end ? 0 : cur.step + 1, told: false };
+}
+
 /** 型の 1 手を打つ。 */
 export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly Combatant[], rng: () => number, events: TurnEvent[], group?: readonly Combatant[]): void {
   // 位置は毎回あたらしいオブジェクトにする (Combatant は浅いコピーなので、書きかえると前のターンの state まで動く)。
   const cur = ensureCursor(def, enemy, rng);
   const set = def.patternSets![cur.set]!;
   const st = set.patterns[cur.pick]!.steps[cur.step]!;
-  const end = cur.step + 1 >= set.patterns[cur.pick]!.steps.length;
-  enemy.pattern = { set: cur.set, pick: end ? pickPattern(set, rng) : cur.pick, step: end ? 0 : cur.step + 1, told: false };
+  enemy.pattern = advance(set, cur, rng);
   const to = { allies, one: () => { const l = living(allies); return l[Math.floor(rng() * l.length)]; } };
   const mp = enemy.mp;
+  // だいじなもの に反応したあとの手: 前ぶれを出していたら不発 (まだ出していない手は patternEndOfTurn がとばす)。
+  if (enemy.sealed && st.sealable) {
+    events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? def.debuffs?.[st.index ?? 0]?.name ?? 'わざ'}!` });
+    events.push({ actor: 'monster', text: def.itemReaction!.fizzle });
+    enemy.lastAoe = false;
+    return;
+  }
   // 止められる手: 前ぶれのあと弱点の属性で drainBreak 以上うけていたら、打たずによろめく (ごほうびに守備↓ 2T)。
   if (breakable(st) && (enemy.weakDmg ?? 0) >= (def.drainBreak ?? Infinity)) {
     events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? 'すいこみ'}!` });
@@ -133,8 +147,9 @@ export function patternEndOfTurn(enemy: Combatant, def: MonsterDef, rng: () => n
     enemy.pattern = { set: want, pick: pickPattern(set, rng), step: 0, told: false };
     if (set.say) events.push({ actor: 'monster', text: set.say });
   }
-  const next = upcomingStep(def, enemy)!;
   if (enemy.pattern!.told) return;
+  while (enemy.sealed && upcomingStep(def, enemy)!.sealable) enemy.pattern = advance(def.patternSets![enemy.pattern!.set]!, enemy.pattern!, rng);
+  const next = upcomingStep(def, enemy)!;
   if (next.tell) {
     events.push({ actor: 'monster', text: next.tell });
     if (breakable(next)) enemy.weakDmg = 0;
@@ -150,5 +165,18 @@ function breakable(st: PatternStep): boolean {
 /** つぎの手が止められる手の敵は、ターンのいちばん最後に動く (ため と同じく、まる 1 ターン止めるすきを与える)。 */
 export function actsLast(def: MonsterDef | undefined, c: Combatant): boolean {
   const next = upcomingStep(def, c);
-  return !!next && breakable(next);
+  return !!next && (breakable(next) || !!next.sealable);
+}
+
+/** だいじなもの を使われた敵の反応 (D-BOSSITEM-001)。反応したら true。その手で まとっていた強化も消える。 */
+export function reactToItem(enemy: Combatant, itemId: string, user: Combatant, events: TurnEvent[]): boolean {
+  const def = enemy.monsterId ? MONSTERS_BY_ID[enemy.monsterId] : undefined;
+  if (enemy.hp <= 0 || enemy.sealed || def?.itemReaction?.itemId !== itemId) return false;
+  const names = new Set((def.patternSets ?? []).flatMap((s) => s.patterns).flatMap((p) => p.steps)
+    .filter((st) => st.sealable && st.move === 'debuff').map((st) => def.debuffs![st.index ?? 0]!.name));
+  enemy.sealed = true;
+  if (enemy.statuses) enemy.statuses = enemy.statuses.filter((s) => !s.source || !names.has(s.source));
+  events.push({ actor: 'player', text: def.itemReaction.text });
+  fxFirst(events, events.length - 1, { kind: 'dispel' }, enemy, user);
+  return true;
 }

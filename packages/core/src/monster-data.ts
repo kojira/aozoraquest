@@ -80,10 +80,12 @@ function validatePatternSets(m: MonsterDef, where: string): void {
         const big = st.move === 'strike' || st.move === 'smash' || st.move === 'drain';
         if (big && !st.tell) throw new MonsterDataError(`${where}: 大技 (${st.name ?? st.move}) には tell (前ぶれ) が要る`);
         if (st.broken !== undefined && (typeof st.broken !== 'string' || st.broken.trim() === '' || !st.tell)) throw new MonsterDataError(`${where}: broken (止めたときの 1 行) は前ぶれ (tell) のある手だけ`);
+        if (st.sealable && !st.tell) throw new MonsterDataError(`${where}: sealable は前ぶれ (tell) のある手だけ`);
         if (st.tell && k === 0 && i === 0) throw new MonsterDataError(`${where}: はじめの段の 1 手めは前ぶれの要らない手にする (戦いの頭には前ぶれが出せない)`);
         if (st.tell) { const key = `${st.move}:${st.name ?? ''}`; const seen = tellOf.get(st.tell); if (seen && seen !== key) throw new MonsterDataError(`${where}: ちがう手に同じ前ぶれ (${st.tell})`); tellOf.set(st.tell, key); }
         for (const t of [st.name ?? '', st.tell ?? '', st.broken ?? '']) { const issue = characterTokenIssue(t); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
       });
+      if (p.steps.every((st: PatternStep) => st.sealable)) throw new MonsterDataError(`${where}: 列の全部の手を sealable にはできない`);
     }
     if (ps.say) { const issue = characterTokenIssue(ps.say); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
   });
@@ -180,6 +182,10 @@ function validate(defs: readonly MonsterDef[]): readonly MonsterDef[] {
     if (m.immune !== undefined) {
       if (!Array.isArray(m.immune) || m.immune.length === 0 || m.immune.some((e) => !(e in ELEMENT_LABELS))) throw new MonsterDataError(`${where}: immune に不正な属性`);
       if (new Set(m.immune).size !== m.immune.length) throw new MonsterDataError(`${where}: immune が重複している`);
+    }
+    if (m.itemReaction !== undefined) {
+      const r = m.itemReaction;
+      for (const t of [r?.itemId, r?.text, r?.fizzle]) if (typeof t !== 'string' || t.trim() === '' || characterTokenIssue(t)) throw new MonsterDataError(`${where}: itemReaction の itemId・text・fizzle が不正`);
     }
     if (m.patternSets !== undefined) validatePatternSets(m, where);
     if (m.chargedTarget !== undefined && !MOVE_TARGETS.includes(m.chargedTarget)) throw new MonsterDataError(`${where}: chargedTarget が不正 (${m.chargedTarget})`);
