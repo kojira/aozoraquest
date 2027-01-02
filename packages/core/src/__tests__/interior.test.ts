@@ -188,12 +188,11 @@ describe('外側の絵 (D-CASTLE-002)', () => {
     expect(interiorTerrainAt(m, 0, 0)).toBe('castle-floor');
   });
 
-  it('パーツ表の無いマップは、フィールドのパーツ表から選ぶ', () => {
-    setWorldParts([...BASE_PARTS, WALL_PART, FLOOR_PART]);
-    setInteriors([{ ...room(), outside: 8 }], []);
-    expect(interiorTerrainAt(interiorById('in-1')!, -1, 0)).toBe('castle-wall');
-    expect(() => setInteriors([{ ...room(), outside: 9 }], [])).toThrow(/外側の絵/);
-    expect(() => setInteriors([{ ...room(), outside: 10 }], [])).toThrow(/外側の絵/);
+  it('専用のパーツ表が無いマップでは、共通パーツに同じ番号があっても弾く', () => {
+    setWorldParts([...BASE_PARTS, WALL_PART]);
+    for (const outside of [BASE_PALETTE.indexOf('mountain'), 8]) {
+      expect(() => setInteriors([{ ...room(), outside }], [])).toThrow(/外側の絵は、専用のパーツ.*を持つマップだけ/);
+    }
   });
 
   it('整数でない・範囲外・歩けるパーツは弾く', () => {
