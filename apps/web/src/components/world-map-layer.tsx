@@ -22,7 +22,7 @@ export function WorldMapLayer({ at, scrollPadding, flags, opened = [] }: { at: {
   const tiles = [];
   for (let vy = -scrollPadding; vy < VIEW + scrollPadding; vy++) {
     for (let vx = -scrollPadding; vx < VIEW + scrollPadding; vx++) {
-      // 内部マップ (#424) は端で折り返さない (範囲外は壁として描く)。
+      // 内部マップ (#424) は端で折り返さない (範囲外は外側の絵。省略 = 山)。
       const x = inside ? at.x - HALF + vx : wrap(at.x - HALF + vx);
       const y = inside ? at.y - HALF + vy : wrap(at.y - HALF + vy);
       const t = inside ? interiorTerrainAt(inside, x, y) : terrainAt(x, y);
