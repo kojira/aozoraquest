@@ -4,7 +4,7 @@ import { BASE_PARTS, PALETTE_MAX, partKey, tileArtTerrains, type InteriorMap, ty
 export function interiorBiomeParts(map: InteriorMap, shared: readonly WorldPart[]): WorldPart[] {
   if (map.parts) return [...map.parts];
   const customArt = new Set(tileArtTerrains());
-  if (map.tiles.some((index) => index >= BASE_PARTS.length)
+  if (map.tiles.some((index) => index >= BASE_PARTS.length) || (map.outside ?? 0) >= BASE_PARTS.length
     || BASE_PARTS.some((part, index) => (shared[index]?.terrain ?? part.terrain) !== part.terrain || customArt.has(partKey(index)))) {
     throw new Error('このマップは共有パーツを使用しているため、絵や通行を変えずに新しい地形を追加する対応が必要です。既存の編集と保存はそのまま使えます');
   }
