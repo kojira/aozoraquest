@@ -73,6 +73,7 @@ test('real interior paint → shore preview → explicit save → reload → Wor
   await page.getByRole('button', { name: /岸辺の庭.*16²/ }).click();
   const editor = page.getByLabel('内部マップを編集');
   const paint = async (x: number, y: number) => {
+    await editor.scrollIntoViewIfNeeded(); // 座標で押すので、画面の下にはみ出したマスには届かない
     const b = (await editor.boundingBox())!;
     await page.mouse.click(b.x + (x + 0.5) * b.width / 16, b.y + (y + 0.5) * b.height / 16);
   };
