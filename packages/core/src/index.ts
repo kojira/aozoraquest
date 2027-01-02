@@ -39,6 +39,7 @@ export * from './world-refs.js';
 export * from './part-presets.js';
 export * from './job-data.js';
 export * from './interior.js';
+export { ONSEN_PARTS } from './onsen-art-data.js';
 export * from './interior-samples.js';
 export * from './scenario.js';
 export * from './story-data.js';
