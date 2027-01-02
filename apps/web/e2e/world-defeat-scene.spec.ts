@@ -91,6 +91,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.evaluate(() => {
       const w = window as unknown as { early: boolean };
       w.early = false;
+      const m = window as unknown as { mid: number };
+      m.mid = 0;
+      const look = () => { const el = document.querySelector('[data-defeat-scene="light"]'); if (el) { const o = Number(getComputedStyle(el).opacity); if (o > 0.02 && o < 0.98) m.mid += 1; } requestAnimationFrame(look); };
+      look();
       new MutationObserver(() => { if (document.body.textContent?.includes('倒れてしまった') && document.querySelector('[data-battle-field], [data-defeat-scene]')) w.early = true; }).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
     await shot(page, '1');
@@ -101,6 +105,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await tap(); await tap(); // 連打しても飛ばない
     await expect(page.locator('[data-defeat-scene="light"]')).toBeVisible();
     await expect(page.locator('[data-battle-field]')).toHaveCount(0);
+    // 地図は一瞬で出ず、だんだん明るくなる (途中の濃さがある)。
+    await expect(page.locator('[data-defeat-scene]')).toHaveCount(0);
+    if (reducedMotion === 'no-preference') expect(await page.evaluate(() => (window as unknown as { mid: number }).mid)).toBeGreaterThan(3);
     const talk = page.getByText(new RegExp(`倒れてしまった.*${town.name}`)).first();
     await expect(talk).toBeAttached();
     await page.waitForTimeout(2500);

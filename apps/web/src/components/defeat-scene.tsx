@@ -21,10 +21,11 @@ export function DefeatScene({ stage, lines, onStep }: {
     const t = setTimeout(() => onStep(stage), stage === 'dark' ? DARK_MS : LIGHT_MS);
     return () => clearTimeout(t);
   }, [stage, onStep]);
+  // 幕は段ごとに作り直す (key)。同じ要素を使い回すと、終わったアニメーションが再生されず、地図が一瞬で出る。
   const talking = stage === 'black' || stage === 'talk';
   return (
     <>
-      {stage !== 'talk' && <div data-defeat-scene={stage} aria-hidden className={`defeat-scene defeat-scene-${stage}`} />}
+      {stage !== 'talk' && <div key={stage} data-defeat-scene={stage} aria-hidden className={`defeat-scene defeat-scene-${stage}`} />}
       {talking && <DialogueWindow anchor="map" lines={lines.map((text) => ({ text }))} onDone={() => onStep(stage)} />}
     </>
   );
