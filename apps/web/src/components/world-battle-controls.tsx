@@ -26,7 +26,7 @@ const mpFull = (c: Combatant) => c.mp >= c.maxMp;
 /**
  * あおぞらワールドの戦闘 UI (DQ 風の配置)。
  *  - フィールドに敵スプライト (名前・数は右ペイン、体力は見抜ける職業のみ)。
- *  - input: 下段左右 2 ペイン (左=コマンド 2 列 / 右=敵リスト or どうぐの中身)。
+ *  - input: 下段の左にコマンド。右の窓は「とくぎ」「どうぐ」・相手選びのときだけ開く (D-SKILLMENU-001)。
  *  - message/result: コマンドを消して全幅メッセージ窓 (タップ送り)。message は 1 タップ 1 行
  *    (DQ1〜3 風に 4 行窓へ積み、古い行は上へ流す)。画面のどこをタップしても送れる (#757)。
  * **下段は常に同じ固定高さ (4 行)** にして、フェーズが変わってもフィールドの敵の
@@ -87,49 +87,60 @@ export function WorldBattleControls({
   /** めいれい の入力 (D-PARTY-004)。heading は「ミオ は どうする？（2/3）」。仲間の番は にげる の代わりに もどる・おまかせ。 */
   allyOrder?: { heading: string; allyTurn: boolean; onBack: () => void; onAuto: () => void } | undefined;
 }) {
-  const [itemMenu, setItemMenu] = useState(false);
+  /** 右に開いている一覧。null なら右の窓は出さない (D-SKILLMENU-001)。相手を選ぶ間も覚えておき、「もどる」で一覧へ戻る。 */
+  const [menu, setMenu] = useState<'skill' | 'item' | null>(null);
+  const itemMenu = menu === 'item';
   /** ねらう相手を選んでいるコマンド (群れのときだけ。D-PARTY-001)。ally は味方を選ぶ (回復。D-PARTY-003)。 */
   type Picking = ({ command: 'attack' } | { command: 'skill'; skillIndex: number } | { command: 'item'; itemId: string } | { command: 'herb' | 'tonic' }) & { ally?: boolean; down?: boolean };
   const [picking, setPicking] = useState<Picking | null>(null);
-  // 入力フェーズを離れたら (メッセージ送り/リザルト) どうぐを閉じておく。
+  const closeMenus = () => { setMenu(null); setPicking(null); };
+  /** 1 手を決めたら閉じる (めいれいでは input のまま次の人へ移るので、ここで閉じないと開いたままになる)。 */
+  const send: typeof onCommand = (...args) => { closeMenus(); onCommand(...args); };
+  /** 同じ一覧をもう一度押すと閉じる。相手を選んでいる途中なら一覧へ戻る。 */
+  const toggleMenu = (m: 'skill' | 'item') => { setPicking(null); setMenu(menu === m && !picking ? null : m); };
+  // 入力フェーズを離れたら (メッセージ送り/リザルト) 一覧を閉じておく。
   // 描画上は input のときだけ出るが、state が開きっぱなしだと次の入力で一瞬開いて見えうる (レビュー ★★)。
   useEffect(() => {
-    if (phase !== 'input') { setItemMenu(false); setPicking(null); }
+    if (phase !== 'input') closeMenus();
   }, [phase]);
-  const attack = () => (needsTarget(state) ? setPicking({ command: 'attack' }) : onCommand('attack'));
+  const attack = () => {
+    if (!needsTarget(state)) return send('attack');
+    setMenu(null);
+    setPicking({ command: 'attack' });
+  };
   const allyPick = needsAllyTarget(state);
   const chooseSkill = (i: number, kind: string) => {
     if (skillTargetsDownAlly(kind)) setPicking({ command: 'skill', skillIndex: i, down: true }); // 生き返らせる相手は倒れた人から (D-REVIVE-001)
     else if (allyPick && skillTargetsOneAlly(kind)) setPicking({ command: 'skill', skillIndex: i, ally: true });
     else if (needsTarget(state) && skillTargetsOneEnemy(kind)) setPicking({ command: 'skill', skillIndex: i });
-    else onCommand('skill', i);
+    else send('skill', i);
   };
   const pick = (targetIndex: number) => {
     const p = picking;
-    setPicking(null);
-    if (p?.command === 'attack') onCommand('attack', undefined, undefined, targetIndex);
-    else if (p?.command === 'item') onCommand('item', undefined, p.itemId, targetIndex);
-    else if (p?.command === 'skill') onCommand('skill', p.skillIndex, undefined, targetIndex);
-    else if (p) onCommand(p.command, undefined, undefined, targetIndex);
+    if (p?.command === 'attack') send('attack', undefined, undefined, targetIndex);
+    else if (p?.command === 'item') send('item', undefined, p.itemId, targetIndex);
+    else if (p?.command === 'skill') send('skill', p.skillIndex, undefined, targetIndex);
+    else if (p) send(p.command, undefined, undefined, targetIndex);
   };
   const useItem = (id: string) => {
-    setItemMenu(false);
     if (itemTargetsDownAlly(id)) setPicking({ command: 'item', itemId: id, down: true });
     else if (allyPick && itemTargetsOneAlly(id)) setPicking({ command: 'item', itemId: id, ally: true });
     else if (needsTarget(state) && itemTargetsOneEnemy(id)) setPicking({ command: 'item', itemId: id });
-    else onCommand('item', undefined, id);
+    else send('item', undefined, id);
   };
   // やくそう・しずく: 仲間がいれば相手を選ぶ (D-PARTY-003)。みんな満タンなら押せない。
   const pickVital = (command: 'herb' | 'tonic') => {
-    setItemMenu(false);
     if (allyPick) setPicking({ command, ally: true });
-    else onCommand(command);
+    else send(command);
   };
   const allHpFull = livingAllies(state).every(hpFull);
   const allMpFull = livingAllies(state).every(mpFull);
   const anyDown = downedAllies(state).length > 0;
   // デプロイ跨ぎの旧 sealed state は playerSkills が無いことがある → 署名スキル 1 個にフォールバック。
   const skills = state.playerSkills ?? [state.playerSkill];
+  // 左のコマンドの行数。「とくぎ」は持っていないとき (見習い)、「にげる」は逃げられない戦いで出さない。
+  const lastCommand = !!allyOrder?.allyTurn || state.story?.canFlee !== false;
+  const commandRows = Math.max(4, 3 + (skills.length > 0 ? 1 : 0) + (lastCommand ? 1 : 0));
   const monsterDef = MONSTERS_BY_ID[state.monsterId];
   const messageLines =
     phase === 'result'
@@ -194,7 +205,7 @@ export function WorldBattleControls({
   const bottomRef = useRef<HTMLDivElement>(null);
   const windowRoom = useWindowRoom(fieldRef, bottomRef);
   const windowRef = useRef<HTMLDivElement>(null);
-  const compact = useCompactRows(windowRef, windowRoom, `${picking ? JSON.stringify(picking) : ''}|${itemMenu}|${skills.length}`);
+  const compact = useCompactRows(windowRef, windowRoom, `${picking ? JSON.stringify(picking) : ''}|${menu}|${skills.length}`);
   return (
     <>
       {/* 全画面の送り面 (会話の送り面と同じ作法)。fixed なので地図・黒い領域・footer まで覆う。
@@ -230,43 +241,45 @@ export function WorldBattleControls({
         )}
       </div>
 
+      {/* 左のコマンドが 1 行ぶん上へ伸びたら、見出しもその上へずらす (top なので敵の位置は動かない)。 */}
       {phase === 'input' && allyOrder && (
-        <div data-ally-order-heading style={{ position: 'relative', zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
+        <div data-ally-order-heading style={{ position: 'relative', top: `calc(${BOTTOM_H} * ${(4 - commandRows) / 4} / 0.85)`, zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
       )}
       <SkillFxLayer fx={lineFx} lineKey={typingKey} />
       {/* 下段: 常に BOTTOM_H の固定高さ */}
       <div ref={bottomRef} style={{ position: 'relative', zIndex: 1, flex: `0 0 ${BOTTOM_H}`, height: BOTTOM_H }}>
         {phase === 'input' ? (
-          // **`gridTemplateRows` を明示する。** 省くと暗黙行が max-content になり、右の
-          // とくぎ一覧が伸びたぶんだけグリッド全体が BOTTOM_H を突き抜ける。はみ出しは
-          // 戦闘オーバーレイの overflow:hidden に切られて**左の「にげる」「どうぐ」が
-          // 描画も当たり判定も消える** = HP が減っても逃げも回復もできない詰み
-          // (職 Lv10 でとくぎ 5 個から発生。レビュー ★★★ 2026-07-27)。
+          // **`gridTemplateRows` を明示する。** 省くと暗黙行が中身に合わせて伸び、グリッドが BOTTOM_H を
+          // 突き抜ける。はみ出しは戦闘オーバーレイの overflow:hidden に切られて**左の「にげる」「どうぐ」が
+          // 描画も当たり判定も消える** = 回復も逃げもできない詰みになる (レビュー ★★★ 2026-07-27)。
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'minmax(0, 1fr)', gap: '0.4em', height: '100%' }}>
-            {/* 左: 基本コマンド。**「とくぎ」は置かない** — とくぎは右にいつも出ているので、
-                1 タップ挟むだけ無駄だった。空いたぶん 1 行を大きく使える。
-                行は枠なしの文字だけ (相手を選ぶ窓と同じ。D-PARTY-005)。開いているコマンドは ▸ を出したまま。 */}
-            <div data-battle-commands style={{ ...WINDOW, height: '100%', padding: '0.2em 0.3em', display: 'grid', gridTemplateRows: 'repeat(4, 1fr)', rowGap: '0.1em' }}>
-              <DqRow plain label="たたかう" onClick={attack} disabled={busy || itemMenu} cursor={picking?.command === 'attack'} />
-              <DqRow plain label="ぼうぎょ" onClick={() => onCommand('guard')} disabled={busy || itemMenu || !!picking} />
-              {/* どうぐ: 再タップで閉じる (DQ の戻る慣習)。開くと右がとくぎ→どうぐに変わる。 */}
-              <DqRow plain label="どうぐ" onClick={() => setItemMenu((v) => !v)} disabled={busy || !hasAnyBattleItem(state)} cursor={itemMenu} />
+            {/* 左: 基本コマンド。行は枠なしの文字だけ (相手を選ぶ窓と同じ。D-PARTY-005)。開いているコマンドは ▸ を出したまま。
+                4 行が下段の高さ。5 行のときは行を縮めず、窓を 1 行ぶん上へ伸ばす (押しやすさを落とさない)。 */}
+            <div style={{ position: 'relative', minHeight: 0 }}>
+            <div data-battle-commands style={{ ...WINDOW, position: 'absolute', left: 0, right: 0, bottom: 0, height: `calc(100% * ${commandRows / 4})`, boxSizing: 'border-box', padding: '0.2em 0.3em', display: 'grid', gridTemplateRows: `repeat(${commandRows}, 1fr)`, rowGap: '0.1em' }}>
+              <DqRow plain label="たたかう" onClick={attack} disabled={busy} cursor={picking?.command === 'attack'} />
+              {/* とくぎ: 押したときだけ右に一覧を開く。もう一度押すと閉じる (D-SKILLMENU-001)。 */}
+              {skills.length > 0 && <DqRow plain label="とくぎ" onClick={() => toggleMenu('skill')} disabled={busy} cursor={menu === 'skill'} expanded={menu === 'skill'} />}
+              <DqRow plain label="ぼうぎょ" onClick={() => send('guard')} disabled={busy || !!picking} />
+              {/* どうぐ: 再タップで閉じる (DQ の戻る慣習)。 */}
+              <DqRow plain label="どうぐ" onClick={() => toggleMenu('item')} disabled={busy || !hasAnyBattleItem(state)} cursor={itemMenu} expanded={itemMenu} />
               {/* 逃げられないストーリー戦 (canFlee: false) では出さない (D-STORY-009。サーバーも受け付けない)。 */}
               {allyOrder?.allyTurn ? (
                 // めいれい の仲間の番: にげる は主人公だけ。代わりに 前の人へ／この人から後ろは おまかせ (D-PARTY-004 §2)。
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.2em', minHeight: 0 }}>
-                  <DqRow plain label="もどる" se="cancel" onClick={allyOrder.onBack} disabled={busy} />
-                  <DqRow plain label="おまかせ" onClick={allyOrder.onAuto} disabled={busy} />
+                  <DqRow plain label="もどる" se="cancel" onClick={() => { closeMenus(); allyOrder.onBack(); }} disabled={busy} />
+                  <DqRow plain label="おまかせ" onClick={() => { closeMenus(); allyOrder.onAuto(); }} disabled={busy} />
                 </div>
-              ) : state.story?.canFlee !== false && <DqRow plain label="にげる" onClick={() => onCommand('flee')} disabled={busy || itemMenu} />}
+              ) : state.story?.canFlee !== false && <DqRow plain label="にげる" onClick={() => send('flee')} disabled={busy} />}
             </div>
-            {/* 右: **既定でとくぎ一覧**。どうぐを開いている間だけ道具に入れ替わる。 */}
+            </div>
+            {/* 右: 「とくぎ」「どうぐ」を押したときと、相手を選ぶときだけ出す (D-SKILLMENU-001。敵の絵を隠さない)。 */}
             {/* 窓は中身に合わせて**上へ伸びる** (D-PARTY-005。下段の高さは変えず、フィールドの上にかぶさる。
                 オーナー決定: 下が隠れてもよいのでスクロールさせない)。セルの下端につけて、少なくともセルの高さ。
                 フィールドの上端 (windowRoom) より高くなるときだけ、窓の中をスクロールする。
                 セルの minHeight:0 は上の gridTemplateRows と対 (セルが伸びて左のコマンドを押し出さない)。 */}
             <div style={{ position: 'relative', minHeight: 0 }}>
-            <div ref={windowRef} data-battle-window className={compact ? 'dq-window-compact' : undefined} style={{ ...WINDOW, background: 'rgb(16,18,26)', position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: '100%', boxSizing: 'border-box', zIndex: 1,
+            {(menu || picking) && <div ref={windowRef} data-battle-window className={compact ? 'dq-window-compact' : undefined} style={{ ...WINDOW, background: 'rgb(16,18,26)', position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: '100%', boxSizing: 'border-box', zIndex: 1,
               ...(windowRoom ? { maxHeight: windowRoom } : {}), overflowY: 'auto', padding: '0.2em 0.4em', display: 'flex', flexDirection: 'column', rowGap: '0.1em' }}>
               {picking ? (
                 <BattleTargetPicker
@@ -278,7 +291,7 @@ export function WorldBattleControls({
                   <DqRow fill={false} label={`やくそう ×${state.herbs}`} onClick={() => pickVital('herb')} disabled={busy || state.herbs <= 0 || allHpFull} />
                   <DqRow fill={false} label={`そらのしずく ×${state.tonics}`} onClick={() => pickVital('tonic')} disabled={busy || state.tonics <= 0 || allMpFull} />
                   <BattleItemRows state={state} busy={busy} Row={DqRow} onUse={useItem} />
-                  <DqRow fill={false} label="もどる" se="cancel" onClick={() => setItemMenu(false)} disabled={busy} />
+                  <DqRow fill={false} label="もどる" se="cancel" onClick={closeMenus} disabled={busy} />
                 </>
               ) : (
                 // **MP コストは行に出さない。** skillMpCostOf は全とくぎ共通の単一値なので
@@ -296,7 +309,7 @@ export function WorldBattleControls({
                   />
                 ))
               )}
-            </div>
+            </div>}
             </div>
           </div>
         ) : (
@@ -469,7 +482,7 @@ function useCompactRows(windowRef: RefObject<HTMLDivElement | null>, room: numbe
 /**
  * DQ 風コマンド窓の 1 行 (styles.css の .dq-command)。
  *
- * 左のコマンド窓は `gridTemplateRows: repeat(4, 1fr)` で行を等分するので `minHeight: 0` に
+ * 左のコマンド窓は `gridTemplateRows: repeat(行数, 1fr)` で行を等分するので `minHeight: 0` に
  * して行をセル高さに合わせる。**右のとくぎ一覧はスクロールさせたいので逆**に、
  * `.dq-command { min-height: 2.4em }` (= 自分で決めたタップ下限) を残したまま
  * `flexShrink: 0` で縮まないようにする。両方とも縮めると、枠に収まっているように
@@ -477,14 +490,15 @@ function useCompactRows(windowRef: RefObject<HTMLDivElement | null>, room: numbe
  * `plain` は枠なしの行 (左のコマンドと相手を選ぶ窓。styles の .dq-command-plain)。plain の cursor は ▸ を出したままにする
  * (文字に ▸ を足さないので、ボタンの名前は変わらない)。
  */
-/** se: 押したときの効果音 (D-SOUND-001)。ふつうは select、もどる は cancel。 */
-function DqRow({ label, onClick, disabled, cursor = false, fill = true, plain = false, se = 'select' }: { label: string; onClick: () => void; disabled: boolean; cursor?: boolean; fill?: boolean; plain?: boolean; se?: SeId }) {
+/** se: 押したときの効果音 (D-SOUND-001)。ふつうは select、もどる は cancel。expanded: 一覧を開くコマンドの開閉 (読み上げ用)。 */
+function DqRow({ label, onClick, disabled, cursor = false, fill = true, plain = false, se = 'select', expanded }: { label: string; onClick: () => void; disabled: boolean; cursor?: boolean; fill?: boolean; plain?: boolean; se?: SeId; expanded?: boolean }) {
   return (
     <button
       type="button"
       className={plain ? `dq-command dq-command-plain${cursor ? ' dq-command-current' : ''}` : 'dq-command'}
       onClick={() => { soundPlayer.playSe(se); onClick(); }}
       disabled={disabled}
+      aria-expanded={expanded}
       style={fill ? { width: '100%', minHeight: 0 } : { width: '100%', flexShrink: 0 }}
     >
       {cursor && !plain ? `▸ ${label}` : label}

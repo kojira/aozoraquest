@@ -63,6 +63,9 @@ test('めいれい: 主人公の次に ソラ の窓 (とくぎはソラのも�
   await expect(page.getByText('ソラ は どうする？（2/2）')).toBeVisible();
   for (const name of ['もどる', 'おまかせ']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'にげる' })).toHaveCount(0);
+  // コマンド 5 行の窓が上へ伸びても、見出しに重ならない (D-SKILLMENU-001)
+  const heading = (await page.locator('[data-ally-order-heading]').boundingBox())!;
+  expect(heading.y + heading.height).toBeLessThanOrEqual((await page.locator('[data-battle-commands]').boundingBox())!.y + 0.5);
   await shot(page, 'ally-order-panel.png');
   await page.getByRole('button', { name: 'ぼうぎょ' }).click();
   await expect(page.getByTestId('sent')).toContainText('"allies":[{"id":"g:s","command":"guard"}]');

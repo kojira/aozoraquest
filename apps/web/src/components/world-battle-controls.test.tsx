@@ -21,6 +21,8 @@ const shown = () => [...document.querySelectorAll('.dq-message [aria-hidden]')].
 const layer = () => document.querySelector<HTMLElement>('[data-battle-advance]');
 const finishTyping = () => act(() => { vi.advanceTimersByTime(5_000); });
 
+const openSkills = () => fireEvent.click(screen.getByRole('button', { name: 'とくぎ' }));
+
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -242,8 +244,10 @@ describe('WorldBattleControls パーティと群れ (D-PARTY-001)', () => {
 
   it('単体ねらいのとくぎだけ選ぶ。自分にかけるとくぎはそのまま送る', () => {
     const onCommand = input(group([10, 7]));
+    openSkills();
     fireEvent.click(screen.getByRole('button', { name: 'かまえ' }));
     expect(onCommand).toHaveBeenCalledWith('skill', 1);
+    openSkills();
     fireEvent.click(screen.getByRole('button', { name: 'わざ' }));
     fireEvent.click(screen.getByRole('button', { name: 'スライムA' }));
     expect(onCommand).toHaveBeenLastCalledWith('skill', 0, undefined, 0);
@@ -277,6 +281,7 @@ describe('WorldBattleControls パーティと群れ (D-PARTY-001)', () => {
   it('仲間がいれば 聖光の癒し は見出しなしで生きている味方 (主人公を含む) から選び、その番号を送る (D-PARTY-003)', () => {
     const s = { ...group([10], [20, 13, 0, 25].slice(0, 3)), playerSkills: [{ name: 'わざ', kind: 'smash' }, { name: '聖光の癒し', kind: 'paladin-heal' }] } as BattleState;
     const onCommand = input(s);
+    openSkills();
     fireEvent.click(screen.getByRole('button', { name: '聖光の癒し' }));
     expect(onCommand).not.toHaveBeenCalled();
     expect(screen.queryByText('だれを かいふくする？')).toBeNull();
@@ -302,6 +307,7 @@ describe('WorldBattleControls パーティと群れ (D-PARTY-001)', () => {
   it('1 人戦の 聖光の癒し は選ばずに送る', () => {
     const s = { ...state(), playerSkills: [{ name: 'わざ', kind: 'smash' }, { name: '聖光の癒し', kind: 'paladin-heal' }] } as BattleState;
     const onCommand = input(s);
+    openSkills();
     fireEvent.click(screen.getByRole('button', { name: '聖光の癒し' }));
     expect(onCommand).toHaveBeenCalledWith('skill', 1);
   });
@@ -311,5 +317,49 @@ describe('WorldBattleControls パーティと群れ (D-PARTY-001)', () => {
     const rows = document.querySelectorAll('[data-ally]');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toMatch(/ゆうしゃ\s*HP 20\/30\s*MP 5\/5/);
+  });
+});
+
+describe('WorldBattleControls とくぎの一覧は押したときだけ (D-SKILLMENU-001)', () => {
+  const list = () => document.querySelector('[data-battle-window]');
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const show = (s: BattleState, onCommand = vi.fn()) => {
+    render(<WorldBattleControls state={s} phase="input" busy={false} showEnemyVitals={false} resultLines={[]} onCommand={onCommand} onAdvance={vi.fn()} />);
+    return onCommand;
+  };
+  const two = () => ({ ...state(), herbs: 1, enemies: [fighter('スライムA', 10), fighter('スライムB', 10)] }) as unknown as BattleState;
+
+  it('最初は右の窓が無い。「とくぎ」で開き、もう一度で閉じる', () => {
+    show(state());
+    expect(list()).toBeNull();
+    press('とくぎ');
+    expect(list()!.textContent).toBe('わざ');
+    press('とくぎ');
+    expect(list()).toBeNull();
+  });
+  it('とくぎ と どうぐ は閉じずに入れ替わる', () => {
+    show(two());
+    press('とくぎ');
+    press('どうぐ');
+    expect(screen.queryByRole('button', { name: 'わざ' })).toBeNull();
+    press('とくぎ');
+    expect(screen.getByRole('button', { name: 'わざ' })).toBeTruthy();
+  });
+  it('相手を選ぶ窓の「もどる」はとくぎの一覧へ、たたかう からなら何も開いていない所へ戻る', () => {
+    show(two());
+    press('とくぎ'); press('わざ'); press('もどる');
+    expect(list()!.textContent).toBe('わざ');
+    press('たたかう'); press('もどる');
+    expect(list()).toBeNull();
+  });
+  it('1 手を決めたら閉じる', () => {
+    const onCommand = show(state());
+    press('とくぎ'); press('わざ');
+    expect(onCommand).toHaveBeenCalledWith('skill', 0);
+    expect(list()).toBeNull();
+  });
+  it('とくぎを持たない人には「とくぎ」を出さない', () => {
+    show({ ...state(), playerSkills: [] } as unknown as BattleState);
+    expect(screen.queryByRole('button', { name: 'とくぎ' })).toBeNull();
   });
 });
