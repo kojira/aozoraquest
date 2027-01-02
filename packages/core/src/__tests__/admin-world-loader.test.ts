@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_WORLD_RECORDS, activeMonsters, allNpcs, clearMonsters, encodeMonstersForRecord, gameQuests, loadAdminWorld,
   scenarioEvents, setGameQuests, setMonsterOverrides, setNpcs, setScenario, setShopOverrides, shopOverrides,
+  BASE_PARTS, encodeWorldMap, interiorById, interiorTerrainAt, setInteriors, setWorldMap, worldParts, WORLD_SIZE, type WorldPart,
   clearMonsterArts, monsterArtSvg, DIALOGUE_SCENE_IDS, sceneLines, setDialogue, type AdminWorldRecordCache, type AdminWorldRecordName, type MonsterDef, type NpcDef,
 } from '../index.js';
 import { TEST_MONSTERS } from './helpers/monster-fixture.js';
@@ -67,6 +68,32 @@ describe('loadAdminWorld', () => {
       expect(sceneLines('inn.thanks')).toEqual([{ text: '読んだ文' }]);
     } finally { setDialogue(null); }
   });
+});
+
+describe('loadAdminWorld: 外側の絵を持つ内部マップは共通パーツに左右されない (D-CASTLE-002)', () => {
+  afterEach(() => { setInteriors(null, null); setWorldMap(null); });
+  const b64 = async (tiles: Uint8Array) => Buffer.from(await encodeWorldMap(tiles)).toString('base64');
+  const WALL: WorldPart = { terrain: 'castle-wall', name: '壁', walkable: false };
+  // 城の「外側の絵」と同じ 8 番が、共通パーツでは 壁 / 歩ける / 無い / 読めない
+  const cases: Array<[string, WorldPart[] | 'fail']> = [
+    ['共通パーツも壁', [...BASE_PARTS, WALL]],
+    ['共通パーツが歩けるようになった', [...BASE_PARTS, { ...WALL, walkable: true }]],
+    ['共通パーツが消えた', BASE_PARTS.slice(0, 2)],
+    ['地図が読めない', 'fail'],
+  ];
+  for (const [label, shared] of cases) {
+    it(`${label}: 内部マップは全部残り、外側の絵も変わらない`, async () => {
+      const gz = await b64(new Uint8Array(16));
+      const parts = [...BASE_PARTS, WALL];
+      const interiors = { interiors: [{ id: 'castle', name: '城', size: 4, gz, parts, outside: 8 }, { id: 'room', name: 'へや', size: 4, gz }], gates: [] };
+      const map = shared === 'fail' ? null : { size: WORLD_SIZE, gz: await b64(new Uint8Array(WORLD_SIZE * WORLD_SIZE)), parts: shared };
+      const { errors } = await load({ map, interiors }, shared === 'fail' ? ['map'] : []);
+      expect(errors).toEqual(shared === 'fail' ? ['map'] : []);
+      if (shared !== 'fail') expect(worldParts()).toEqual(shared);
+      expect(interiorTerrainAt(interiorById('castle')!, -1, 0)).toBe('castle-wall');
+      expect(interiorById('room')).toBeDefined();
+    });
+  }
 });
 
 /** KV の last-good (dev の実データと同じ 21 体: 20 体 + ストーリー専用 1 体)。 */
