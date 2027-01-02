@@ -57,8 +57,8 @@ export const WORLD_TUNING = {
   bridgeSpacing: 24,
   /** 街探索の半径 (リージョン中心からのスパイラル) */
   townSearchRadius: 40,
-  /** 地形別の遭遇率 (1 歩あたり) */
-  encounterRate: { snowfield: 0.05, desert: 0.05, plains: 0.05, grove: 0.1, forest: 0.2, bridge: 0.05, town: 0 },
+  /** 地形別の遭遇率 (1 歩あたり)。`castle-*` は内部マップ専用の床で、`encounterTier` のあるマップでだけ効く (D-CASTLE-001) */
+  encounterRate: { snowfield: 0.05, desert: 0.05, plains: 0.05, grove: 0.1, forest: 0.2, bridge: 0.05, town: 0, 'castle-floor': 0.03, 'castle-carpet': 0.03 },
   /** 地形別のアイテム発見率 (1 歩あたり) */
   itemRate: { snowfield: 0.03, desert: 0.03, plains: 0.03, grove: 0.05, forest: 0.08, bridge: 0, town: 0 },
 } as const;
