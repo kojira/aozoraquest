@@ -352,6 +352,20 @@ describe('WorldBattleControls とくぎの一覧は押したときだけ (D-SKIL
     press('たたかう'); press('もどる');
     expect(list()).toBeNull();
   });
+  it('相手を選んでいる途中で「とくぎ」は一覧へ戻り、「どうぐ」は切りかわる', () => {
+    show(two());
+    press('とくぎ'); press('わざ'); press('とくぎ');
+    expect(list()!.textContent).toBe('わざ');
+    press('わざ'); press('どうぐ');
+    expect(screen.queryByRole('button', { name: 'スライムB' })).toBeNull();
+    expect(list()!.textContent).toContain('やくそう');
+  });
+  it('「にげる」は一覧を閉じているときだけ出る', () => {
+    show(state());
+    expect(screen.getByRole('button', { name: 'にげる' })).toBeTruthy();
+    press('とくぎ');
+    expect(screen.queryByRole('button', { name: 'にげる' })).toBeNull();
+  });
   it('1 手を決めたら閉じる', () => {
     const onCommand = show(state());
     press('とくぎ'); press('わざ');

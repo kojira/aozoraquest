@@ -138,9 +138,7 @@ export function WorldBattleControls({
   const anyDown = downedAllies(state).length > 0;
   // デプロイ跨ぎの旧 sealed state は playerSkills が無いことがある → 署名スキル 1 個にフォールバック。
   const skills = state.playerSkills ?? [state.playerSkill];
-  // 左のコマンドの行数。「とくぎ」は持っていないとき (見習い)、「にげる」は逃げられない戦いで出さない。
-  const lastCommand = !!allyOrder?.allyTurn || state.story?.canFlee !== false;
-  const commandRows = Math.max(4, 3 + (skills.length > 0 ? 1 : 0) + (lastCommand ? 1 : 0));
+  const listOpen = !!menu || !!picking;
   const monsterDef = MONSTERS_BY_ID[state.monsterId];
   const messageLines =
     phase === 'result'
@@ -241,9 +239,8 @@ export function WorldBattleControls({
         )}
       </div>
 
-      {/* 左のコマンドが 1 行ぶん上へ伸びたら、見出しもその上へずらす (top なので敵の位置は動かない)。 */}
       {phase === 'input' && allyOrder && (
-        <div data-ally-order-heading style={{ position: 'relative', top: `calc(${BOTTOM_H} * ${(4 - commandRows) / 4} / 0.85)`, zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
+        <div data-ally-order-heading style={{ position: 'relative', zIndex: 1, flex: '0 0 auto', fontSize: '0.85em', color: '#fff', textShadow: TEXT_SHADOW, padding: '0 0.2em 0.2em' }}>{allyOrder.heading}</div>
       )}
       <SkillFxLayer fx={lineFx} lineKey={typingKey} />
       {/* 下段: 常に BOTTOM_H の固定高さ */}
@@ -253,33 +250,37 @@ export function WorldBattleControls({
           // 突き抜ける。はみ出しは戦闘オーバーレイの overflow:hidden に切られて**左の「にげる」「どうぐ」が
           // 描画も当たり判定も消える** = 回復も逃げもできない詰みになる (レビュー ★★★ 2026-07-27)。
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'minmax(0, 1fr)', gap: '0.4em', height: '100%' }}>
-            {/* 左: 基本コマンド。行は枠なしの文字だけ (相手を選ぶ窓と同じ。D-PARTY-005)。開いているコマンドは ▸ を出したまま。
-                4 行が下段の高さ。5 行のときは行を縮めず、窓を 1 行ぶん上へ伸ばす (押しやすさを落とさない)。 */}
-            <div style={{ position: 'relative', minHeight: 0 }}>
-            <div data-battle-commands style={{ ...WINDOW, position: 'absolute', left: 0, right: 0, bottom: 0, height: `calc(100% * ${commandRows / 4})`, boxSizing: 'border-box', padding: '0.2em 0.3em', display: 'grid', gridTemplateRows: `repeat(${commandRows}, 1fr)`, rowGap: '0.1em' }}>
+            {/* 基本コマンド。行は枠なしの文字だけ (相手を選ぶ窓と同じ。D-PARTY-005)。開いているコマンドは ▸ を出したまま。
+                何も開いていなければ下段いっぱいの 1 つの窓で、にげる (仲間の番は もどる・おまかせ) は右の列。
+                一覧が開いている間は左半分だけにして、右の列は出さない。下段は高くしない (敵の名前や味方の HP が欠ける)。 */}
+            <div data-battle-commands style={{ ...WINDOW, gridColumn: listOpen ? undefined : '1 / -1', minHeight: 0, boxSizing: 'border-box', padding: '0.2em 0.3em', display: 'grid', gridTemplateColumns: listOpen ? '1fr' : '1fr 1fr', columnGap: '1em', gridTemplateRows: 'repeat(4, 1fr)', gridAutoFlow: 'column', rowGap: '0.1em' }}>
               <DqRow plain label="たたかう" onClick={attack} disabled={busy} cursor={picking?.command === 'attack'} />
               {/* とくぎ: 押したときだけ右に一覧を開く。もう一度押すと閉じる (D-SKILLMENU-001)。 */}
               {skills.length > 0 && <DqRow plain label="とくぎ" onClick={() => toggleMenu('skill')} disabled={busy} cursor={menu === 'skill'} expanded={menu === 'skill'} />}
               <DqRow plain label="ぼうぎょ" onClick={() => send('guard')} disabled={busy || !!picking} />
               {/* どうぐ: 再タップで閉じる (DQ の戻る慣習)。 */}
               <DqRow plain label="どうぐ" onClick={() => toggleMenu('item')} disabled={busy || !hasAnyBattleItem(state)} cursor={itemMenu} expanded={itemMenu} />
-              {/* 逃げられないストーリー戦 (canFlee: false) では出さない (D-STORY-009。サーバーも受け付けない)。 */}
-              {allyOrder?.allyTurn ? (
-                // めいれい の仲間の番: にげる は主人公だけ。代わりに 前の人へ／この人から後ろは おまかせ (D-PARTY-004 §2)。
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.2em', minHeight: 0 }}>
-                  <DqRow plain label="もどる" se="cancel" onClick={() => { closeMenus(); allyOrder.onBack(); }} disabled={busy} />
-                  <DqRow plain label="おまかせ" onClick={() => { closeMenus(); allyOrder.onAuto(); }} disabled={busy} />
+              {/* 右の列。いちばん上に置く: 一覧の「もどる」(いちばん下) の二度押しで にげる に当たらない。
+                  逃げられないストーリー戦 (canFlee: false) では にげる を出さない (D-STORY-009。サーバーも受け付けない)。 */}
+              {!listOpen && (
+                <div style={{ gridColumn: 2, gridRow: '1 / -1', minHeight: 0, display: 'grid', gridTemplateRows: 'repeat(4, 1fr)', rowGap: '0.1em' }}>
+                  {allyOrder?.allyTurn ? (
+                    // めいれい の仲間の番: にげる は主人公だけ。代わりに 前の人へ／この人から後ろは おまかせ (D-PARTY-004 §2)。
+                    <>
+                      <DqRow plain label="もどる" se="cancel" onClick={allyOrder.onBack} disabled={busy} />
+                      <DqRow plain label="おまかせ" onClick={allyOrder.onAuto} disabled={busy} />
+                    </>
+                  ) : state.story?.canFlee !== false && <DqRow plain label="にげる" onClick={() => send('flee')} disabled={busy} />}
                 </div>
-              ) : state.story?.canFlee !== false && <DqRow plain label="にげる" onClick={() => send('flee')} disabled={busy} />}
-            </div>
+              )}
             </div>
             {/* 右: 「とくぎ」「どうぐ」を押したときと、相手を選ぶときだけ出す (D-SKILLMENU-001。敵の絵を隠さない)。 */}
             {/* 窓は中身に合わせて**上へ伸びる** (D-PARTY-005。下段の高さは変えず、フィールドの上にかぶさる。
                 オーナー決定: 下が隠れてもよいのでスクロールさせない)。セルの下端につけて、少なくともセルの高さ。
                 フィールドの上端 (windowRoom) より高くなるときだけ、窓の中をスクロールする。
                 セルの minHeight:0 は上の gridTemplateRows と対 (セルが伸びて左のコマンドを押し出さない)。 */}
-            <div style={{ position: 'relative', minHeight: 0 }}>
-            {(menu || picking) && <div ref={windowRef} data-battle-window className={compact ? 'dq-window-compact' : undefined} style={{ ...WINDOW, background: 'rgb(16,18,26)', position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: '100%', boxSizing: 'border-box', zIndex: 1,
+            {listOpen && <div style={{ position: 'relative', minHeight: 0 }}>
+            <div ref={windowRef} data-battle-window className={compact ? 'dq-window-compact' : undefined} style={{ ...WINDOW, background: 'rgb(16,18,26)', position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: '100%', boxSizing: 'border-box', zIndex: 1,
               ...(windowRoom ? { maxHeight: windowRoom } : {}), overflowY: 'auto', padding: '0.2em 0.4em', display: 'flex', flexDirection: 'column', rowGap: '0.1em' }}>
               {picking ? (
                 <BattleTargetPicker
@@ -309,8 +310,8 @@ export function WorldBattleControls({
                   />
                 ))
               )}
-            </div>}
             </div>
+            </div>}
           </div>
         ) : (
           // message / result: 全幅メッセージ窓 (固定 4 行高さ = 下段と同じ)
