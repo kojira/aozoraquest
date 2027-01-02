@@ -74,4 +74,11 @@ describe('NPC の hideFlags', () => {
     expect(() => validateNpcs([npc({ hideFlags: [] })])).toThrow(/立ち去る/);
     expect(() => validateNpcs([npc({ hideFlags: ['Bad Flag'] })])).toThrow(/立ち去る/);
   });
+  it("hideMark は 'none' だけ。hideFlags が無ければ弾く", () => {
+    expect(() => validateNpcs([npc({ hideFlags: ['gone'], hideMark: 'none' })])).not.toThrow();
+    for (const hideMark of ['soot', '', null, true]) {
+      expect(() => validateNpcs([npc({ hideFlags: ['gone'], hideMark: hideMark as never })])).toThrow(/立ち去ったあとの見た目/);
+    }
+    expect(() => validateNpcs([npc({ hideMark: 'none' })])).toThrow(/立ち去るフラグが無い/);
+  });
 });

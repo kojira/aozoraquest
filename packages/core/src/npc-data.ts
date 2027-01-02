@@ -60,6 +60,11 @@ export interface NpcDef {
    * マスは塞いだまま・話すと跡の地の文 (altLines で書く)。見えない壁を作らないため、消さずに跡にする。
    */
   hideFlags?: string[];
+  /**
+   * 立ち去ったあとの見た目 (D-CASTLE-001)。省略 = 黒い跡、`'none'` = 地図に何も描かない。
+   * どちらもマスは塞いだまま、話すと altLines が出る。hideFlags があるときだけ書ける。
+   */
+  hideMark?: 'none';
   altLines?: Array<{
     /** すべて立っていること。 */
     flags?: string[];
@@ -215,6 +220,8 @@ export function validateNpcs(list: readonly NpcDef[] | null): void {
     if (n.hideFlags !== undefined && (!Array.isArray(n.hideFlags) || n.hideFlags.length === 0 || !n.hideFlags.every(isFlagName))) {
       throw new NpcDataError(`${where}: 立ち去るフラグが不正`);
     }
+    if (n.hideMark !== undefined && n.hideMark !== 'none') throw new NpcDataError(`${where}: 立ち去ったあとの見た目が不正 (${String(n.hideMark)})`);
+    if (n.hideMark !== undefined && n.hideFlags === undefined) throw new NpcDataError(`${where}: 立ち去ったあとの見た目があるのに、立ち去るフラグが無い`);
     for (const alt of n.altLines ?? []) {
       if (!alt || !Array.isArray(alt.lines) || alt.lines.length === 0) throw new NpcDataError(`${where}: フラグ別セリフが空`);
       for (const l of alt.lines) {
