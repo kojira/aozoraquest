@@ -42,6 +42,7 @@ import { Avatar } from '@/components/avatar';
 import { WorldBattleControls, battleOverlayZ } from '@/components/world-battle-controls';
 import { EncounterWipe, type WipePhase } from '@/components/encounter-wipe';
 import { DefeatScene } from '@/components/defeat-scene';
+import { InnScene } from '@/components/onsen-scene';
 import { DoorFade, type DoorFadePhase } from '@/components/door-fade';
 import { VirtualStick } from '@/components/virtual-stick';
 import { useWorldTextSelectGuard } from '@/lib/world-text-select';
@@ -626,8 +627,8 @@ function WorldScreen() {
             />
           )}
           {!battle && innTalk && !npcTalk && !onboarding && mapAcquisition === null && (
-            // 宿屋 (#766): 扉に入ったら「とまって いきますか？」。はい のときだけ edge で泊まる。
-            <DialogueWindow conversationStep={innTalk} anchor="map" lines={innTalk.lines} busy={innBusy} choices={innChoices} onDone={() => innDone(innTalk)} />
+            // 宿屋 (#766)・温泉 (D-ONSEN-001): 入ったら聞き、はい のときだけ edge で休む。
+            <InnScene talk={innTalk} busy={innBusy} choices={innChoices} members={members} avatarUrl={avatarUrl} onDone={innDone} />
           )}
           {!battle && battleConfirm.step && !npcTalk && !innTalk && !onboarding && mapAcquisition === null && (
             // 倒れた仲間を連れたまま ストーリーの戦いへ入る前の確かめ (D-DEVPLAY-BUGS-002 L-08)。

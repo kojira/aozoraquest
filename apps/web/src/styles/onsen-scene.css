@@ -1,0 +1,66 @@
+/* 温泉につかる場面 (D-ONSEN-001)。湯気の時間は components/onsen-scene.tsx と一致させる。
+   地図枠に重ねる。会話の送り面 (900) は後から描くこちらの下になり、暗くならない。タップは送り面に通す。 */
+.onsen-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  pointer-events: none;
+}
+.onsen-bath { position: absolute; inset: 0; animation: onsen-show 1200ms linear both; }
+.onsen-scene-leaving .onsen-bath { animation-name: onsen-hide; }
+.onsen-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.onsen-bathers {
+  position: absolute;
+  top: 31%;
+  left: 11%;
+  right: 11%;
+  display: flex;
+  justify-content: center;
+  gap: 2%;
+}
+.onsen-bather { position: relative; width: 23.5%; }
+.onsen-bather:nth-child(even) { top: 1.2em; }
+/* 肩から下は湯の中 */
+.onsen-bather-above { aspect-ratio: 1 / 0.89; overflow: hidden; }
+.onsen-bather-above > * { aspect-ratio: 1; height: auto; }
+/* 顔の絵のうしろの丸い地は、湯船では出さない */
+.onsen-bather [data-job-face] { background: none !important; }
+.onsen-bather [data-job-face] > circle:first-child { display: none; }
+.onsen-photo { display: block; width: 100%; border-radius: 50%; object-fit: cover; }
+.onsen-waterline {
+  height: 0.7em;
+  margin: -0.4em -4% 0;
+  position: relative;
+  border-radius: 50%;
+  background: #4fb3a6;
+  border-top: 2px solid #c9ece5;
+}
+.onsen-steam i {
+  position: absolute;
+  top: 24%;
+  width: 46%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(244, 250, 248, 0.5), rgba(244, 250, 248, 0));
+  animation: onsen-steam 7s ease-in-out infinite alternate;
+}
+.onsen-steam i:nth-child(1) { left: -6%; }
+.onsen-steam i:nth-child(2) { left: 22%; top: 8%; animation-delay: -2.5s; }
+.onsen-steam i:nth-child(3) { left: 46%; animation-delay: -4s; }
+.onsen-steam i:nth-child(4) { left: 66%; top: 10%; animation-delay: -5.5s; }
+.onsen-curtain {
+  position: absolute;
+  inset: 0;
+  background: #dfe9e6;
+  opacity: 0;
+  animation: onsen-curtain 1200ms ease-in-out both;
+}
+@keyframes onsen-curtain { 0%, 100% { opacity: 0; } 45%, 55% { opacity: 1; } }
+@keyframes onsen-show { 0%, 50% { opacity: 0; } 51%, 100% { opacity: 1; } }
+@keyframes onsen-hide { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+@keyframes onsen-steam { from { transform: translateY(6%); opacity: 0.7; } to { transform: translateY(-14%); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .onsen-bath, .onsen-curtain, .onsen-steam i { animation: none; }
+  .onsen-scene-leaving { display: none; }
+}
