@@ -298,10 +298,10 @@ const fixedDamageHandler: EffectHandler = (effect, ctx) => {
  *  allAllies は各味方に解決される (runSkillMulti が対象ごとに defender を差し替える)。 */
 const healHandler: EffectHandler = (effect, ctx) => {
   if (effect.kind !== 'heal') return;
-  const { defender, events, skillName } = ctx;
+  const { defender, events } = ctx;
   const heal = rolledHeal(effect, defender.maxHp, ctx.attacker.luk, ctx.rng), down = defender.hp <= 0; // 幅と うん (D-HEAL-RANGE-001)・倒れた人を起こす (D-REVIVE-001)
   defender.hp = Math.min(defender.maxHp, defender.hp + heal);
-  events.push({ actor: ctx.actorSide ?? 'player', text: down ? `${skillName}で ${defender.name}が いきかえった!` : `${defender.name}は${skillName}! HPが${heal}回復。` });
+  events.push({ actor: ctx.actorSide ?? 'player', text: down ? `${defender.name}が いきかえった!` : `${defender.name}のHPが${heal}回復。` }); // 名乗りは runSkillMulti が 1 回 (D-HEALLINE-001)
 };
 
 /** cleanse: 味方対象のデバフを除去 (浄化)。バフは残す。self は使用者、それ以外は解決済みの味方。 */
@@ -321,10 +321,10 @@ const cleanseHandler: EffectHandler = (effect, ctx) => {
 /** restoreMp: 使用者の MP を maxMp の割合ぶん回復 (サボる/野営)。 */
 const restoreMpHandler: EffectHandler = (effect, ctx) => {
   if (effect.kind !== 'restoreMp') return;
-  const { attacker, events, skillName } = ctx;
+  const { attacker, events } = ctx;
   const gain = Math.round(attacker.maxMp * effect.ratio);
   attacker.mp = Math.min(attacker.maxMp, attacker.mp + gain);
-  events.push({ actor: ctx.actorSide ?? 'player', text: `${attacker.name}は${skillName}! MPが${gain}回復。` });
+  events.push({ actor: ctx.actorSide ?? 'player', text: `${attacker.name}のMPが${gain}回復。` });
 };
 
 /** recoil: 使用者に反動ダメージ (maxHp 割合)。HP 1 未満にはしない (自滅は sim 調整後に検討)。 */
@@ -776,12 +776,12 @@ export function runSkillMulti(
   makeCtx: (defender: Combatant) => SkillContext,
   opts: { targetIndex?: number; allyIndex?: number; label?: string; events?: TurnEvent[]; actor?: TurnEvent['actor'] } = {},
 ): void {
-  // **技名を名乗る**。純バフ・純回復の技は doAttack/doMagic を
-  // 通らないので、以前は「xの素早さがあがった!」だけが出て、選んだ技が本当に出たのか
-  // 分からなかった。**「効果の種類」で名乗るかを決めてはいけない。** 最初はそうしたが、heal / restoreMp /
-  // 一部の status ハンドラや parry (resolveTurn がターン頭に「◯◯の構え!」を出す) は
-  // **既に技名入りの文を出している**ので、二重・三重に名乗った。
-  // 代わりに**このターンのログに技名がまだ一度も出ていないときだけ**名乗る。
+  // **使った人が技名を 1 回だけ名乗る** (D-HEALLINE-001)。純バフ・純回復の技は doAttack/doMagic を
+  // 通らず、効果の行には技名が無い (対象ごとに技名を出すと、受けた人が使ったように読める)。
+  // **「効果の種類」で名乗るかを決めてはいけない** (攻撃の行・感情の技などは自分で技名を出すので二重になる)。
+  // 代わりに**この技が積んだ行に技名がまだ出ていないときだけ**名乗る。見るのは at から後ろだけ:
+  // 同じターンに別の人が同じ技を使っていても、それぞれ名乗る。
+  // 見切り (parry) は効果が無く、resolveTurn がターン頭に「◯◯の構え!」を出すので、ここでは名乗らない。
   const at = opts.events?.length ?? 0;
   for (const effect of def.effects) {
     const targets = resolveTargets(attacker, effectTarget(effect), sides, opts);
@@ -792,7 +792,7 @@ export function runSkillMulti(
     }
   }
   const label = opts.label;
-  if (label && opts.events && !opts.events.some((e) => e.text.includes(label))) {
+  if (label && opts.events && def.effects.length > 0 && !opts.events.slice(at).some((e) => e.text.includes(label))) {
     // 効果の行より前に差し込む (「◯◯の△△!」→ 結果、の順)。
     opts.events.splice(at, 0, { actor: opts.actor ?? 'player', text: `${attacker.name}の${label}!` });
     if (def.effects[0]) fxName(opts.events, at, def.effects[0], resolveTargets(attacker, effectTarget(def.effects[0]), sides, opts)[0], attacker, def.id);
