@@ -15,9 +15,11 @@
  * 宿屋となんでも屋は扉の上に看板を置いて見分けられるようにする。
  */
 import { CASTLE_ARTS } from './castle-art-data.js';
+import { ONSEN_ARTS } from './onsen-art-data.js';
 import type { TileArtRecord } from './tile-art.js';
 
 export const INTERIOR_ARTS: Record<string, TileArtRecord> = {
+  ...ONSEN_ARTS,
   // 石畳の床
   'floor-stone': {
     size: 16,
