@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BASE_PALETTE, BIOME_PARTS,
+  BASE_PALETTE, BIOME_PARTS, ONSEN_PARTS,
   InteriorError,
   DEFAULT_GATE_LOCKED_NOTICE,
   MAX_GATE_NOTICE,
@@ -23,6 +23,7 @@ import { appendBiomePart, interiorBiomeParts } from '@/lib/biome-parts';
 import { useSession } from '@/lib/session';
 import { getPrimaryAdminDid, isAdminDid } from '@/lib/runtime-config';
 import { loadAuthoredWorld, loadInteriorsRecord, saveInteriors } from '@/lib/world-authoring';
+import { InteriorInnEditor } from '@/components/admin/interior-inn-editor';
 import { ItemReqInput } from '@/components/admin/item-req-input';
 import { TERRAIN_TILES, fallbackTile, pixelPart, pixelTile, shoreTile } from '@/components/world-tiles';
 
@@ -322,8 +323,17 @@ export function AdminInteriors() {
               </button>
             </div>
 
+            <InteriorInnEditor map={current} onChange={(inn) => {
+              setMaps((xs) => xs.map((m) => {
+                if (m.id !== current.id) return m;
+                const { inn: _inn, ...rest } = m;
+                return inn ? { ...rest, inn } : rest;
+              }));
+              setDirty(true);
+            }} />
+
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              {BIOME_PARTS.map((biome) => <button key={biome.terrain} type="button" onClick={() => {
+              {[...BIOME_PARTS, ...ONSEN_PARTS].map((biome) => <button key={biome.terrain} type="button" onClick={() => {
                 if (editingDisabled) return;
                 try {
                   const next = appendBiomePart(interiorBiomeParts(current, worldParts()), current.tiles, biome, false);
