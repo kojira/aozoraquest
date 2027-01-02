@@ -34,7 +34,8 @@ export function BattleEnemyRow({ state, hps, hitKeys, showEnemyVitals }: {
             <div key={hitKeys[i] ?? state.turn} data-enemy-art className={!down && hitKeys[i] ? 'trial-hit' : ''} style={{ display: 'inline-block' }}>
               <MonsterSvg species={def?.species ?? ''} tint={def?.tint} size={many ? 44 : 60} monsterId={e.monsterId ?? state.monsterId} />
             </div>
-            {!boss && <div data-enemy-name style={{ fontSize: many ? '0.68em' : '0.78em', lineHeight: 1.2, color: '#fff', textShadow: TEXT_SHADOW, marginTop: '0.1em', overflowWrap: 'anywhere' }}>{e.name}</div>}
+            {/* ボスは名前の代わりに空の 1 行を置き、となりの敵と絵の高さをそろえる。 */}
+            <div data-enemy-name={boss ? undefined : ''} style={{ fontSize: many ? '0.68em' : '0.78em', lineHeight: 1.2, color: '#fff', textShadow: TEXT_SHADOW, marginTop: '0.1em', overflowWrap: 'anywhere' }}>{boss ? '\u00a0' : e.name}</div>
             {showEnemyVitals && !down && (
               <div data-enemy-hp style={{ fontSize: many ? '0.62em' : '0.7em', color: '#fff', textShadow: TEXT_SHADOW }}>
                 <div style={{ fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap' }}>{boss ? 'HP ？' : `${hp}/${e.maxHp}`}</div>
