@@ -175,3 +175,25 @@ describe('本編の次の目的地 (D-EARLY-002)', () => {
     expect(npcTown({ x: spawn.x + 5, y: spawn.y + 5 })).toBeNull();
   });
 });
+
+describe('notFlags で閉じた依頼は案内しない (D-BOSSITEM-001)', () => {
+  const at = (flags: string[]): StoryProgress => ({ flags, questsDone: [], activeQuests: [], materials: {} });
+  const ends = (...ids: string[]) => setScenario(ids.map((id) => ({ id: `end-${id}`, title: id, when: [{ kind: 'questDone' as const, questId: id }], setFlags: [STORY_END_FLAG] })));
+  it('閉じた依頼も、その前提の依頼も出さない', () => {
+    setup();
+    setGameQuests([quest('pre', 'elder'), quest('old', 'elder', { requireFlags: ['pre_done'], notFlags: ['over'] }), quest('new', 'guide', { requireFlags: ['over'] })]);
+    setScenario([
+      { id: 'pre-done', title: 'p', when: [{ kind: 'questDone', questId: 'pre' }], setFlags: ['pre_done'] },
+      ...['old', 'new'].map((id) => ({ id: `end-${id}`, title: id, when: [{ kind: 'questDone' as const, questId: id }], setFlags: [STORY_END_FLAG] })),
+    ]);
+    expect(nextMainQuest(at([]))?.id).toBe('pre');
+    expect(nextMainQuest(at(['over']))?.id).toBe('new');
+  });
+  it('ほかに道が無ければ何も出さない。受注中なら出す', () => {
+    setup();
+    setGameQuests([quest('old', 'elder', { notFlags: ['over'] })]);
+    ends('old');
+    expect(nextMainQuest(at(['over']))).toBeUndefined();
+    expect(nextMainQuest({ ...at(['over']), activeQuests: [{ id: 'old' }] })?.id).toBe('old');
+  });
+});

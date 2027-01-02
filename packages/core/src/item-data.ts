@@ -116,6 +116,7 @@ function validateItemShopAndBattle(it: ItemDefData): void {
   if (it.casinoOnly && (it.price !== undefined || it.shopTier !== undefined)) throw new ItemDataError(`${where}: カジノの景品に price・shopTier は付けられない`);
   if (it.precious !== undefined && typeof it.precious !== 'boolean') throw new ItemDataError(`${where}: precious が不正`);
   if (shopForbiddenDef(it) && (it.price !== undefined || it.shopTier !== undefined)) throw new ItemDataError(`${where}: 店に並ばない品 (生き返らせる・割合で回復・貴重なもの) に price・shopTier は付けられない`);
+  if (it.key && (it.price !== undefined || it.shopTier !== undefined)) throw new ItemDataError(`${where}: だいじなもの (key) に price・shopTier は付けられない`);
   if (it.battle === undefined) return;
   if (ITEMS_WITH_BATTLE_COMMAND.includes(it.id)) throw new ItemDataError(`${where}: 専用のコマンドで使う品に battle は付けられない`);
   const effects = it.battle?.effects;

@@ -62,7 +62,7 @@ describe('ボスが反応する だいじなもの (D-BOSSITEM-001)', () => {
     expect((s.monster.statuses ?? []).some((x) => x.id === 'defUp')).toBe(false);
   });
   it('反応しない敵・2 回目は なにも おこらない', () => {
-    expect(texts(use(start({ itemReaction: undefined } as never)))).toContain(NOTHING);
+    expect(texts(use(start({ itemReaction: { itemId: 'other-orb', text: REACT, fizzle: FIZZLE } })))).toContain(NOTHING);
     const again = use(use(start()));
     expect(texts(again)).toContain(NOTHING);
     expect(texts(again)).not.toContain(REACT);
@@ -76,6 +76,19 @@ describe('ボスが反応する だいじなもの (D-BOSSITEM-001)', () => {
     expect(texts(s)).toContain('なかまは ためしのたまを つかった!');
     expect(texts(s)).toContain(FIZZLE);
     expect(s.battleItems).toEqual({ 'test-orb': 1 });
+  });
+  it('止める手が drain でなくても、素早い敵の大技が当たる前に使える (1 人でもパーティでも)', () => {
+    const strike = { stats: [20, 20, 999, 20, 20], patternSets: [{ patterns: [{ weight: 1, steps: [{ move: 'attack' }, { move: 'strike', name: 'すなうち', power: 2, tell: TELL, sealable: true }] }] }] } as never;
+    const solo = use(resolveTurn(start(strike), 'guard'));
+    expect(texts(solo)).toContain(FIZZLE);
+    let s = start(strike);
+    s = { ...s, allies: [s.player, { ...s.player, name: 'なかま', statuses: [], job: { archetype: 'warrior', level: 30 } }], enemies: [s.monster] };
+    s = resolveTurnMulti(resolveTurnMulti(s, 'guard'), 'item', undefined, 0, 0, 'test-orb');
+    expect(texts(s)).toContain(FIZZLE);
+  });
+  it('不発の行には、その手の名前が出る (弱体の名前と取りちがえない)', () => {
+    const s = use(resolveTurn(start({ cancels: [{ kind: 'both', name: 'かきけし' }], patternSets: [{ patterns: [{ weight: 1, steps: [{ move: 'attack' }, { move: 'cancel', index: 0, tell: TELL, sealable: true }] }] }] } as never), 'guard'));
+    expect(texts(s)).toContain('ためしのぬしの かきけし!');
   });
   it('はじめの姿で使っても、次の姿の手は止まらない', () => {
     setMonsterOverrides([...TEST_MONSTERS, boss(), boss({ id: 'orb-first', hp: 1 })] as never);
@@ -94,10 +107,12 @@ describe('データの検査 (D-BOSSITEM-001)', () => {
   it('だいじなもの は効果を持てず、ふつうのどうぐは効果が要る', () => {
     expect(() => putItems({ id: 'bad', name: 'わるい', key: true, battle: { effects: [{ kind: 'heal', amount: 30 }] } })).toThrow(/key/);
     expect(() => putItems({ id: 'bad', name: 'わるい', battle: { effects: [] } })).toThrow(/effects/);
+    expect(() => putItems({ ...ORB, id: 'bad', price: { power: 1, materials: 0 } })).toThrow(/price/);
   });
   it('sealable は前ぶれが要り、itemReaction は全部の欄が要る', () => {
     const steps = (x: unknown) => ({ patternSets: [{ patterns: [{ weight: 1, steps: x }] }] }) as never;
     expect(() => start(steps([{ move: 'attack' }, { move: 'attack', sealable: true }]))).toThrow(/sealable/);
+    expect(() => start({ itemReaction: undefined } as never)).toThrow(/sealable/);
     expect(() => start({ itemReaction: { itemId: '', text: 'a', fizzle: 'b' } } as never)).toThrow(/itemReaction/);
   });
 });

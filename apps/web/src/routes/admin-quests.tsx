@@ -355,16 +355,17 @@ export function AdminQuests() {
             {field('解禁フラグ', (
               <span style={{ display: 'flex', gap: '0.3em', alignItems: 'center', flex: 1 }}>
                 <input
-                  value={(current.requireFlags ?? []).join(' ')}
+                  key={current.id}
+                  defaultValue={(current.requireFlags ?? []).join(' ')}
+                  onChange={() => setDirty(true)}
                   placeholder="(なし) 空白区切り。立つまで NPC は依頼を話さない"
-                  onChange={(e) => {
-                    const flags = e.target.value.split(/\s+/).filter(Boolean);
+                  onBlur={(e) => {
+                    const flags = e.target.value.split(/\s+/).filter(Boolean); // 打っている途中で空白が消えないよう、欄を出たときに分ける
                     setList((xs) => xs.map((x) => {
                       if (x.id !== current.id) return x;
                       if (flags.length === 0) { const { requireFlags: _f, ...rest } = x; return rest as GameQuestDef; }
                       return { ...x, requireFlags: flags };
                     }));
-                    setDirty(true);
                   }}
                   style={{ flex: 1, fontFamily: 'ui-monospace, monospace' }}
                 />
@@ -373,16 +374,17 @@ export function AdminQuests() {
             ))}
             {field('出さなくなるフラグ', (
               <input
-                value={(current.notFlags ?? []).join(' ')}
+                key={current.id}
+                defaultValue={(current.notFlags ?? []).join(' ')}
+                onChange={() => setDirty(true)}
                 placeholder="(なし) 空白区切り。どれかが立ったら もう受けられない"
-                onChange={(e) => {
+                onBlur={(e) => {
                   const flags = e.target.value.split(/\s+/).filter(Boolean);
                   setList((xs) => xs.map((x) => {
                     if (x.id !== current.id) return x;
                     const { notFlags: _f, ...rest } = x;
                     return flags.length ? { ...rest, notFlags: flags } : rest;
                   }));
-                  setDirty(true);
                 }}
                 style={{ flex: 1, fontFamily: 'ui-monospace, monospace' }}
               />

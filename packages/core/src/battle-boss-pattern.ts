@@ -71,6 +71,12 @@ function ensureCursor(def: MonsterDef, c: Combatant, rng: () => number): Pattern
   return c.pattern;
 }
 
+/** 手の名前 (手に名前が無ければ、使う技の名前)。 */
+function stepName(def: MonsterDef, st: PatternStep): string {
+  const own = st.move === 'debuff' ? def.debuffs?.[st.index ?? 0]?.name : st.move === 'cancel' ? def.cancels?.[st.index ?? 0]?.name : st.move === 'cast' ? def.spell?.name : undefined;
+  return st.name ?? own ?? 'わざ';
+}
+
 /** 型の 1 手を打つ。 */
 export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly Combatant[], rng: () => number, events: TurnEvent[], group?: readonly Combatant[]): void {
   // 位置は毎回あたらしいオブジェクトにする (Combatant は浅いコピーなので、書きかえると前のターンの state まで動く)。
@@ -86,7 +92,7 @@ export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly C
   const mp = enemy.mp;
   // 前ぶれを出したあとに だいじなもの を使われた手は不発。
   if (fizzled) {
-    events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? def.debuffs?.[st.index ?? 0]?.name ?? 'わざ'}!` });
+    events.push({ actor: 'monster', text: `${enemy.name}の ${stepName(def, st)}!` });
     events.push({ actor: 'monster', text: def.itemReaction!.fizzle });
     enemy.lastAoe = false;
     return;
