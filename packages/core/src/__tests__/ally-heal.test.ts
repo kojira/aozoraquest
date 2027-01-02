@@ -36,7 +36,9 @@ describe('味方 1 人の回復とくぎ (D-PARTY-003)', () => {
     expect(healed).toBeGreaterThanOrEqual(Math.min(ally.maxHp - 5, Math.round(base * 0.85)));
     expect(healed).toBeLessThanOrEqual(Math.round(base * 1.15));
     expect(next.allies![0]!.hp).toBe(6);
-    expect(next.lastEvents.some((e) => e.text.startsWith('カイトは聖光の癒し! HPが'))).toBe(true);
+    const said = next.lastEvents.map((e) => e.text);
+    expect(said).toContain('ゆうしゃの聖光の癒し!'); // 使った人が名乗る (D-HEALLINE-001)
+    expect(said).toContain(`カイトのHPが${healed}回復。`);
   });
 
   it('1 人戦では今までどおり自分に効く', () => {
