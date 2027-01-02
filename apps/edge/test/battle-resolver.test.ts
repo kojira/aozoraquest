@@ -625,7 +625,7 @@ describe('宿屋 (#424)', () => {
     setInteriors([innRoom()], []);
     const token = signPosition(env, { did: USER, mapId: 'in-1', x: 5, y: 4, counter: 1, iat: NOW });
     const r = await handleInnRest(env, USER, token, NOW);
-    expect(r).toEqual({ inn: { name: 'やど', paid: 3, power: 7 } });
+    expect(r).toEqual({ inn: { name: 'やど', paid: 3, power: 7, rested: true } });
     const st = m.store.get('gs')!.value as GameState;
     expect(st.power).toBe(7);
     expect(st.carryHp).toBeUndefined(); // 全回復 = carry を消す
@@ -638,7 +638,7 @@ describe('宿屋 (#424)', () => {
     globalThis.fetch = m.fn;
     setInteriors([innRoom()], []);
     const r = await handleInnRest(env, USER, undefined, NOW); // トークン無し = state の位置
-    expect(r).toEqual({ inn: { name: 'やど', paid: 0, power: 10 } });
+    expect(r).toEqual({ inn: { name: 'やど', paid: 0, power: 10, rested: false } });
     expect((m.store.get('gs')!.value as GameState).power).toBe(10);
   });
 

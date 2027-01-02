@@ -376,8 +376,8 @@ export function serverStoryBattle(agent: Agent, npcId: string, token?: string): 
 
 /** 宿屋に泊まる (#766)。会話で「はい」と答えたときだけ呼ぶ。扉の上にいるか・満タンか・残高は edge が決める。 */
 export interface ServerInnRestResult {
-  /** 泊まった (paid>0) か、満タンで泊まる必要がなかった (paid=0)。 */
-  inn?: { name?: string; paid: number; power: number };
+  /** rested = 回復した / 満タンで休む必要がなかった (D-ONSEN-001)。rested の無い応答は paid>0 なら泊まった。 */
+  inn?: { name?: string; paid: number; power: number; rested?: boolean };
   /** パワーが足りず泊まれなかった。 */
   innDenied?: { name?: string; price: number; power: number };
   /** 倒れたままの仲間の数と、いちばん近い ほこら の町 (宿では起きない。D-REVIVE-001)。 */

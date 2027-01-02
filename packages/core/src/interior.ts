@@ -55,8 +55,10 @@ export interface InteriorMap {
    * 街の中に入れるようにすると、フィールドの街タイルはゲートに使われて
    * 「入るだけで回復」が働かなくなる。回復の場所を村の中に置き直すのが宿屋で、
    * **有料**にしてタダの回復をやめる。
+   *
+   * `kind: 'onsen'` は**温泉** (D-ONSEN-001)。回復の決まりは宿屋と同じで、聞き方と場面だけが違う。省略 = 宿屋。
    */
-  inn?: { x: number; y: number; price: number; name?: string };
+  inn?: { x: number; y: number; price: number; name?: string; kind?: 'onsen' };
   /** **ほこら** (D-REVIVE-001)。話すと、倒れた仲間をみんな起こす (パワーを払う)。宿屋では起きない。 */
   shrine?: { x: number; y: number; price: number; name?: string };
   /**
@@ -158,7 +160,7 @@ export function setInteriors(list: readonly InteriorMap[] | null, gateList: read
     if (m.encounterTier !== undefined && (!Number.isInteger(m.encounterTier) || m.encounterTier < 1 || m.encounterTier > 8)) {
       throw new InteriorError(`${where}: 危険度は 1〜8 (省略で敵が出ない)`);
     }
-    for (const [label, spot] of [['宿屋', m.inn], ['なんでも屋', m.shop], ['ほこら', m.shrine]] as const) {
+    for (const [label, spot] of [[innFacility(m.inn), m.inn], ['なんでも屋', m.shop], ['ほこら', m.shrine]] as const) {
       if (!spot) continue;
       if (!Number.isInteger(spot.x) || !Number.isInteger(spot.y) || spot.x < 0 || spot.y < 0 || spot.x >= m.size || spot.y >= m.size) {
         throw new InteriorError(`${where}: ${label}がマップの外にある`);
@@ -181,6 +183,7 @@ export function setInteriors(list: readonly InteriorMap[] | null, gateList: read
     }
     if (m.casino) assertInteriorCasino(m, where);
     if (m.inn) {
+      if (m.inn.kind !== undefined && m.inn.kind !== 'onsen') throw new InteriorError(`${where}: 宿屋の種類 "${String(m.inn.kind)}" が不正 (温泉は onsen、宿屋は省略)`);
       if (!Number.isInteger(m.inn.price) || m.inn.price < 0 || m.inn.price > MAX_INN_PRICE) {
         throw new InteriorError(`${where}: 宿代は 0〜${MAX_INN_PRICE}`);
       }
@@ -281,7 +284,10 @@ export function gateAt(mapId: string, x: number, y: number): Gate | undefined {
   return gates.get(gateKey(mapId, x, y));
 }
 
-/** そのマスが宿屋か (無ければ undefined)。移動の権威判定が使う。 */
+/** 宿屋か温泉か (D-ONSEN-001)。 */
+export const innFacility = (inn: InteriorMap['inn']): '宿屋' | '温泉' => (inn?.kind === 'onsen' ? '温泉' : '宿屋');
+
+/** そのマスが宿屋 (温泉も) か (無ければ undefined)。移動の権威判定が使う。 */
 export function innAt(mapId: string, x: number, y: number): NonNullable<InteriorMap['inn']> | undefined {
   const m = interiors.get(mapId);
   if (!m?.inn) return undefined;
@@ -365,7 +371,7 @@ export function blockedSpotHint(mapId: string, x: number, y: number): string | u
 }
 
 /** そのマスにある施設の名前 (エディタの警告文にそのまま使う)。 */
-export type FacilityName = '宿屋' | 'なんでも屋' | 'ほこら' | 'カジノ' | 'ゲート';
+export type FacilityName = '宿屋' | '温泉' | 'なんでも屋' | 'ほこら' | 'カジノ' | 'ゲート';
 
 /**
  * **そのマスの施設** (宿屋 / なんでも屋 / ゲート)。無ければ undefined。
@@ -375,7 +381,8 @@ export type FacilityName = '宿屋' | 'なんでも屋' | 'ほこら' | 'カジ�
  * (フィールドのゲートも同じ理由で塞がる)。
  */
 export function facilityAt(mapId: string, x: number, y: number): FacilityName | undefined {
-  if (innAt(mapId, x, y)) return '宿屋';
+  const inn = innAt(mapId, x, y);
+  if (inn) return innFacility(inn);
   if (interiorShopAt(mapId, x, y)) return 'なんでも屋';
   if (shrineAt(mapId, x, y)) return 'ほこら';
   if (casinoSpotAt(mapId, x, y)) return 'カジノ';

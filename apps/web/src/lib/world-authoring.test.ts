@@ -6,10 +6,10 @@
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { jsonToLex, type Agent } from '@atproto/api';
-import { activeMonsters, clearMonsters, clearMonsterArts, monsterArtSvg, encodeMonstersForRecord, setMonsterOverrides, type GameQuestDef, type MonsterDef, allNpcs, setNpcs, setInteriors, setGameQuests, gameQuests, gameQuestsByNpc, setScenario, scenarioEvents, setShopOverrides, shopOverrides, type NpcDef, type ShopOverride, setDialogue, setCharacters, type DialogueData } from '@aozoraquest/core';
+import { activeMonsters, clearMonsters, clearMonsterArts, monsterArtSvg, encodeMonstersForRecord, setMonsterOverrides, type GameQuestDef, type MonsterDef, allNpcs, setNpcs, innAt, setInteriors, setGameQuests, gameQuests, gameQuestsByNpc, setScenario, scenarioEvents, setShopOverrides, shopOverrides, type NpcDef, type ShopOverride, setDialogue, setCharacters, type DialogueData } from '@aozoraquest/core';
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '@aozoraquest/core/src/__tests__/helpers/starter-town-fixture';
 import dialogueFixture from '@aozoraquest/core/src/__tests__/fixtures/dialogue.json';
-import { loadAuthoredWorld, loadQuestAuthoringRecords, loadScenarioRecord, saveGameQuests, saveScenario } from './world-authoring';
+import { loadAuthoredWorld, loadInteriorsRecord, saveInteriors, loadQuestAuthoringRecords, loadScenarioRecord, saveGameQuests, saveScenario } from './world-authoring';
 import { TEST_MONSTERS } from '@aozoraquest/core/src/__tests__/helpers/monster-fixture';
 import { serveAdminPds } from './__tests__/admin-pds-stub';
 
@@ -112,6 +112,23 @@ describe('導入データ: draftと保存済み定義の境界', () => {
     adminRepo({}, { failRecord: () => Response.json({ error: 'AuthenticationRequired', message: 'session not found' }, { status: 401 }) });
     await expect(loadQuestAuthoringRecords(DID)).rejects.toThrow('session not found');
     await expect(loadScenarioRecord(DID)).rejects.toThrow('session not found');
+  });
+});
+
+describe('内部マップの温泉 (D-ONSEN-001)', () => {
+  afterEach(() => { setInteriors(null, null); });
+  it('kind が保存・編集画面の読み込み・ゲームの読み込みで残る', async () => {
+    const inn = { x: 1, y: 1, price: 0, kind: 'onsen' as const };
+    const putRecord = vi.fn().mockResolvedValue({});
+    const agent = { assertDid: DID, com: { atproto: { repo: { putRecord } } } } as unknown as Agent;
+    const parts = [{ terrain: 'onsen-water', name: '湯', walkable: true }];
+    await saveInteriors(agent, [{ id: 'spa', name: '湯', size: 4, parts, tiles: new Uint8Array(16), inn }], []);
+    adminRepo({ interiors: putRecord.mock.calls[0]![0].record });
+    expect((await loadInteriorsRecord(DID)).maps[0]!.inn).toEqual(inn);
+    setInteriors(null, null);
+    vi.stubEnv('VITE_ADMIN_DIDS', DID);
+    await loadAuthoredWorld();
+    expect(innAt('spa', 1, 1)).toEqual(inn);
   });
 });
 
