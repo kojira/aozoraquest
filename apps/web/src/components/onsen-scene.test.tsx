@@ -102,12 +102,16 @@ describe('温泉の場面 (D-ONSEN-001)', () => {
     expect(sound.quietBgm).toHaveBeenLastCalledWith(false);
   });
 
-  it('満タンでも場面は出る。回復したとは言わない', async () => {
+  it('回復した応答が届かず入り直すと (サーバーでは満タン)、表示も満タンに合わせる。倒れた仲間はそのまま。回復したとは言わない', async () => {
+    rest.mockRejectedValueOnce(new Error('offline'));
+    ask(); await yes(); readAll();
+    expect(now.hp()).toBe(5);
     rest.mockResolvedValue({ inn: { paid: 0, power: 4, rested: false } });
     ask(); await yes();
     expect(scene()).not.toBeNull();
     expect(readAll()).not.toContain('全回復');
-    expect(now.hp()).toBe(5);
+    expect(now.hp()).toBeNull();
+    expect(now.party().hp).toEqual({ 'g:b': 0 });
   });
 
   it('通信に失敗したら場面も音も出さず、読み終えたら操作に戻る', async () => {

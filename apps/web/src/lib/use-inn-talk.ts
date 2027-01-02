@@ -107,8 +107,9 @@ export function useInnTalk({ agent, moveBusyRef, tokenRef, wsRef, setWs, setServ
       if (res.inn) {
         setServerPower(res.inn.power);
         const rested = res.inn.rested ?? res.inn.paid > 0;
-        if (rested) {
-          if (!onsen) soundPlayer.playJingle('inn');
+        if (rested && !onsen) soundPlayer.playJingle('inn');
+        // 温泉は rested でなくても、サーバーでは満タン。前の応答が届かなかったときの古い表示を合わせる。
+        if (rested || onsen) {
           const cur = wsRef.current;
           if (cur) {
             const next = { ...cur, hp: null, mp: null };
