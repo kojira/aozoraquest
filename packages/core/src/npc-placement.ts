@@ -1,4 +1,4 @@
-import { allGates, allInteriors, type Gate, type InteriorMap } from './interior.js';
+import { allGates, allInteriors, innFacility, type Gate, type InteriorMap } from './interior.js';
 import { WORLD_MAP_ID } from './map-id.js';
 import { npcArtKey, type NpcDef } from './npc-data.js';
 import { partArtFor, tileArtFor, type TileArt } from './tile-art.js';
@@ -50,7 +50,7 @@ export function placementCell(world: NpcPlacementWorld, mapId: string, x: number
   const point = (p: { x: number; y: number }) => (field ? wrap(p.x) === x && wrap(p.y) === y : p.x === x && p.y === y);
   const gate = world.gates.some((g) => g.from.mapId === mapId && point(g.from));
   const town = field ? world.towns.find(point) : undefined;
-  const facility = map?.inn && point(map.inn) ? '宿屋' : map?.shop && point(map.shop) ? 'なんでも屋' : gate ? 'ゲート' : undefined;
+  const facility = map?.inn && point(map.inn) ? innFacility(map.inn) : map?.shop && point(map.shop) ? 'なんでも屋' : gate ? 'ゲート' : undefined;
   const landing = world.gates.some((g) => g.to.mapId === mapId && point(g.to));
   const spawn = field && point(world.spawn);
   // Custom interior indices are not field part indices.

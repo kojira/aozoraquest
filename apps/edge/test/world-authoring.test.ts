@@ -72,6 +72,16 @@ describe('ensureAuthoredWorld: 空配列のレコードを適用する (#660)', 
     } finally { setWorldMap(null); setInteriors([], []); }
   });
 
+  it('内部マップの温泉の kind が読み込みで落ちない (D-ONSEN-001)', async () => {
+    const gz = Buffer.from(await encodeWorldMap(new Uint8Array(16))).toString('base64');
+    const inn = { x: 1, y: 1, price: 0, kind: 'onsen' as const };
+    globalThis.fetch = fakePds({ interiors: { interiors: [{ id: 'spa', name: '湯', size: 4, parts: [{ terrain: 'onsen-water', name: '湯', walkable: true }], gz, inn }], gates: [] } });
+    try {
+      await ensureAuthoredWorld(env, NOW);
+      expect(interiorById('spa')?.inn).toEqual(inn);
+    } finally { setInteriors([], []); }
+  });
+
   it('loads the Bluesky preset alongside unchanged legacy NPCs', async () => {
     const npcs: NpcDef[] = [NPC, { ...NPC, id: 'sky', x: 5, spritePreset: 'bluesky' }];
     globalThis.fetch = fakePds({ npcs: { npcs } });

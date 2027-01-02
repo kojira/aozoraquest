@@ -56,7 +56,7 @@ export function NpcPlacementMap({ world, npc, draft, mapId, onPlace, disabled = 
     if (!c) continue;
     const occupant = occupants.get(`${p.x},${p.y}`);
     const selected = occupant?.id === npc.id;
-    const label = c.facility === '宿屋' ? '宿' : c.facility === 'なんでも屋' ? '店' : c.facility ? '門' : c.town || c.terrain === 'town' ? '街' : c.spawn ? '始' : c.landing ? '着' : '';
+    const label = c.facility === '宿屋' ? '宿' : c.facility === '温泉' ? '湯' : c.facility === 'なんでも屋' ? '店' : c.facility ? '門' : c.town || c.terrain === 'town' ? '街' : c.spawn ? '始' : c.landing ? '着' : '';
     cells.push(<g key={`${x},${y}`} transform={`translate(${x * 32},${y * 32})`} data-cell={`${p.x},${p.y}`}>
       {renderArt(c.art) ?? TERRAIN_TILES[c.terrain as Terrain] ?? fallbackTile(c.terrain)}
       {!c.walkable && <path d="M3 3 L29 29 M29 3 L3 29" stroke="#201d28" strokeOpacity="0.4" strokeWidth="2" />}
@@ -94,7 +94,7 @@ export function NpcPlacementMap({ world, npc, draft, mapId, onPlace, disabled = 
     <div className="npc-map-controls npc-region-controls">
       {([['上へ', 0, -1], ['左へ', -1, 0], ['右へ', 1, 0], ['下へ', 0, 1]] as const).map(([label, dx, dy]) => <button key={label} type="button" onClick={() => { const next = normalize({ x: center.x + dx * Math.floor(view / 2), y: center.y + dy * Math.floor(view / 2) }); setCenter(next); setCursor(next); }}>{label}</button>)}
     </div>
-    <p className="npc-map-help">黄枠: 選択中 · 白点線: 他のNPC · ×: 歩けない<br />宿: 宿屋 · 店: なんでも屋 · 門/街: 入口 · 着: 着地点 · 始: 開始地点</p>
+    <p className="npc-map-help">黄枠: 選択中 · 白点線: 他のNPC · ×: 歩けない<br />宿: 宿屋 · 湯: 温泉 · 店: なんでも屋 · 門/街: 入口 · 着: 着地点 · 始: 開始地点</p>
     <p className="npc-map-help">この地図のNPC: {draft.filter((n) => npcMapId(n) === mapId).map((n) => `${n.name}${n.id === npc.id ? '（選択中）' : ''}`).join('、') || 'なし'}</p>
     <p role="status" className="npc-map-status">{note || '矢印キーでも場所を選べます。Enterで配置。'}</p>
   </section>;

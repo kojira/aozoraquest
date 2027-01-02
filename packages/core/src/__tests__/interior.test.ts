@@ -296,6 +296,21 @@ describe('宿屋 (#424)', () => {
     expect(() => setInteriors([withInn({ x: 4, y: 4, price: 999 })], [])).toThrow(InteriorError);
   });
 
+  it('温泉 (D-ONSEN-001): kind と値段 0 が残り、施設の名前は温泉になる。kind が無ければ宿屋のまま', () => {
+    setInteriors([withInn({ x: 4, y: 4, price: 0, kind: 'onsen' })], []);
+    expect(innAt('in-1', 4, 4)).toEqual({ x: 4, y: 4, price: 0, kind: 'onsen' });
+    expect(facilityAt('in-1', 4, 4)).toBe('温泉');
+    setInteriors([withInn({ x: 4, y: 4, price: 3 })], []);
+    expect(innAt('in-1', 4, 4)).not.toHaveProperty('kind');
+    expect(facilityAt('in-1', 4, 4)).toBe('宿屋');
+  });
+
+  it('知らない kind の宿屋を弾く (打ち間違いの温泉が宿屋として動かないように)', () => {
+    for (const kind of ['spa', '', null, 1]) {
+      expect(() => setInteriors([withInn({ x: 4, y: 4, price: 0, kind: kind as never })], []), String(kind)).toThrow(/種類/);
+    }
+  });
+
   it('ふたばの村の宿屋は歩けるマスにある', () => {
     const v = starterTownInterior(worldOverlay().spawn);
     expect(v.inn).toBeDefined();

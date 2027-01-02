@@ -9,8 +9,8 @@ import { DEFAULT_NS, migrateInitState, ResolverError, type ResolverEnv } from '.
 import { positionAndState } from './story-battle';
 
 export interface InnRestResult {
-  /** 泊まった (paid>0) か、満タンで泊まる必要がなかった (paid=0)。残高はサーバーが正。 */
-  inn?: { name?: string; paid: number; power: number };
+  /** rested = 回復した / 満タンで休む必要がなかった。値段 0 の温泉があるので paid では見分けない (D-ONSEN-001)。残高はサーバーが正。 */
+  inn?: { name?: string; paid: number; power: number; rested: boolean };
   /** パワーが足りず泊まれなかった。 */
   innDenied?: { name?: string; price: number; power: number };
   /** 倒れたままの仲間の数と、いちばん近い ほこら の町 (宿では起きない。D-REVIVE-001)。 */
@@ -29,12 +29,12 @@ export async function handleInnRest(env: ResolverEnv, did: string, token: string
   const downed = downCount ? { downed: { count: downCount, ...(shrineTown ? { shrineTown } : {}) } } : {};
   // **満タンなら課金しない** — 全快で泊まる理由がない。倒れた仲間は宿では起きないので数えない (D-REVIVE-001)。
   const hurt = st.carryHp !== undefined || st.carryMp !== undefined || Object.values(st.party?.hp ?? {}).some((v) => v > 0) || st.party?.mp !== undefined;
-  if (!hurt) return { inn: { ...name, paid: 0, power: st.power }, ...downed };
+  if (!hurt) return { inn: { ...name, paid: 0, power: st.power, rested: false }, ...downed };
   if (st.power < innHere.price) return { innDenied: { ...name, price: innHere.price, power: st.power }, ...downed };
   const after = await readModifyWrite(env, did, (cur) => {
     // 残高は毎回読み直す (CAS リトライで二重に引かない)。
     if (cur.power < innHere.price) throw new ResolverError('パワーが たりない', 400, 'inn_poor');
     return { ...cur, power: cur.power - innHere.price, carryHp: undefined, carryMp: undefined, party: restedParty(cur.party), x: pos.x, y: pos.y, mapId };
   }, { now, init: (d, iso) => migrateInitState(d, iso, ns) });
-  return { inn: { ...name, paid: innHere.price, power: after.power }, ...downed };
+  return { inn: { ...name, paid: innHere.price, power: after.power, rested: true }, ...downed };
 }
