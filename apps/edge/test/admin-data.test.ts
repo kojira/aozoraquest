@@ -152,6 +152,19 @@ describe('/api/admin/data (#695)', () => {
     expect(typeof pds.puts[0]!.record.updatedAt).toBe('string');
   });
 
+  it('PUT interiors は外側の絵を落とさずに保存し、歩けるパーツの指定は弾く (D-CASTLE-002)', async () => {
+    const env = await makeEnv();
+    const gz = Buffer.from(await encodeWorldMap(new Uint8Array(16))).toString('base64');
+    const parts = [{ terrain: 'castle-floor', name: '床', walkable: true }, { terrain: 'castle-wall', name: '壁', walkable: false }];
+    const value = (outside: number) => ({ interiors: [{ id: 'castle', name: '城', size: 4, gz, parts, outside }], gates: [] });
+    const bad = await handleRequest(call('PUT', 'interiors', { body: { value: value(0), swapCid: null } }), env);
+    expect(bad.status).toBe(400);
+    expect(pds.puts).toHaveLength(0);
+    expect((await handleRequest(call('PUT', 'interiors', { body: { value: value(1), swapCid: null } }), env)).status).toBe(200);
+    const got = await (await handleRequest(call('GET', 'interiors'), env)).json() as { value: unknown };
+    expect(got.value).toMatchObject(value(1));
+  });
+
   it('dev エッジ (ADMIN_NSID_ENV=dev) は app.aozoraquest.dev.world.* を読み書きし、本番側には触れない (#716)', async () => {
     const DEV = (name: string) => `app.aozoraquest.dev.world.${name}`;
     const env = await makeEnv({ ADMIN_NSID_ENV: 'dev' });
