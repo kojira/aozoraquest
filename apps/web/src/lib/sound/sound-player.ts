@@ -15,6 +15,7 @@ import { voicePlayer } from '../tts/voice-player';
 import { renderSong, renderSongSteps, type ChipPcm, type ChipSong } from './chip-synth';
 import { JINGLES, SONGS, type JingleId, type SongId } from './songs';
 import { SE, type SeId } from './se';
+import { renderShishiodoshi } from './shishiodoshi';
 import { getSoundSettings, subscribeSoundSettings } from './sound-store';
 
 const BGM_LEVEL = 0.5;
@@ -30,8 +31,12 @@ export const SOUND_MUTE_ATTR = 'data-sound-mute';
 
 /** いま鳴っている曲 (と、戦闘から戻るとき用に 1 つ前) の PCM だけ覚える。ジングルは別。 */
 const songCache = new Map<string, ChipPcm>();
-const seCache = new Map<SeId, ChipPcm>();
-const seLastAt = new Map<SeId, number>();
+/** ChipSong の効果音と、PCM を直接作る鹿威し (D-ONSEN-001)。 */
+type PlayableSe = SeId | 'shishiodoshi';
+const seCache = new Map<PlayableSe, ChipPcm>();
+const seLastAt = new Map<PlayableSe, number>();
+/** 鳴っている鹿威し。余韻が長いので、次を鳴らすときに止める。 */
+let shishiodoshi: AudioBufferSourceNode | null = null;
 
 let unlocked = false;
 let scene: SongId | null = null;
@@ -41,6 +46,11 @@ let playing: { id: SongId; src: AudioBufferSourceNode; gain: GainNode } | null =
 let bgmBus: GainNode | null = null;
 let seBus: GainNode | null = null;
 let jingles = 0;
+/** 温泉の場面のあいだ、余韻が聞こえるよう BGM を消す (D-ONSEN-001)。 */
+let quiet = false;
+
+/** いまの BGM の大きさ。 */
+const bgmLevel = () => (quiet ? 0 : BGM_LEVEL * (isVoiceSpeaking() || jingles > 0 ? DUCK : 1));
 
 /** 裏で少しずつ作っている長い曲 (prepare)。 */
 let preparing: { id: string; steps: ReturnType<typeof renderSongSteps> } | null = null;
@@ -82,7 +92,7 @@ function buses(): { c: AudioContext; bgm: GainNode; se: GainNode } | null {
   if (!c || !out) return null;
   if (!bgmBus) {
     bgmBus = c.createGain();
-    bgmBus.gain.value = BGM_LEVEL * (isVoiceSpeaking() ? DUCK : 1);
+    bgmBus.gain.value = bgmLevel();
     bgmBus.connect(out);
     seBus = c.createGain();
     seBus.gain.value = SE_LEVEL;
@@ -148,11 +158,11 @@ function duckBgm(): void {
   if (!bgmBus) return;
   const c = existingAudioContext();
   if (!c) return;
-  const down = isVoiceSpeaking() || jingles > 0;
+  const level = bgmLevel();
   const t = c.currentTime;
   bgmBus.gain.cancelScheduledValues(t);
   bgmBus.gain.setValueAtTime(bgmBus.gain.value, t);
-  bgmBus.gain.linearRampToValueAtTime(BGM_LEVEL * (down ? DUCK : 1), t + (down ? DUCK_DOWN : DUCK_UP));
+  bgmBus.gain.linearRampToValueAtTime(level, t + (level < BGM_LEVEL ? DUCK_DOWN : DUCK_UP));
 }
 
 export const soundPlayer = {
@@ -169,7 +179,12 @@ export const soundPlayer = {
     preparing = { id, steps: renderSongSteps(SONGS[id]) };
     prepareSlice(preparing);
   },
-  playSe(id: SeId): void {
+  /** 静かな場面のあいだ BGM を消す。false で戻す。 */
+  quietBgm(on: boolean): void {
+    quiet = on;
+    duckBgm();
+  },
+  playSe(id: PlayableSe): void {
     if (!canPlay('se')) return;
     const now = performance.now();
     if (now - (seLastAt.get(id) ?? -Infinity) < SE_GAP_MS) return;
@@ -177,9 +192,14 @@ export const soundPlayer = {
     const b = buses();
     if (!b) return;
     let p = seCache.get(id);
-    if (!p) { p = renderSong(SE[id]); seCache.set(id, p); }
+    if (!p) { p = id === 'shishiodoshi' ? renderShishiodoshi() : renderSong(SE[id]); seCache.set(id, p); }
     const src = source(b.c, p);
     src.connect(b.se);
+    if (id === 'shishiodoshi') {
+      shishiodoshi?.stop();
+      shishiodoshi = src;
+      src.onended = () => { if (shishiodoshi === src) shishiodoshi = null; };
+    }
     src.start();
   },
   /** 短い曲 (レベルアップ・宿屋・負け)。BGM は止めずに下げ、終わったら戻す。BGM の設定に従う。 */
@@ -264,6 +284,8 @@ export function resetSoundPlayerForTest(): void {
   bgmBus = null;
   seBus = null;
   jingles = 0;
+  quiet = false;
+  shishiodoshi = null;
   songCache.clear();
   seCache.clear();
   seLastAt.clear();
