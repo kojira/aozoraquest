@@ -31,7 +31,7 @@ export interface PatternStep {
   /** 止めたときの 1 行 (ごほうびの守備↓ 2T のしらせ)。あれば止められる手 (前ぶれのあと弱点の属性で drainBreak 以上うけると止まる。D-MIDBOSS-001)。
    *  drain は broken が無くても止められる (いままでどおり)。 */
   broken?: string;
-  /** itemReaction の品を使われたら、戦いの最後まで使わない手 (D-BOSSITEM-001)。前ぶれが要る。 */
+  /** itemReaction の品を使われたら、戦いの最後まで使わない手 (かわりに ふつうの攻撃。D-BOSSITEM-001)。前ぶれが要る。 */
   sealable?: true;
   /** この手の前ぶれ (1 ターン前に出す)。大技には必ず付ける。手ごとにちがう文にする。 */
   tell?: string;
@@ -71,23 +71,21 @@ function ensureCursor(def: MonsterDef, c: Combatant, rng: () => number): Pattern
   return c.pattern;
 }
 
-/** 列の次の位置 (終わりまで来たら、同じ段の列を選びなおす)。 */
-function advance(set: PatternSet, cur: PatternCursor, rng: () => number): PatternCursor {
-  const end = cur.step + 1 >= set.patterns[cur.pick]!.steps.length;
-  return { set: cur.set, pick: end ? pickPattern(set, rng) : cur.pick, step: end ? 0 : cur.step + 1, told: false };
-}
-
 /** 型の 1 手を打つ。 */
 export function patternAct(enemy: Combatant, def: MonsterDef, allies: readonly Combatant[], rng: () => number, events: TurnEvent[], group?: readonly Combatant[]): void {
   // 位置は毎回あたらしいオブジェクトにする (Combatant は浅いコピーなので、書きかえると前のターンの state まで動く)。
   const cur = ensureCursor(def, enemy, rng);
   const set = def.patternSets![cur.set]!;
-  const st = set.patterns[cur.pick]!.steps[cur.step]!;
-  enemy.pattern = advance(set, cur, rng);
+  const step = set.patterns[cur.pick]!.steps[cur.step]!;
+  // だいじなもの に反応したあとは、sealable の手の番に ふつうの攻撃をする。とばすと大技の間がつまり、使うほど苦しくなる (D-BOSSITEM-001)。
+  const fizzled = !!enemy.sealed && !!step.sealable && cur.told;
+  const st: PatternStep = enemy.sealed && step.sealable && !fizzled ? { move: 'attack' } : step;
+  const end = cur.step + 1 >= set.patterns[cur.pick]!.steps.length;
+  enemy.pattern = { set: cur.set, pick: end ? pickPattern(set, rng) : cur.pick, step: end ? 0 : cur.step + 1, told: false };
   const to = { allies, one: () => { const l = living(allies); return l[Math.floor(rng() * l.length)]; } };
   const mp = enemy.mp;
-  // だいじなもの に反応したあとの手: 前ぶれを出していたら不発 (まだ出していない手は patternEndOfTurn がとばす)。
-  if (enemy.sealed && st.sealable) {
+  // 前ぶれを出したあとに だいじなもの を使われた手は不発。
+  if (fizzled) {
     events.push({ actor: 'monster', text: `${enemy.name}の ${st.name ?? def.debuffs?.[st.index ?? 0]?.name ?? 'わざ'}!` });
     events.push({ actor: 'monster', text: def.itemReaction!.fizzle });
     enemy.lastAoe = false;
@@ -148,8 +146,8 @@ export function patternEndOfTurn(enemy: Combatant, def: MonsterDef, rng: () => n
     if (set.say) events.push({ actor: 'monster', text: set.say });
   }
   if (enemy.pattern!.told) return;
-  while (enemy.sealed && upcomingStep(def, enemy)!.sealable) enemy.pattern = advance(def.patternSets![enemy.pattern!.set]!, enemy.pattern!, rng);
   const next = upcomingStep(def, enemy)!;
+  if (enemy.sealed && next.sealable) return; // もう使えない手は前ぶれを出さない (told を立てないので、patternAct は ふつうの攻撃にする)
   if (next.tell) {
     events.push({ actor: 'monster', text: next.tell });
     if (breakable(next)) enemy.weakDmg = 0;
@@ -165,7 +163,7 @@ function breakable(st: PatternStep): boolean {
 /** つぎの手が止められる手の敵は、ターンのいちばん最後に動く (ため と同じく、まる 1 ターン止めるすきを与える)。 */
 export function actsLast(def: MonsterDef | undefined, c: Combatant): boolean {
   const next = upcomingStep(def, c);
-  return !!next && (breakable(next) || !!next.sealable);
+  return !!next && !(c.sealed && next.sealable && !c.pattern!.told) && (breakable(next) || !!next.sealable);
 }
 
 /** だいじなもの を使われた敵の反応 (D-BOSSITEM-001)。反応したら true。その手で まとっていた強化も消える。 */
