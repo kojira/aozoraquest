@@ -27,6 +27,7 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 test('戦闘: 聖光の癒しで 生きている味方から選び、選んだ番号を送る (390px)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://127.0.0.1:${PORT}/e2e/fixtures/ally-heal.html?view=battle`);
+  await page.getByRole('button', { name: 'とくぎ' }).click();
   await page.getByRole('button', { name: '聖光の癒し' }).click();
   for (const n of ['ゆうしゃ', 'カイト']) await expect(page.getByRole('button', { name: n, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ソラ', exact: true })).toHaveCount(0);

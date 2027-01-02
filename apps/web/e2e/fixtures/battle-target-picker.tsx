@@ -26,7 +26,7 @@ function Battle() {
   const mates = [mate('warrior', 5, 'カイト', { hp: 6 }), mate('mage', 5, 'ソラ', { hp: 8 }), mate('miko', 5, 'ミオ', { hp: 9 })];
   const allies = [{ ...base.player, hp: 14 }, ...mates.slice(0, allyCount - 1)];
   const s: BattleState = { ...base, player: { ...allies[0]!, mp: 99 }, monster: enemies[0]!, monsterId: ids[0]!, allies: [{ ...allies[0]!, mp: 99 }, ...allies.slice(1)], enemies, turn: 1, lastEvents: [],
-    playerSkills: skillsForJob(job, jobLevel) };
+    playerSkills: skillsForJob(job, jobLevel), ...(params.get('noflee') === '1' ? { story: { canFlee: false } as NonNullable<BattleState['story']> } : {}) };
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '0.6em 0.5em', background: '#000', minHeight: '100svh', boxSizing: 'border-box' }}>
       <div className="dq-window" style={{ padding: 4 }}>

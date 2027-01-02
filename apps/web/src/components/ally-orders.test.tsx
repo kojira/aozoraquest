@@ -34,8 +34,11 @@ describe('めいれい の入力', () => {
     const send = vi.fn();
     render(<Harness state={battle([undefined, 'manual', 'manual'])} send={send} />);
     expect(screen.getByText('ゆうしゃ は どうする？（1/3）')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'とくぎ' }));
     fireEvent.click(screen.getByRole('button', { name: 'たたかう' }));
     expect(screen.getByText('ミオ は どうする？（2/3）')).toBeTruthy();
+    expect(document.querySelector('[data-battle-window]')).toBeNull(); // 次の人は閉じた状態から (D-SKILLMENU-001)
+    fireEvent.click(screen.getByRole('button', { name: 'とくぎ' }));
     expect(screen.getByRole('button', { name: skillsForJob('miko', 5)[1]!.name })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'にげる' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'ぼうぎょ' }));

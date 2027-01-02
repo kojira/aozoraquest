@@ -11,6 +11,7 @@ const PORT = fixturePort(4183);
  * 戦闘の窓の 390×844 の実測 (#1004・D-PARTY-005)。fixture は world.tsx と同じ四角い地図枠と戦闘オーバーレイ。
  * - 右の窓 (相手を選ぶ・とくぎ・どうぐ) は中身に合わせて上へ伸び、スクロールしない (下の窓に かぶってよい)。
  *   敵 5 体 + もどる・味方 4 人 + もどる・魔法使い Lv20 のとくぎ 10 個 が全部見えて押せる (11 個からは窓の中を送る)。
+ * - 右の窓は「とくぎ」「どうぐ」・相手選びのときだけ出る (D-SKILLMENU-001)。
  * - 行は枠なしの文字だけ。左のコマンドも同じ。行はタップできる高さ。
  * - 敵 5 体の段は、絵・名前・HP がたがいに重ならない。
  */
@@ -76,6 +77,7 @@ for (const n of [2, 3, 5]) {
 test('味方 4 人: 聖光の癒し → 4 人 + もどる が スクロールなしで見える (390×844)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, 'enemies=1&allies=4');
+  await page.getByRole('button', { name: 'とくぎ' }).click();
   await page.getByRole('button', { name: '聖光の癒し' }).click();
   await expect(page.getByText('だれを かいふくする？')).toHaveCount(0);
   const names = ['ゆうしゃ', 'カイト', 'ソラ', 'ミオ', 'もどる'];
@@ -85,11 +87,13 @@ test('味方 4 人: 聖光の癒し → 4 人 + もどる が スクロールな
 });
 
 for (const width of [320, 390]) {
-  test(`幅 ${width}px・魔法使い Lv20 のとくぎ (10 個): 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 4 つとも押せる`, async ({ page }) => {
+  test(`幅 ${width}px・魔法使い Lv20 のとくぎ (10 個): 390px は全部 スクロールなしで見え (320px は地図が小さいので窓の中を送れる)、左のコマンドは 5 つとも押せる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     // 10 個 = 窓が送らずに見せる行の数。11 個からは窓の中を送る (補助の じゅもん D-SUPPORT-001 で 魔法使い Lv25・巫女 Lv25 は 11〜12 個)。
     await open(page, 'enemies=2&job=mage&lv=20');
     const win = page.locator('[data-battle-window]');
+    await expect(win).toHaveCount(0); // 押すまで開かない (D-SKILLMENU-001)
+    await page.getByRole('button', { name: 'とくぎ' }).click();
     const skills = await win.getByRole('button').allTextContents();
     expect(skills.length, 'とくぎが少ない (fixture が長い一覧になっていない)').toBeGreaterThanOrEqual(8);
     if (width === 390) await expectWindowFits(page, skills);
@@ -99,7 +103,7 @@ for (const width of [320, 390]) {
     }
     // 2.4em では入らないので行を少しつめる (左のコマンドと同じ約 27px)
     for (const n of skills) expect((await win.getByRole('button', { name: n, exact: true }).boundingBox())!.height, `${n} の高さ`).toBeGreaterThanOrEqual(26);
-    for (const n of ['たたかう', 'ぼうぎょ', 'どうぐ', 'にげる']) {
+    for (const n of ['たたかう', 'とくぎ', 'ぼうぎょ', 'どうぐ', 'にげる']) {
       const b = page.locator('[data-battle-commands]').getByRole('button', { name: n, exact: true });
       await expect(b).toBeInViewport({ ratio: 1 });
       // 右の窓が左のコマンドにかぶらない
@@ -114,7 +118,7 @@ test('左のコマンド: 枠なしの文字だけ。押せないもの (相手�
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, 'enemies=5');
   const cmds = page.locator('[data-battle-commands]');
-  await expectFrameless(page, ['たたかう', 'ぼうぎょ', 'どうぐ', 'にげる'], 26);
+  await expectFrameless(page, ['たたかう', 'とくぎ', 'ぼうぎょ', 'どうぐ', 'にげる'], 26);
   const opacity = (n: string) => cmds.getByRole('button', { name: n, exact: true }).evaluate((el) => Number(getComputedStyle(el).opacity));
   await page.keyboard.press('Tab');
   const outline = await cmds.getByRole('button', { name: 'たたかう' }).evaluate((el) => (el === document.activeElement ? getComputedStyle(el).outlineStyle : 'not-focused'));
@@ -146,3 +150,20 @@ test('敵 5 体 (見抜ける職): 絵・名前・HP がたがいに重ならず
   for (const n of FIVE) await expect(page.locator('[data-enemy-name]', { hasText: n })).toBeVisible();
   await shot(page, 'enemies-5.png');
 });
+
+for (const [q, n] of [['', 5], ['&noflee=1', 4]] as const) {
+  test(`左のコマンド ${n} 行: 右の窓は閉じていて、行の高さはどちらも同じ・戦闘の枠の中 (390×844)`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `enemies=1${q}`);
+    await expect(page.locator('[data-battle-window]')).toHaveCount(0);
+    const rows = page.locator('[data-battle-commands]').getByRole('button');
+    await expect(rows).toHaveCount(n);
+    const overlay = (await page.locator('[data-battle-overlay]').boundingBox())!;
+    for (const r of await rows.all()) {
+      const b = (await r.boundingBox())!;
+      expect(Math.abs(b.height - 27), '行の高さが変わった').toBeLessThanOrEqual(1.5);
+      expect(b.y + b.height).toBeLessThanOrEqual(overlay.y + overlay.height);
+    }
+    await shot(page, `commands-${n}.png`);
+  });
+}
