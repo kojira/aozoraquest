@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { jsonToLex, type Agent } from '@atproto/api';
-import { activeMonsters, clearMonsters, clearMonsterArts, monsterArtSvg, encodeMonstersForRecord, setMonsterOverrides, type GameQuestDef, type MonsterDef, allNpcs, setNpcs, innAt, setInteriors, setGameQuests, gameQuests, gameQuestsByNpc, setScenario, scenarioEvents, setShopOverrides, shopOverrides, type NpcDef, type ShopOverride, setDialogue, setCharacters, type DialogueData } from '@aozoraquest/core';
+import { activeMonsters, clearMonsters, clearMonsterArts, monsterArtSvg, encodeMonstersForRecord, setMonsterOverrides, type GameQuestDef, type MonsterDef, allNpcs, setNpcs, innAt, interiorById, setInteriors, setGameQuests, gameQuests, gameQuestsByNpc, setScenario, scenarioEvents, setShopOverrides, shopOverrides, type NpcDef, type ShopOverride, setDialogue, setCharacters, type DialogueData } from '@aozoraquest/core';
 import { starterTownNpcs, starterTownQuests, starterTownScenario } from '@aozoraquest/core/src/__tests__/helpers/starter-town-fixture';
 import dialogueFixture from '@aozoraquest/core/src/__tests__/fixtures/dialogue.json';
 import { loadAuthoredWorld, loadInteriorsRecord, saveInteriors, loadQuestAuthoringRecords, loadScenarioRecord, saveGameQuests, saveScenario } from './world-authoring';
@@ -129,6 +129,22 @@ describe('内部マップの温泉 (D-ONSEN-001)', () => {
     vi.stubEnv('VITE_ADMIN_DIDS', DID);
     await loadAuthoredWorld();
     expect(innAt('spa', 1, 1)).toEqual(inn);
+  });
+});
+
+describe('内部マップの外側の絵 (D-CASTLE-002)', () => {
+  afterEach(() => { setInteriors(null, null); });
+  it('保存・編集画面の読み込み・ゲームの読み込みで残る', async () => {
+    const putRecord = vi.fn().mockResolvedValue({});
+    const agent = { assertDid: DID, com: { atproto: { repo: { putRecord } } } } as unknown as Agent;
+    const parts = [{ terrain: 'castle-floor', name: '床', walkable: true }, { terrain: 'castle-wall', name: '壁', walkable: false }];
+    await saveInteriors(agent, [{ id: 'castle', name: '城', size: 4, parts, tiles: new Uint8Array(16), outside: 1 }], []);
+    adminRepo({ interiors: putRecord.mock.calls[0]![0].record });
+    expect((await loadInteriorsRecord(DID)).maps[0]!.outside).toBe(1);
+    setInteriors(null, null);
+    vi.stubEnv('VITE_ADMIN_DIDS', DID);
+    await loadAuthoredWorld();
+    expect(interiorById('castle')?.outside).toBe(1);
   });
 });
 
