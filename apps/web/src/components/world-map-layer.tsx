@@ -77,9 +77,11 @@ export function WorldMapLayer({ at, scrollPadding, flags, opened = [] }: { at: {
     const vx = inside ? n.x - (at.x - HALF) : relative(n.x - (at.x - HALF));
     const vy = inside ? n.y - (at.y - HALF) : relative(n.y - (at.y - HALF));
     if (vx < -scrollPadding || vy < -scrollPadding || vx >= VIEW + scrollPadding || vy >= VIEW + scrollPadding) continue;
+    const gone = npcGone(n, flags);
+    if (gone && n.hideMark === 'none') continue; // 何も描かない (D-CASTLE-001)。マスは塞いだまま、話せる。
     npcSprites.push(
       <g key={`npc-${n.id}`} transform={`translate(${vx * TILE},${vy * TILE})`}>
-        {npcGone(n, flags)
+        {gone
           // 立ち去ったあと (D-HOMURA-SHOW-001): 本人は描かず、すすの跡だけ。マスは塞いだまま、話すと跡の地の文。
           ? <SootMark id={n.id} />
           : isFutabaGuild(n)

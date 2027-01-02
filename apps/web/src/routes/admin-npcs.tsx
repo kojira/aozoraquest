@@ -87,12 +87,13 @@ export function AdminNpcs() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const update = useCallback((id: string, patch: Omit<Partial<NpcDef>, 'spritePreset' | 'spriteImage' | 'portraitImage' | 'guildReception' | 'hideFlags'> & { spritePreset?: NpcDef['spritePreset']; spriteImage?: NpcDef['spriteImage']; portraitImage?: NpcDef['portraitImage']; guildReception?: NpcDef['guildReception']; hideFlags?: NpcDef['hideFlags'] | undefined }) => {
+  const update = useCallback((id: string, patch: Omit<Partial<NpcDef>, 'spritePreset' | 'spriteImage' | 'portraitImage' | 'guildReception' | 'hideFlags' | 'hideMark'> & { spritePreset?: NpcDef['spritePreset']; spriteImage?: NpcDef['spriteImage']; portraitImage?: NpcDef['portraitImage']; guildReception?: NpcDef['guildReception']; hideFlags?: NpcDef['hideFlags'] | undefined; hideMark?: NpcDef['hideMark'] | undefined }) => {
     if (saving) return;
     setList((xs) => xs.map((n) => {
       if (n.id !== id) return n;
       const next = { ...n, ...patch } as NpcDef;
-      for (const key of ['spritePreset', 'spriteImage', 'portraitImage', 'expressionImages', 'guildReception', 'hideFlags'] as const) if (next[key] === undefined) delete next[key];
+      for (const key of ['spritePreset', 'spriteImage', 'portraitImage', 'expressionImages', 'guildReception', 'hideFlags', 'hideMark'] as const) if (next[key] === undefined) delete next[key];
+      if (!next.hideFlags) delete next.hideMark; // 立ち去らない NPC には書けない (core の検証)
       if (next.mapId === WORLD_MAP_ID) delete next.mapId;
       return next;
     }));
@@ -294,11 +295,17 @@ export function AdminNpcs() {
             {field('なまえ', <input value={current.name} onChange={(e) => update(current.id, { name: e.target.value })} />)}
             <CharacterPreview text={current.name} />
             <CharacterIdList />
-            {/* 立ち去ったあと (D-HOMURA-SHOW-001): フラグが立つと、地図には本人でなくすすの跡を描く */}
-            <label style={{ fontSize: '0.8em' }}>立ち去るフラグ（空白区切り。どれかが立つと跡になる）
+            {/* 立ち去ったあと (D-HOMURA-SHOW-001): フラグが立つと、本人の代わりに黒い跡を描く。何も描かないことも選べる (D-CASTLE-001) */}
+            <label style={{ fontSize: '0.8em' }}>立ち去るフラグ（空白区切り。どれかが立つと立ち去る）
               <input value={(current.hideFlags ?? []).join(' ')} style={{ marginLeft: '0.4em', width: '14em', fontFamily: 'ui-monospace, monospace' }}
                 onChange={(e) => { const hideFlags = e.target.value.split(/\s+/).filter(Boolean); update(current.id, { hideFlags: hideFlags.length ? hideFlags : undefined }); }} />
             </label>
+            {current.hideFlags && <label style={{ fontSize: '0.8em' }}>立ち去ったあとの見た目
+              <select value={current.hideMark ?? ''} style={{ marginLeft: '0.4em' }} onChange={(e) => update(current.id, { hideMark: e.target.value === 'none' ? 'none' : undefined })}>
+                <option value="">黒い跡</option>
+                <option value="none">何も描かない（マスは塞いだまま）</option>
+              </select>
+            </label>}
             <label style={{ fontSize: '0.8em' }}><input type="checkbox" checked={current.guildReception === true} onChange={(e) => update(current.id, { guildReception: e.target.checked ? true : undefined })} /> ギルドの受付（扉のマスに置くと建物入口として描き、扉の前から会話）</label>
             <div>
               <p style={{ fontSize: '0.8em' }}>見た目（選んでから「保存」で反映）</p>
