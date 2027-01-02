@@ -9,6 +9,8 @@ import { pixelTile } from './world-tiles';
 
 /** styles/onsen-scene.css の湯気の時間と一致させる。 */
 const STEAM_MS = 1200;
+/** 場面が出てから鹿威しが鳴るまで。湯気が晴れ、最初の文を読み終えて、ゆっくりしている頃。 */
+const SHISHIODOSHI_MS = 3500;
 
 interface OnsenSceneProps {
   talk: InnTalk;
@@ -34,9 +36,13 @@ function OnsenScene({ talk, members, avatarUrl, onDone }: OnsenSceneProps) {
   const leave = useCallback(() => setLeaving(true), []);
   useEffect(() => {
     soundPlayer.quietBgm(true); // 鹿威しの余韻が聞こえるように
-    soundPlayer.playSe('shishiodoshi');
     return () => soundPlayer.quietBgm(false);
   }, []);
+  useEffect(() => {
+    if (leaving) return; // 先に上がったら鳴らさない
+    const t = setTimeout(() => soundPlayer.playSe('shishiodoshi'), SHISHIODOSHI_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
   useEffect(() => {
     if (!leaving) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
