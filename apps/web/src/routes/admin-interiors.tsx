@@ -24,6 +24,7 @@ import { useSession } from '@/lib/session';
 import { getPrimaryAdminDid, isAdminDid } from '@/lib/runtime-config';
 import { loadAuthoredWorld, loadInteriorsRecord, saveInteriors } from '@/lib/world-authoring';
 import { InteriorInnEditor } from '@/components/admin/interior-inn-editor';
+import { InteriorOutsideSelect } from '@/components/admin/interior-outside-select';
 import { ItemReqInput } from '@/components/admin/item-req-input';
 import { TERRAIN_TILES, fallbackTile, pixelPart, pixelTile, shoreTile } from '@/components/world-tiles';
 
@@ -306,6 +307,10 @@ export function AdminInteriors() {
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((t) => <option key={t} value={t}>tier {t}</option>)}
                 </select>
               </label>
+              <InteriorOutsideSelect map={current} onChange={(next) => {
+                setMaps((xs) => xs.map((m) => (m.id === next.id ? next : m)));
+                setDirty(true);
+              }} />
               <button
                 type="button"
                 className="secondary"

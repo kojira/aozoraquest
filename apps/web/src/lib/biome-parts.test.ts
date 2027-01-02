@@ -27,6 +27,8 @@ it('rejects legacy conversion that would change shared art or terrain, without c
   map.tiles[0] = 8;
   expect(() => interiorBiomeParts(map, BASE_PARTS)).toThrow('共有パーツ');
   map.tiles[0] = 0; expect(map).toEqual(before);
+  // 外側の絵が増設した共有パーツを指すマップも、番号の意味が変わるので変換しない (D-CASTLE-002)
+  expect(() => interiorBiomeParts({ ...map, outside: 8 }, BASE_PARTS)).toThrow('共有パーツ');
 });
 it('does not overwrite dangling indices/art or overflow 256 entries', () => {
   const biome = BIOME_PARTS[2]!;
