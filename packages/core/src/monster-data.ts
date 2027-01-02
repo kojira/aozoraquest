@@ -85,7 +85,6 @@ function validatePatternSets(m: MonsterDef, where: string): void {
         if (st.tell) { const key = `${st.move}:${st.name ?? ''}`; const seen = tellOf.get(st.tell); if (seen && seen !== key) throw new MonsterDataError(`${where}: ちがう手に同じ前ぶれ (${st.tell})`); tellOf.set(st.tell, key); }
         for (const t of [st.name ?? '', st.tell ?? '', st.broken ?? '']) { const issue = characterTokenIssue(t); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
       });
-      if (p.steps.every((st: PatternStep) => st.sealable)) throw new MonsterDataError(`${where}: 列の全部の手を sealable にはできない`);
     }
     if (ps.say) { const issue = characterTokenIssue(ps.say); if (issue) throw new MonsterDataError(`${where}: ${issue}`); }
   });

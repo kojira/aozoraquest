@@ -38,7 +38,7 @@ describe('ボスが反応する だいじなもの (D-BOSSITEM-001)', () => {
     expect(s.battleItems).toEqual({ 'test-orb': 1 });
     expect(materialsAfterBattleUse({ 'test-orb': 1 }, s)).toEqual({ 'test-orb': 1 });
   });
-  it('前ぶれのあとに使うと、その手が不発になり、そのあとは前ぶれも手も出ない', () => {
+  it('前ぶれのあとに使うと、その手が不発になり、そのあとは前ぶれも出ず ふつうの攻撃になる', () => {
     let s = resolveTurn(start(), 'guard');
     expect(texts(s)).toContain(TELL);
     const hp = s.player.hp;
@@ -50,6 +50,7 @@ describe('ボスが反応する だいじなもの (D-BOSSITEM-001)', () => {
     for (let i = 0; i < 6; i++) {
       s = resolveTurn(s, 'guard');
       for (const x of [TELL, VEIL_TELL, FIZZLE]) expect(texts(s)).not.toContain(x);
+      expect(texts(s).some((x) => x.startsWith('ためしのぬしのこうげき!')), texts(s).join(' / ')).toBe(true);
       expect(s.monster.statuses ?? []).toEqual([]);
     }
   });
@@ -94,11 +95,9 @@ describe('データの検査 (D-BOSSITEM-001)', () => {
     expect(() => putItems({ id: 'bad', name: 'わるい', key: true, battle: { effects: [{ kind: 'heal', amount: 30 }] } })).toThrow(/key/);
     expect(() => putItems({ id: 'bad', name: 'わるい', battle: { effects: [] } })).toThrow(/effects/);
   });
-  it('sealable は前ぶれが要り、列の全部には付けられない', () => {
+  it('sealable は前ぶれが要り、itemReaction は全部の欄が要る', () => {
     const steps = (x: unknown) => ({ patternSets: [{ patterns: [{ weight: 1, steps: x }] }] }) as never;
     expect(() => start(steps([{ move: 'attack' }, { move: 'attack', sealable: true }]))).toThrow(/sealable/);
-    const all = { move: 'drain', name: 'a', amount: 0.1, heal: 0.1, tell: 'い', sealable: true };
-    expect(() => start({ patternSets: [{ patterns: [{ weight: 1, steps: [{ move: 'attack' }, { move: 'attack' }] }] }, { below: 0.5, patterns: [{ weight: 1, steps: [all, all] }] }] } as never)).toThrow(/sealable/);
     expect(() => start({ itemReaction: { itemId: '', text: 'a', fizzle: 'b' } } as never)).toThrow(/itemReaction/);
   });
 });
